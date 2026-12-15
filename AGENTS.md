@@ -1,0 +1,49 @@
+# Fiori Deploy Manager
+
+VS Code extension that deploys SAP Fiori / SAPUI5 apps to an SAP ABAP system, file by file, through the ADT UI5 filestore.
+
+## Commands
+
+```sh
+npm ci --ignore-scripts   # fresh checkout
+npm run lint              # prettier --check + tsc --noEmit
+npm test                  # tsc, then node --test test/*.test.cjs (loopback HTTPS mocks)
+npm run package           # builds the VSIX
+bash factory/checks.sh    # everything the factory gate runs
+```
+
+`npm run host` needs a desktop VS Code in `CODE_BIN`; it cannot run headless without one. Format changed files with `npx prettier --write <file>`.
+
+## Layout
+
+- `src/extension.ts` is the only file that imports `vscode`: commands, views, prompts, state.
+- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `cts.ts`, `session.ts`, `importer.ts`, `config.ts`, `xml.ts` are the headless engine.
+- `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
+- `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
+- `factory/` holds the software factory: `checks.sh`, `config.json` and one folder per job in `factory/jobs/`.
+
+## Rules that every change keeps
+
+The full text is in `.specify/memory/constitution.md`. In short:
+
+1. No runtime npm dependencies. Node built-ins only.
+2. The engine files never import `vscode`, so every protocol and planner behaviour is tested under `node --test`.
+3. Every change on SAP needs an explicit confirmation, a real `If-Match` ETag (never `*`), `corrNr` for transportable packages, and a readback.
+4. Deployments never delete files on SAP, and nothing ever releases a transport request.
+5. Secrets live only in VS Code `SecretStorage`. Never in config files, state or logs.
+6. Error text shown to users comes from the allowlists (`SHOWN` in `src/extension.ts`, `message()` in `src/session.ts`). Add new messages there; never show raw server output.
+7. No live SAP behaviour is claimed without evidence in `TEST-RESULTS.md`. Mark anything only covered by mocks as such.
+
+## Working conventions
+
+- Match the surrounding code: terse names, prettier formatting, comments only where the reason is not obvious.
+- New behaviour gets a `node:test` case. Do not weaken or skip existing tests.
+- One short commit message per distinct batch of changes, in the style of `git log --oneline`.
+- Update `CHANGELOG.md` (under the unreleased heading) and the user docs a change affects.
+
+## Decisions
+
+Standing decisions are in `docs/adr/`, one file each. Read the ones touching an area before changing it.
+
+- Development runs through Spec Kit specs and a local software factory: `docs/adr/2026-12-15-specs-and-a-local-factory-drive-development.md`
+- Older decisions are in `DECISION-LOG.md`.

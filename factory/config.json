@@ -1,0 +1,21 @@
+{
+  "mode": "local",
+  "concurrency": 3,
+  "max_rounds": 3,
+  "base_branch": "claude/eager-fermi-n7qh4l",
+  "merge_method": "merge",
+  "routing": {
+    "low": { "code": "sonnet" },
+    "medium": { "code": "sonnet" },
+    "high": { "code": "default" }
+  },
+  "surface_reviewers": {
+    "ui": { "ux": "sonnet" },
+    "security": { "security": "default" }
+  },
+  "protected_paths": [
+    "factory/checks.sh",
+    "factory/config.json",
+    ".specify/memory/constitution.md"
+  ]
+}
