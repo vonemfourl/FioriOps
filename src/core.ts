@@ -9,6 +9,7 @@ import {
   Files,
 } from "./build";
 import type { IsCancelled } from "./build";
+import { PACKAGE_RE } from "./cts";
 export type Index = Record<string, string>;
 export type Base = { index: Index; build: string };
 export type Target = {
@@ -250,7 +251,9 @@ export class Simulator implements RepositoryAdapter {
     );
     check(!this.locked, "BSP locked");
     check(
-      t.pkg === this.pkg && packages.some((p) => p.label === t.pkg),
+      // The simulation has every package: the two it lists and the one a
+      // project's fdm.config.json names.
+      t.pkg === this.pkg && PACKAGE_RE.test(t.pkg),
       "Package mismatch",
     );
     if (t.pkg !== "$TMP") {
