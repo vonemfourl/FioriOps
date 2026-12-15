@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { prepare, check, isText, snapshot, Files, Cancelled } from "./build";
 import { loadConfig, Source, sourceSwitched } from "./config";
+import { launchOptions } from "./launch";
 import { diagnose as report } from "./diagnostics";
 import {
   bspName,
@@ -56,7 +57,7 @@ import {
 } from "./core";
 let w = v.window;
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Build output|Deployment source changed in|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Build output|Deployment source changed in|HTTP \d{3}\b)/;
 /** User-facing text: known messages verbatim, everything else generic. */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
@@ -1629,14 +1630,14 @@ export function activate(ctx: v.ExtensionContext) {
           icon: "pass",
         },
       ]);
-      const open = "Open in Browser";
-      const url = live
-        ? live.p.url +
-          "/sap/bc/ui5_ui5/sap/" +
-          bsp.toLowerCase() +
-          "/index.html?sap-client=" +
-          live.p.client
-        : "";
+      // Only the ways to open the app that apply to it; none in Simulation.
+      const links = live
+        ? launchOptions(bundle.files, config, {
+            url: live.p.url,
+            client: live.p.client,
+            bsp,
+          })
+        : [];
       void w
         .showInformationMessage(
           "Deployed and verified " +
@@ -1644,11 +1645,12 @@ export function activate(ctx: v.ExtensionContext) {
             " on " +
             where +
             ".",
-          ...(live ? [open] : []),
+          ...links.map((l) => l.label),
         )
-        .then((c) =>
-          c === open ? v.env.openExternal(v.Uri.parse(url)) : undefined,
-        );
+        .then((c) => {
+          const link = links.find((l) => l.label === c);
+          return link ? v.env.openExternal(v.Uri.parse(link.url)) : undefined;
+        });
     } catch (e) {
       if (!(e instanceof Cancelled)) throw e;
       // Stopped between two files: every file is either uploaded and read
