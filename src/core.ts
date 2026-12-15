@@ -182,7 +182,8 @@ export function cancelText(
     done +
     " of " +
     total +
-    (total === 1 ? " file was" : " files were") +
+    (total === 1 ? " file" : " files") +
+    (done === 1 ? " was" : " were") +
     " uploaded to " +
     bsp;
   if (!done) return count + ". Nothing was changed there.";

@@ -499,7 +499,7 @@ test("cancel message: counts, target, not undone, preload wording", () => {
   );
   a.equal(
     cancelText(1, 3, "ZNEW", false),
-    "Cancelled. 1 of 3 files were uploaded to ZNEW and stays there: cancelling does not undo uploads. The app has no Component-preload.js yet and is incomplete until you finish the deployment.",
+    "Cancelled. 1 of 3 files was uploaded to ZNEW and stays there: cancelling does not undo uploads. The app has no Component-preload.js yet and is incomplete until you finish the deployment.",
   );
   a.equal(
     cancelText(0, 12, "ZMY_APP", true),

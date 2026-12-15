@@ -12,7 +12,7 @@ After a preview, click a changed or conflicting text file in **Changes to Deploy
 
 ## Cancel a deployment
 
-A running deployment can be **cancelled** from its progress notification. It stops between two files and never aborts a write: the file in progress is uploaded and read back first. Cancelling does not undo files already uploaded; **Continue Deployment** or **Retry Interrupted Deployment** uploads only the rest. See [the user guide](USER-GUIDE.md#cancel-a-running-deployment). Covered by unit tests against mocks and by Simulation only; it has not yet been run against a live SAP system.
+A running deployment can be **cancelled** from its progress notification. It stops between two files and never aborts a write: the file in progress is uploaded and read back first. Cancelling does not undo files already uploaded; **Continue Deployment** or **Retry Interrupted Deployment** uploads only the rest. See [the user guide](USER-GUIDE.md#cancel-a-running-deployment). Covered by unit tests against mocks and the simulator only; it has not yet been run against a live SAP system.
 
 ## Quick start
 

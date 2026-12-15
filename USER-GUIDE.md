@@ -33,7 +33,7 @@ Add an SAP connection. Then click **Preview** (eye icon) on the application row,
 
 ## Cancel a running deployment
 
-Every progress notification of a deployment has a **Cancel** button, except the final verification.
+The build, read and upload notifications of a deployment have a **Cancel** button. The final verification has none.
 
 - **While building or reading from SAP** (before the confirmation): the run stops at once. Nothing has been uploaded and nothing is recorded.
 - **While files are uploaded**: the deployment stops between two files. A file that is being written when you press Cancel is finished and read back first, so no file is left half written or in an unknown state. The notification can therefore stay for the length of one upload.
@@ -47,7 +47,7 @@ The run is listed as **Cancelled** in Deployment History and on the application 
 
 In Simulation each simulated upload takes a moment (at most 0.8 seconds per file, about ten seconds for a whole run), so that the progress and Cancel can be tried. A live deployment is never slowed down.
 
-Cancelling is covered by unit tests against mocks and by Simulation. It has not yet been run against a live SAP system.
+Cancelling is covered by unit tests against mocks and the simulator. It has not yet been run against a live SAP system.
 
 ## Compare a file with SAP
 
