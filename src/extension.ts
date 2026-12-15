@@ -641,23 +641,31 @@ export function activate(ctx: v.ExtensionContext) {
         "\nNothing on SAP is changed. Existing local files are never overwritten.",
     );
     const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
-    const r = await w.withProgress(
-      {
-        location: v.ProgressLocation.Notification,
-        title: "Importing " + bsp,
-        cancellable: true,
-      },
-      (progress, token) =>
-        importBsp(
-          s,
-          bsp,
-          advertised,
-          folder.fsPath,
-          (done, total) => progress.report({ message: done + "/" + total }),
-          undefined,
-          () => token.isCancellationRequested,
-        ),
-    );
+    const r = await Promise.resolve(
+      w.withProgress(
+        {
+          location: v.ProgressLocation.Notification,
+          title: "Importing " + bsp,
+          cancellable: true,
+        },
+        (progress, token) =>
+          importBsp(
+            s,
+            bsp,
+            advertised,
+            folder.fsPath,
+            (done, total) => progress.report({ message: done + "/" + total }),
+            undefined,
+            () => token.isCancellationRequested,
+          ),
+      ),
+    ).catch((e) => {
+      if (!(e instanceof Cancelled)) throw e;
+      output.appendLine(
+        "Import of " + bsp + " cancelled. What was written was removed.",
+      );
+      throw cancel;
+    });
     // The imported bytes are exactly the remote state: record them as the
     // baseline so the first Incremental deployment sends only real changes.
     const target = {

@@ -896,3 +896,21 @@ test("Simulation: a pull reads the content the simulator kept", async (t) => {
   );
   a.deepEqual(fs.readFileSync(path.join(web, "a.js")), files.get("a.js"));
 });
+
+test("a pull holds at most 64 MiB of file content in memory (SA-09)", async (t) => {
+  const { root, web } = project(t, { "a.js": "1" });
+  a.equal(pull.MAX_PULL_BYTES, 64 * 1024 * 1024);
+  const big = Buffer.alloc(pull.MAX_PULL_BYTES / 2 + 1, 0x61);
+  const read = [];
+  await fails(
+    pull.collect(root, ["a.js", "b.js", "c.js"], {}, async (n) => {
+      read.push(n);
+      return big;
+    }),
+    /^Too large to pull at once$/,
+  );
+  // Stopped at the file that crossed the limit; nothing was written.
+  a.deepEqual(read, ["a.js", "b.js"]);
+  a.deepEqual(fs.readdirSync(web).sort(), ["a.js", "manifest.json"]);
+  a.equal(fs.readFileSync(path.join(web, "a.js"), "utf8"), "1");
+});
