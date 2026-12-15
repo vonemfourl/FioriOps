@@ -2,6 +2,7 @@
 
 ## 0.3.0 • unreleased
 
+- **Publisher `KeiVi`:** the extension ID is `KeiVi.fioriops` (before the placeholder `internal-tools.fioriops`). A copy installed under the old ID is a different extension for the editor; uninstall it first.
 - **Licence: MIT** (before: internal evaluation only). The version in `package.json` is 0.3.0. Publishing is prepared for the VS Code Marketplace and Open VSX; the steps are in `PUBLISHING.md` in the repository.
 - **Demo clips in the README.** Four short silent clips, each under its own heading: preview before you deploy, deploy and verify, deploy only what changed, compare with the copy on SAP. All recorded in Simulation; the four `.gif` files ship in the VSIX. The other features have no clip.
 - **New icons.** The listing icon and the Activity Bar icon are the FioriOps Möbius mark supplied by the owner; the editable source is in `docs/brand/` in the repository.
