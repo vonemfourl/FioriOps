@@ -22,6 +22,12 @@ Evidence that is missing and needs the SAP system (owner). Until it is in `TEST-
 - How SE80 lists and opens the deployed text files (page fragments) and binaries (MIME objects).
 - An update of a text-mode file that keeps its mode (timestamp ETag), and the EU 275 answer when the mode is changed.
 - Transport creation, selection and CTS recording (spec 002).
+- Parallel reads (spec 010). Not a blocker for publishing: they ship switched off (`READ_LIMIT = 1` in `src/filestore.ts`) and reads go one at a time as in the recorded runs. To switch them on:
+  1. Make a test build with `READ_LIMIT` set to `PARALLEL_READ_LIMIT` (6) in `src/filestore.ts`. It is the only line to change; `test/parallel.test.cjs` ("release gate: live reads ship one at a time") then fails and is changed with it.
+  2. With that build, against the reference system and a `$TMP` application with 50 or more files: run Preview, change a few files, run an Incremental deployment to the end (Verified), and run Import of the same application into a new folder.
+  3. Run Preview of the same state with a build that has `READ_LIMIT = 1` and compare the lists (to upload, conflicts, kept on SAP, unchanged).
+  4. Record in `TEST-RESULTS.md`: SAP release and date, the number of files, that every request was accepted (no 401, 403, 429 or 5xx, no "Network timeout"), that both previews listed the same files, that the deployment ended Verified, the elapsed time of Preview with both builds, and anything in the SAP logs about sessions or logons (SM21, SM04) during the run. Note separately what happens with the largest file on a slow connection, since the request timeout is a total per request.
+  5. Only then keep `READ_LIMIT = PARALLEL_READ_LIMIT`, and change the sentences that say "switched off" in `README.md`, `USER-GUIDE.md` and `CHANGELOG.md`. If the run fails, leave the constant at 1 and record the failure.
 
 Also open before a first public release, tracked in other specs: screenshots for the README (spec 007), the live transport test (spec 002; until then the listing says live deployment is limited to `$TMP`), and the items under "Should do" in `MARKETPLACE-CHECKLIST.md`.
 

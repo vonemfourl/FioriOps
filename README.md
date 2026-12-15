@@ -8,7 +8,7 @@ This extension is an independent project. It is not affiliated with, sponsored b
 
 ## Features
 
-- **Preview before you deploy.** Preview Deployment builds the application, reads the files on SAP and lists what would be uploaded, what conflicts, what is kept on SAP and what is unchanged. Nothing is sent to SAP until you confirm. Up to 6 files are read from SAP at the same time; this is covered by tests against a mock only and has not been run against a real system.
+- **Preview before you deploy.** Preview Deployment builds the application, reads the files on SAP and lists what would be uploaded, what conflicts, what is kept on SAP and what is unchanged. Nothing is sent to SAP until you confirm. Files on SAP are read one after another; reading up to 6 at the same time is built and covered by tests against a mock, but switched off until it has been run against a real system.
 - **Deploy only what changed.** Deploy Changed Files (Incremental) uploads the files whose content differs, and Component-preload.js last. Deploy All Files (Full) uploads every file. Line-ending differences are ignored, because SAP stores text with CRLF.
 - **Careful writes.** Every update carries the ETag of the copy that was read, so a file changed on SAP in the meantime is refused by SAP instead of being overwritten. Every uploaded file is read back and compared.
 - **Nothing is deleted on SAP.** Files that exist only on SAP are listed as kept. Transport requests are never released.

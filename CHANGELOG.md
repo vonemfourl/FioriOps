@@ -2,12 +2,11 @@
 
 ## 0.3.0 • unreleased
 
-- **Faster reading from SAP.** Preview, the checks before and after a deployment and Import now read up to 6 files or folder listings from SAP at the same time instead of one after another.
-  - The first request of a run is sent alone, so the sign-in is complete before anything runs in parallel.
-  - Everything that changes SAP is unchanged: folders and files are still written one at a time, each upload is read back in full before the next starts, and Component-preload.js goes last.
-  - The preview result is the same as before. The first failed read stops the run with the same message as before, and Cancel still stops before the next read.
-  - The number is fixed; there is no setting. The diagnostic report still reads one request at a time.
-  - Covered by tests against a local mock only (with 200 files and 100 ms per request, one pass took about 3.6 s instead of 20.5 s there). Six parallel reads on one session have not been run against a real SAP system; whether a system slows them down or rejects them is not known.
+- **Parallel reads from SAP, built but switched off.** Preview, the checks before and after a deployment and Import can read up to 6 files or folder listings from SAP at the same time. In this build they still read one after another, as before: parallel reads stay switched off until a run against a real SAP system is recorded.
+  - Nothing changes for users in this build. There is no setting; the switch is a constant in the code (`READ_LIMIT` in `src/filestore.ts`), and `PUBLISHING.md` describes the run that has to be recorded before it is changed.
+  - When switched on: the first request of a run is sent alone, so the sign-in is complete before anything runs in parallel; the preview result is the same as with one read at a time; the first failed read stops the run with the same message as before, and Cancel stops before the next read.
+  - Everything that changes SAP stays as it is either way: folders and files are written one at a time, each upload is read back in full before the next starts, and Component-preload.js goes last. The diagnostic report always reads one request at a time.
+  - Covered by tests against a local mock only. Parallel reads on one session have not been run against a real SAP system; whether a system slows them down or rejects them is not known.
 - **Pull files from SAP into an existing project.** After a preview, the SAP version of single files can be taken into `webapp/`.
   - **Pull File from SAP** is on the rows under Conflicts and Kept on SAP; **Pull All Conflicting Files from SAP** is on the Conflicts group. Neither is in the Command Palette.
   - The file is read from SAP at that moment (GET only; nothing on SAP is changed). A confirmation lists the exact local paths, split into "will be overwritten" and "will be created"; without it nothing is written and no state changes. If SAP changed again since the preview, the confirmation says so.
