@@ -8,7 +8,13 @@
 import { check, digest } from "./build";
 import type { Index, RepositoryAdapter, Target } from "./core";
 import * as fsx from "./filestore";
-import { REQUEST_RE, TransportChecker, transportCheck } from "./cts";
+import {
+  REQUEST_RE,
+  TRANSPORT_DEPLOY,
+  TransportChecker,
+  gated,
+  transportCheck,
+} from "./cts";
 
 export class FilestoreRepository implements RepositoryAdapter {
   private folders?: Set<string>;
@@ -21,6 +27,8 @@ export class FilestoreRepository implements RepositoryAdapter {
     private description = "",
     /** Preview and baseline adoption: reads only, no transport request. */
     private readOnly = false,
+    /** Release gate: writes that need a transport request are allowed. */
+    private transportable = TRANSPORT_DEPLOY,
   ) {
     fsx.bspName(bsp);
   }
@@ -57,6 +65,7 @@ export class FilestoreRepository implements RepositoryAdapter {
       );
       return;
     }
+    check(this.readOnly || this.transportable, gated(t.pkg));
     check(
       REQUEST_RE.test(t.request),
       "Transport request required for package " + t.pkg + ".",
@@ -95,6 +104,7 @@ export class FilestoreRepository implements RepositoryAdapter {
   }
   async put(name: string, bytes: Buffer, expected: string | undefined) {
     check(!this.readOnly, "Preview only: nothing is uploaded");
+    check(this.transportable || !this.at.request, gated(this.at.pkg));
     if (this.exists === undefined) await this.inventory();
     if (!this.exists) {
       check(this.description.trim(), "BSP description required");
