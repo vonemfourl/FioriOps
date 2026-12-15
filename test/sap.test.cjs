@@ -516,9 +516,13 @@ test("release gate: a transportable target is refused with zero writes", async (
   );
   // A write attempted without validate() is refused as well.
   await a.rejects(repo.put("Component.js", Buffer.from("c"), undefined), GATED);
-  // An existing application in a transportable package (locked in a request).
+  a.deepEqual(sap.log, []);
+  // An existing application in a transportable package, locked in a request.
+  await fsx.createApp(sap, "ZAPP", "x", { pkg: "ZDEMO", request: t.request });
   sap.pkg = "ZDEMO";
   sap.lockedIn = "D01K900002";
+  sap.log.length = 0;
+  sap.params.length = 0;
   await a.rejects(repo.validate(t), GATED);
   a.deepEqual(sap.log, []);
   a.equal(sap.params.length, 0);
