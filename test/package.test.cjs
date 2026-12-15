@@ -139,12 +139,20 @@ test("the package holds only listing files, and the README links resolve in it",
   for (const f of files) {
     if (f.startsWith("out/")) a.match(f, /^out\/[\w.-]+\.js$/);
     else if (f.endsWith(".md")) a.ok(f === "README.md" || guides.has(f), f);
+    else if (f.startsWith("docs/"))
+      // Inline demo clips of the README: named there, and small.
+      a.ok(
+        /^docs\/demo\/[\w.-]+\.gif$/.test(f) &&
+          guides.has(f) &&
+          fs.statSync(path.join(root, f)).size < 5 * 1024 * 1024,
+        f,
+      );
     else
       a.ok(["package.json", "LICENSE", "icon.png", "icon.svg"].includes(f), f);
   }
   a.ok(files.includes("out/extension.js"));
   // Nothing shipped names the reference system's test application or client.
-  for (const f of files.filter((f) => !f.endsWith(".png")))
+  for (const f of files.filter((f) => !/\.(png|gif)$/.test(f)))
     a.doesNotMatch(read(f), /ZFDM_|client 100\b|sign-off/i, f);
 });
 

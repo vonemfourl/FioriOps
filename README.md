@@ -10,6 +10,18 @@ This extension is an independent project. It is not affiliated with, sponsored b
 
 **Who this version is for:** developers who deploy to a sandbox or development system as local objects and want to see and control each file. Local objects are never transported, so this version does not replace your deployment to quality or production systems.
 
+## See it in action
+
+Both clips were recorded in Simulation with a sample project. No SAP system is shown.
+
+![First run in Simulation: the preview lists the files, one confirmation, deployed and verified](docs/demo/01-first-run-simulation.gif)
+
+_First run in Simulation: choose the target, check the list of files, confirm, deployed and verified._
+
+![After editing one file, the preview lists only the files that differ; compare with the copy on SAP, then deploy](docs/demo/02-deploy-only-what-changed.gif)
+
+_Deploy only what changed (Simulation): edit one file, preview the two files that differ, compare with the copy on SAP, deploy._
+
 ## Why use it, and when not to
 
 **Use it for** a file-level preview before anything is sent, upload of only the files that differ, a conflict stop when a file changed on SAP since your last deployment, side-by-side comparison with SAP, pulling single files back, a readback of every uploaded file, and a practice target (Simulation) that needs no SAP system.
@@ -50,7 +62,7 @@ Later, **Deploy Changed Files (Incremental)** uploads only the files that differ
 
 ## Features
 
-There are no screenshots yet. The **FioriOps** icon in the Activity Bar opens four views: **Applications** (your UI5 projects, with Preview and Deploy buttons), **SAP Connections**, **Changes to Deploy** (the files of the last preview: to upload, conflicts, kept on SAP, unchanged) and **History**.
+The **FioriOps** icon in the Activity Bar opens four views: **Applications** (your UI5 projects, with Preview and Deploy buttons), **SAP Connections**, **Changes to Deploy** (the files of the last preview: to upload, conflicts, kept on SAP, unchanged) and **History**.
 
 - **Preview before you deploy.** Preview Deployment builds the application, reads the files on SAP and lists what would be uploaded, what conflicts, what is kept on SAP and what is unchanged. Nothing is written to SAP until you confirm. A preview reads the files and asks SAP's transport check which rules apply to the package (one POST request that changes nothing). Files on SAP are read one after another, so the preview of a large application takes a while.
 - **Deploy only what changed.** Deploy Changed Files (Incremental) uploads the files whose content differs, and Component-preload.js last. Deploy All Files (Full) uploads every file. Line-ending differences are ignored, because SAP stores text with CRLF.
