@@ -1,1 +1,1 @@
-{"id":"019-ui5-deploy-yaml","spec":"specs/019-ui5-deploy-yaml/spec.md","stage":"build","round":1,"risk":"medium","surfaces":["ui","config"],"reviewers":["code","security"],"branch":"factory/019-ui5-deploy-yaml","base":"claude/eager-fermi-n7qh4l"}
+{"id":"019-ui5-deploy-yaml","spec":"specs/019-ui5-deploy-yaml/spec.md","stage":"merged","round":1,"risk":"medium","surfaces":["ui","config"],"reviewers":["code","security"],"branch":"factory/019-ui5-deploy-yaml","base":"claude/eager-fermi-n7qh4l"}
