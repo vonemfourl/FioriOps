@@ -56,9 +56,6 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
       }
       a.equal(q.headers.cookie, "sid=abc");
       a.equal(q.headers["x-csrf-token"], "xyz");
-      if (q.url.includes("transportrequests"))
-        return r.end('<tm:request tm:number="DEVK123456"/>');
-      if (q.url.includes("Repositories")) return r.end("<entry/>");
       if (q.url.includes("slow")) return;
       if (q.url.includes("deny")) return r.writeHead(403).end();
       r.end(
@@ -83,8 +80,6 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
   const client = new SapSession(p, pass);
   a.ok((await client.probe()).every((x) => x.includes("OK")));
   a.deepEqual(await client.search("Z"), ["ZDEMO"]);
-  await client.lookup("ZAPP");
-  a.deepEqual(await client.transports(), ["DEVK123456"]);
   await a.rejects(client.get("/deny"), /authorization/);
   await a.rejects(new SapSession(p, "").get("/"), /Authentication/);
   await a.rejects(client.get("/slow"), /timeout/);

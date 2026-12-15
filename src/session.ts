@@ -324,29 +324,6 @@ export class SapSession {
     }
     return lines;
   }
-  async lookup(name: string) {
-    check(/^[A-Z0-9_/]+$/.test(name), "Invalid BSP name");
-    const xml = await this.get(
-      "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/Repositories('" +
-        encodeURIComponent(name) +
-        "')",
-    );
-    check(/<(?:\w+:)?entry\b/.test(xml), "Unexpected document");
-  }
-  async transports() {
-    const xml = await this.get(
-      "/sap/bc/adt/cts/transportrequests?user=" +
-        encodeURIComponent(this.p.user) +
-        "&targets=true",
-    );
-    return [
-      ...new Set(
-        [...xml.matchAll(/<tm:request\s[^<>]*?tm:number="([A-Z0-9]+)"/g)].map(
-          (m) => m[1],
-        ),
-      ),
-    ];
-  }
   async search(prefix: string) {
     check(/^[A-Z0-9_$/]+$/.test(prefix), "Invalid prefix");
     const xml = await this.get(
