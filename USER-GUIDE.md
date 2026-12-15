@@ -29,7 +29,7 @@ Add an SAP connection. Then click **Preview** (eye icon) on the application row,
 - Each run reads the complete remote inventory. It uploads only files whose SHA-256 differs, and sends Component-preload.js last.
 - Every update carries the ETag of the digest-checked read, so a concurrent change fails with HTTP 412 instead of being overwritten.
 - Remote files that no longer exist locally are listed as retained and are never deleted.
-- An interrupted run records completed and failed paths in Deployment History. Rerun Incremental (or Retry) to send only what is still missing.
+- An interrupted run records completed and failed paths in Deployment History. Rerun Incremental (or Retry) to send only what is still missing. Without a deployment record for the BSP, that is every file that differs from SAP; see [Cancel a running deployment](#cancel-a-running-deployment).
 
 ## Cancel a running deployment
 
@@ -41,13 +41,15 @@ The build, read and upload notifications of a deployment have a **Cancel** butto
 
 **Cancelling does not undo anything.** Files uploaded before the cancel stay on SAP; nothing is deleted or reverted, and a transport request that recorded them is not changed or released. The message says how far the run got, for example: "Cancelled. 4 of 12 files were uploaded to ZMY_APP and stay there: cancelling does not undo uploads. The app may still run the previous Component-preload.js until you finish the deployment." Component-preload.js is always uploaded last, so after a cancel SAP has a mix of new files and the old preload (or, for a new BSP, no preload yet).
 
-To finish, choose **Continue Deployment** in the message or in **Changes to Deploy**, or run **Retry Interrupted Deployment** on the application later, also after closing the window. It reads SAP again, asks for confirmation and uploads only the files that are still missing; files that were already uploaded are skipped and are not reported as conflicts. Deploying again (Incremental) does the same. **Show Changes** lists which files were uploaded and which were not.
+To finish, choose **Continue Deployment** in the message or in **Changes to Deploy**, or run **Retry Interrupted Deployment** on the application later, also after closing the window. It reads SAP again, asks for confirmation and uploads only the files that are still missing; files that were already uploaded are skipped and are not reported as conflicts. Deploying again (Incremental) does the same.
+
+If there is no deployment record for the BSP yet (no deployment from this workspace has ended verified, for example a cancelled first deployment), continuing compares your files directly with SAP and uploads every file that differs. This includes a file someone else changed on SAP in the meantime. Such files are overwritten after the confirmation and are not shown as conflicts; the confirmation says "Compared directly with the files on SAP (continuing the last deployment). Files that differ are overwritten." Before you confirm, the rows under **Upload** in Changes to Deploy can be compared with SAP. With a deployment record, files changed on SAP by someone else are still reported as conflicts and block the run. **Show Changes** lists which files were uploaded and which were not.
 
 The run is listed as **Cancelled** in Deployment History and on the application row, separately from failed and interrupted runs. Your deployment baseline is not changed until a deployment ends verified. One limit: if the cancelled run was a Full deployment that overwrote files changed on SAP by someone else, the remaining ones are still reported as conflicts when you continue; choose Full again to overwrite them.
 
 In Simulation each simulated upload takes a moment (at most 0.8 seconds per file, about ten seconds for a whole run), so that the progress and Cancel can be tried. A live deployment is never slowed down.
 
-Cancelling is covered by unit tests against mocks and the simulator. It has not yet been run against a live SAP system.
+Cancelling is covered by unit tests against mocks and by Simulation (cancel during the upload of a new BSP, then Continue Deployment). It has not yet been run against a live SAP system.
 
 ## Compare a file with SAP
 

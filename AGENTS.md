@@ -46,4 +46,5 @@ The full text is in `.specify/memory/constitution.md`. In short:
 Standing decisions are in `docs/adr/`, one file each. Read the ones touching an area before changing it.
 
 - Development runs through Spec Kit specs and a local software factory: `docs/adr/2026-12-15-specs-and-a-local-factory-drive-development.md`
+- A retry without a baseline compares directly with SAP and overwrites files that differ: `docs/adr/2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md`
 - Older decisions are in `DECISION-LOG.md`.

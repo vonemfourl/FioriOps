@@ -508,13 +508,70 @@ test("cancel message: counts, target, not undone, preload wording", () => {
 });
 test("simulated uploads are paced; the default simulator is not", async () => {
   a.deepEqual([1, 12, 13, 200, 5000].map(simPace), [800, 800, 769, 50, 20]);
-  const paced = new Simulator("$TMP", "Test", [], {}, false, {}, undefined, 60);
-  let t = Date.now();
-  await paced.put("a", Buffer.from("1"), undefined);
-  a.ok(Date.now() - t >= 50);
-  t = Date.now();
-  await repo().put("a", Buffer.from("1"), undefined);
-  a.ok(Date.now() - t < 50);
+  // The pace is a timer in put(); without one, put() starts no timer at all.
+  const timers = [],
+    real = global.setTimeout;
+  global.setTimeout = (f, ms) => (timers.push(ms), real(f, 0));
+  try {
+    await new Simulator("$TMP", "Test", [], {}, false, {}, undefined, 60).put(
+      "a",
+      Buffer.from("1"),
+      undefined,
+    );
+    a.deepEqual(timers, [60]);
+    await repo().put("a", Buffer.from("1"), undefined);
+    a.deepEqual(timers, [60]);
+  } finally {
+    global.setTimeout = real;
+  }
+});
+test("retry without a baseline overwrites what differs; with a baseline a foreign change is a conflict", async () => {
+  const r = repo();
+  const base = await deploy(
+    r,
+    target,
+    small,
+    plan(small, "1", {}, undefined, true),
+    journal(),
+    async () => {},
+  );
+  const files = new Map([...small].map(([n, b]) => [n, Buffer.concat([b, b])]));
+  // Cancelled after "a"; then someone else changes "a" and "b" on SAP.
+  const j = journal();
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      files,
+      plan(files, "2", await r.inventory(), undefined, true),
+      j,
+      async () => {},
+      () => j.completed.length === 1,
+    ),
+    Cancelled,
+  );
+  await r.put("a", Buffer.from("x"), (await r.inventory()).a);
+  await r.put("b", Buffer.from("y"), (await r.inventory()).b);
+  const remote = await r.inventory();
+  // No baseline (as the extension plans it): listed as uploads, no conflict.
+  const direct = plan(files, "2", remote, { index: remote, build: "" });
+  a.deepEqual(direct.conflicts, []);
+  a.deepEqual(direct.upload, ["a", "b", preload]);
+  a.deepEqual(direct.modified, ["a", "b"]);
+  // With a baseline both foreign changes are conflicts and deploy() refuses.
+  const guarded = plan(files, "2", remote, base);
+  a.deepEqual(guarded.conflicts, ["a", "b"]);
+  await a.rejects(
+    deploy(r, target, files, guarded, journal(), async () => {}),
+    /Remote conflict/,
+  );
+  // A change after the retry's own read is refused before any write.
+  await r.put("b", Buffer.from("z"), remote.b);
+  await a.rejects(
+    deploy(r, target, files, direct, journal(), async () => {}),
+    /Remote changed/,
+  );
+  a.equal((await r.inventory()).a, remote.a);
 });
 test("cancelling the UI5 build stops it and reports Cancelled", async () => {
   const stop = new AbortController();
