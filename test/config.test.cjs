@@ -13,6 +13,7 @@ const {
   hint,
   stale,
   deviations,
+  reuses,
   byClient,
   leading,
 } = require("../out/config");
@@ -135,7 +136,18 @@ test("shared target keys: an invalid value names the key, never the value", asyn
       ["ZAPP"],
     ],
     package: ["", "$", "Z PKG", "Z" + "A".repeat(30), "/NS/", true, {}],
-    description: ["", "   ", "d".repeat(61), 5, null, ["x"]],
+    description: [
+      "",
+      "   ",
+      "d".repeat(61),
+      5,
+      null,
+      ["x"],
+      "two\nlines",
+      "tab\there",
+      "txt.\u202Egnp",
+      "del\u007f",
+    ],
     client: [100, "1", "1000", "1 0", "abc", "", null],
     language: ["", "E", "ENG", "E1", 1, null],
   };
@@ -313,6 +325,19 @@ test("a remembered selection is not reused once the file names another target", 
   // Nothing remembered (Simulation has no client), or a file without targets.
   a.deepEqual(stale(config, { bsp: "ZNEW", package: "ZPKG" }), []);
   a.deepEqual(stale({ exclude: [], preloadExclude: [] }, mine), []);
+});
+test("a retry keeps the target of the interrupted run when the file changed", () => {
+  const config = { exclude: [], preloadExclude: [], bsp: "ZNEW" };
+  const changed = stale(config, { bsp: "ZOLD", package: "$TMP" });
+  a.deepEqual(changed, ["bsp"]);
+  a.equal(reuses(false, changed), false, "row buttons ask again");
+  a.equal(reuses(true, changed), true, "retry continues on ZOLD");
+  a.equal(reuses(false, []), true);
+  a.equal(reuses(true, []), true);
+  // The difference is still named in the summary and the confirmation.
+  a.deepEqual(deviations(config, { bsp: "ZOLD", package: "$TMP" }), [
+    "bsp ZNEW",
+  ]);
 });
 test("the summary names file values the target differs from", () => {
   const config = {

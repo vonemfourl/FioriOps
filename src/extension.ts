@@ -14,6 +14,7 @@ import {
   hint,
   leading,
   loadConfig,
+  reuses,
   settle,
   shared,
   sourceSwitched,
@@ -996,7 +997,8 @@ export function activate(ctx: v.ExtensionContext) {
     // application; the confirmation dialog still shows all of them.
     const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
     // Not when fdm.config.json has since been changed to name another target:
-    // then the dialog asks again and the prompts show both values.
+    // then the dialog asks again and the prompts show both values. A retry
+    // keeps the target of the run it continues; the summary names the file's.
     const known =
       saved &&
       (saved.profile === "" || systems.some((x) => x.id === saved.profile))
@@ -1014,7 +1016,7 @@ export function activate(ctx: v.ExtensionContext) {
           known.seen,
         )
       : [];
-    const reuse = changed.length ? undefined : known;
+    const reuse = reuses(op === "retry", changed) ? known : undefined;
     if (known && !reuse)
       void w.showInformationMessage(
         CONFIG_FILE +

@@ -214,8 +214,15 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
   if (o.description !== undefined)
     config.description = named(
       "description",
-      "Use 1 to 60 characters.",
-      bspDescription,
+      "Use 1 to 60 characters on one line.",
+      // A typed description cannot hold control or direction characters.
+      (x) =>
+        check(
+          !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(
+            bspDescription(x),
+          ),
+          "",
+        ),
     );
   if (o.client !== undefined)
     config.client = named(
@@ -298,6 +305,14 @@ export function stale(config: DeployConfig, remembered: Shared, seen?: Shared) {
       settle({ remembered: remembered[k], file: config[k], seen: seen?.[k] })
         .other !== undefined && config[k] !== seen?.[k],
   );
+}
+/**
+ * True when the remembered choices are used without asking. A changed file
+ * (`changed` from `stale`) makes the dialog ask again, except for a retry:
+ * that continues the interrupted run, so its target is that run's target.
+ */
+export function reuses(retry: boolean, changed: readonly string[]) {
+  return retry || !changed.length;
 }
 /** What the file names that the target of this run is not, for the summary. */
 export function deviations(
