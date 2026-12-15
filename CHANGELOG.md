@@ -2,6 +2,7 @@
 
 ## 0.3.0 • unreleased
 
+- **Licence: MIT** (before: internal evaluation only). The version in `package.json` is 0.3.0. Publishing is prepared for the VS Code Marketplace and Open VSX; the steps are in `PUBLISHING.md` in the repository.
 - **Demo clips in the README.** Four short silent clips, each under its own heading: preview before you deploy, deploy and verify, deploy only what changed, compare with the copy on SAP. All recorded in Simulation; the four `.gif` files ship in the VSIX. The other features have no clip.
 - **New icons.** The listing icon and the Activity Bar icon are the FioriOps Möbius mark supplied by the owner; the editable source is in `docs/brand/` in the repository.
 - **New name: FioriOps** ("Build. Sync. Deploy."), before "SAP Fiori Deploy Manager". The views, the command category and the output channel are named FioriOps. The package name is `fioriops` (before `fiori-deploy-manager`), so the extension id changes: an installed earlier build is a separate extension and has to be uninstalled by hand, and its saved connections do not carry over. Command identifiers, settings and `fdm.config.json` are unchanged. Transport management is part of the description; in this version it is built but switched off, and live deployment is limited to `$TMP`.

@@ -171,8 +171,8 @@ Read the log, the history and a diagnostics report before you share them. Delete
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [Changes](CHANGELOG.md)
 - Source and problem reports: https://github.com/vonemfourl/Fiori-Deployment-Manager (the repository is not public yet). Read a log or diagnostics report before you attach it.
-- A private route for reporting security problems has not been set up yet. Do not put details of a security problem into a public report.
+- Report a security problem privately: on the repository's **Security** tab choose **Report a vulnerability**. Do not put details of a security problem into a public issue.
 
 ## Licence
 
-Evaluation only, all rights reserved. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). SAP, SAP Fiori and SAPUI5 are trademarks of SAP SE; this extension is not an SAP product.
