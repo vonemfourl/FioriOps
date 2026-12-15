@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { prepare, check, snapshot, Files } from "./build";
+import { loadConfig, Source } from "./config";
 import { diagnose as report } from "./diagnostics";
 import {
   bspName,
@@ -38,7 +39,7 @@ import {
 } from "./core";
 let w = v.window;
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Build output|HTTP \d{3}\b)/;
 /** User-facing text: known messages verbatim, everything else generic. */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
@@ -80,6 +81,7 @@ type Entry = Journal & {
   start: string;
   end?: string;
   mode: string;
+  source?: Source;
   git: string;
   planned: string[];
 };
@@ -136,7 +138,22 @@ type Selection = {
   bsp: string;
   description: string;
   request?: string;
+  source?: Source;
 };
+// Records written before the choice existed have no source: source files.
+const SOURCES: Record<Source, { label: string; short: string; what: string }> =
+  {
+    webapp: {
+      label: "Source files (webapp/)",
+      short: "source files",
+      what: "the files in webapp/ as they are, plus the generated Component-preload.js",
+    },
+    dist: {
+      label: "Build files (output of ui5 build)",
+      short: "build files",
+      what: "what the project's UI5 build produces: minified files, -dbg.js copies and Component-preload.js",
+    },
+  };
 const appName = (root: string) => root.split(/[\\/]/).pop() ?? root;
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
@@ -221,6 +238,7 @@ export function activate(ctx: v.ExtensionContext) {
                 " · " +
                 when(h.start)
               : "") +
+            (sel ? "\nDeploys: " + SOURCES[sel.source ?? "webapp"].label : "") +
             "\nClick to preview. Use the buttons to preview or deploy.",
           icon:
             h && h.result !== "Verified" && pending !== 0
@@ -255,13 +273,16 @@ export function activate(ctx: v.ExtensionContext) {
           h.result +
           " · " +
           plural(h.completed.length, "file") +
+          (h.source === "dist" ? " · build files" : "") +
           " · " +
           (h.target.system === "SIM" ? "simulation" : h.target.client) +
           " · " +
           when(h.start),
         tooltip:
           h.mode +
-          " deployment from " +
+          " deployment of " +
+          SOURCES[h.source ?? "webapp"].short +
+          " from " +
           h.root +
           (h.failed.length ? "\nFailed: " + h.failed.join(", ") : ""),
         icon:
@@ -820,6 +841,8 @@ export function activate(ctx: v.ExtensionContext) {
       "retry",
       "reconcile",
     ].includes(op);
+    // Read before any SAP request, so an invalid file stops the run here.
+    const config = deploying ? await loadConfig(root) : undefined;
     const systems = profiles().sort(
       (a, b) =>
         Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
@@ -853,6 +876,29 @@ export function activate(ctx: v.ExtensionContext) {
             { title: "Deploy to which system?", ignoreFocusOut: true },
           ),
         );
+    // Set in fdm.config.json: used as it is. Otherwise the row buttons reuse
+    // the last answer and the dialog asks.
+    const last = state.get<Selection>("sel" + root)?.source;
+    const source: Source =
+      config?.source ??
+      (reuse
+        ? (reuse.source ?? "webapp")
+        : deploying
+          ? required(
+              await w.showQuickPick(
+                (["webapp", "dist"] as const).map((id) => ({
+                  label: SOURCES[id].label,
+                  description:
+                    SOURCES[id].what + (id === last ? " · used last time" : ""),
+                  id,
+                })),
+                {
+                  title: "What should be deployed from " + appName(root) + "?",
+                  ignoreFocusOut: true,
+                },
+              ),
+            ).id
+          : "webapp");
     let live: { p: Profile; client: SapSession } | undefined;
     if (selection.id && deploying) {
       const p = systems.find((x) => x.id === selection.id)!;
@@ -971,6 +1017,7 @@ export function activate(ctx: v.ExtensionContext) {
         bsp,
         description,
         request: chosen?.request,
+        source,
       } satisfies Selection);
     if (op === "bsp") {
       void w.showInformationMessage(
@@ -1043,7 +1090,7 @@ export function activate(ctx: v.ExtensionContext) {
       );
       return typeof r === "string" ? r : r.label;
     };
-    const mode =
+    const wanted =
       op === "deploy"
         ? arg?.root && reuse && (base || !fresh)
           ? "Incremental"
@@ -1057,6 +1104,13 @@ export function activate(ctx: v.ExtensionContext) {
             : op === "reconcile"
               ? "Reconcile"
               : "Incremental";
+    // A target that was last planned from the other source gets a preview
+    // first, so the differences are seen before anything is uploaded.
+    const switched =
+      !!base &&
+      source !== state.get<Source>("src" + k, "webapp") &&
+      !["Preview", "Reconcile"].includes(wanted);
+    const mode = switched ? "Preview" : wanted;
     const sim = live
       ? undefined
       : new Simulator(pkg, description, requests(), {
@@ -1075,9 +1129,12 @@ export function activate(ctx: v.ExtensionContext) {
     const bundle = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "Building Component-preload.js with UI5 tooling",
+        title:
+          source === "dist"
+            ? "Building the application with UI5 tooling"
+            : "Building Component-preload.js with UI5 tooling",
       },
-      () => prepare(root),
+      () => prepare(root, source),
     );
     const remoteIndex = await w.withProgress(
       {
@@ -1101,6 +1158,7 @@ export function activate(ctx: v.ExtensionContext) {
       mode === "Full" || (fresh && !base),
     );
     const system = live ? live.p.name + " " + live.p.client : "simulation";
+    const local = source === "dist" ? "build files" : "local files";
     const where =
       bsp +
       " on " +
@@ -1112,12 +1170,15 @@ export function activate(ctx: v.ExtensionContext) {
       label: n,
       description: note,
       icon,
+      // Build files exist only in the temporary build output: nothing to open.
       ...(n === preloadName
         ? { tooltip: "Generated by the UI5 build, not a file in webapp/" }
-        : {
-            command: "vscode.open",
-            args: [v.Uri.file(root + "/webapp/" + n)],
-          }),
+        : source === "dist"
+          ? { tooltip: "Produced by the UI5 build" }
+          : {
+              command: "vscode.open",
+              args: [v.Uri.file(root + "/webapp/" + n)],
+            }),
     });
     const uploads = p.upload.map((n) =>
       file(
@@ -1214,6 +1275,8 @@ export function activate(ctx: v.ExtensionContext) {
       (mode === "Preview" ? "Preview" : mode + " deployment") +
       " · " +
       where +
+      "\nSource: " +
+      SOURCES[source].label +
       (direct
         ? "\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten."
         : "") +
@@ -1246,11 +1309,11 @@ export function activate(ctx: v.ExtensionContext) {
     );
     counts.set(root, p.upload.length);
     void v.commands.executeCommand("fdm2.focus");
+    const upToDate = bsp + " is up to date with your " + local + ".";
     if (mode === "Preview") {
+      await state.update("src" + k, source);
       if (!p.upload.length) {
-        void w.showInformationMessage(
-          bsp + " is up to date with your local files.",
-        );
+        void w.showInformationMessage(upToDate);
         return;
       }
       if (blocked) {
@@ -1276,7 +1339,12 @@ export function activate(ctx: v.ExtensionContext) {
       const go = "Deploy " + plural(p.upload.length, "file");
       void w
         .showInformationMessage(
-          "Ready to deploy " +
+          (switched
+            ? "The deployment source changed to " +
+              SOURCES[source].short +
+              ", so this is a preview. "
+            : "") +
+            "Ready to deploy " +
             plural(p.upload.length, "file") +
             " to " +
             where +
@@ -1307,6 +1375,7 @@ export function activate(ctx: v.ExtensionContext) {
       await bundle.verify();
       counts.set(root, 0);
       await state.update(k, p.next);
+      await state.update("src" + k, source);
       return;
     }
     if (blocked) {
@@ -1321,9 +1390,7 @@ export function activate(ctx: v.ExtensionContext) {
       return;
     }
     if (!p.upload.length) {
-      void w.showInformationMessage(
-        bsp + " is up to date with your local files.",
-      );
+      void w.showInformationMessage(upToDate);
       return;
     }
     await confirm(
@@ -1351,6 +1418,7 @@ export function activate(ctx: v.ExtensionContext) {
       id: randomUUID(),
       start: new Date().toISOString(),
       mode,
+      source,
       git: (await git("--abbrev-ref")) + " " + (await git("--verify")),
       planned: p.upload,
       completed: [],
@@ -1387,6 +1455,7 @@ export function activate(ctx: v.ExtensionContext) {
       );
       counts.set(root, 0);
       await state.update(k, verified);
+      await state.update("src" + k, source);
       await state.update("last" + k, target.request);
       if (live) {
         await state.update("bsp" + live.p.id + root, bsp);
