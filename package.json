@@ -136,6 +136,18 @@
         "icon": "$(go-to-file)"
       },
       {
+        "command": "fdm.pullFile",
+        "title": "Pull File from SAP",
+        "category": "Fiori Deploy",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "fdm.pullConflicts",
+        "title": "Pull All Conflicting Files from SAP",
+        "category": "Fiori Deploy",
+        "icon": "$(cloud-download)"
+      },
+      {
         "command": "fdm.logs",
         "title": "Show Fiori Deploy Log",
         "category": "Fiori Deploy",
@@ -257,6 +269,26 @@
           "group": "1_file@2"
         },
         {
+          "command": "fdm.pullFile",
+          "when": "view == fdm2 && viewItem =~ /^file.* pull$/",
+          "group": "inline@3"
+        },
+        {
+          "command": "fdm.pullFile",
+          "when": "view == fdm2 && viewItem =~ /^file.* pull$/",
+          "group": "1_file@3"
+        },
+        {
+          "command": "fdm.pullConflicts",
+          "when": "view == fdm2 && viewItem == conflicts",
+          "group": "inline@1"
+        },
+        {
+          "command": "fdm.pullConflicts",
+          "when": "view == fdm2 && viewItem == conflicts",
+          "group": "1_file@1"
+        },
+        {
           "command": "fdm.retry",
           "when": "view == fdm0 && viewItem == app",
           "group": "1_more@1"
@@ -274,6 +306,14 @@
         },
         {
           "command": "fdm.open",
+          "when": "false"
+        },
+        {
+          "command": "fdm.pullFile",
+          "when": "false"
+        },
+        {
+          "command": "fdm.pullConflicts",
           "when": "false"
         }
       ]
