@@ -28,6 +28,9 @@ export const DEPLOY_TASK = "deploy-to-abap";
 export const DROPPED = [...FORBIDDEN, "destination"];
 const MAX_DEPTH = 40;
 const MAX_VALUE = 255;
+// The host of target.url is shown in the connection list: host names only.
+const HOST_RE = /^[a-z0-9.-]+(:\d+)?$/;
+const READ = DEPLOY_FILE + ": proposals read from ";
 
 export type Detection = {
   /** Absent when the file is missing, ignored or names nothing usable. */
@@ -319,6 +322,8 @@ export function detect(source: string): Detection {
     try {
       const x = text(at(at(configuration, group), name));
       if (x === undefined) return;
+      // A reference to an environment variable is not a value to propose.
+      if (/^env:/i.test(x)) throw Error();
       found[k] = rule(x);
       read.push(group + "." + name);
     } catch {
@@ -340,7 +345,9 @@ export function detect(source: string): Detection {
     rule(x);
     return x.toUpperCase();
   };
-  take("url", "target", "url", (x) => must(httpsOrigin(x), x));
+  take("url", "target", "url", (x) =>
+    must(httpsOrigin(x) && HOST_RE.test(new URL(x).host), x),
+  );
   take("client", "target", "client", (x) => must(CLIENT_RE.test(x), x));
   take("bsp", "app", "name", upper(RULES.bsp));
   take("package", "app", "package", upper(RULES.package));
@@ -352,9 +359,16 @@ export function detect(source: string): Detection {
     must(REQUEST_RE.test(x.toUpperCase()), x.toUpperCase()),
   );
   if (!read.length) return { notes };
-  notes.push(DEPLOY_FILE + ": proposals read from " + read.join(", "));
+  notes.push(READ + read.join(", "));
   return { found, notes };
 }
+
+/**
+ * The notes to log for a run: the line that names the proposals only when
+ * the run asks for a target (`asks`), so that it can show one.
+ */
+export const logged = (notes: string[], asks: boolean) =>
+  asks ? notes : notes.filter((x) => !x.startsWith(READ));
 
 /**
  * Reads <root>/ui5-deploy.yaml once. A missing file gives no note; a link,

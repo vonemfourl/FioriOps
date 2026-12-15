@@ -25,7 +25,7 @@ import {
   sourceSwitched,
   stale,
 } from "./config";
-import { readTarget } from "./ui5deploy";
+import { logged, readTarget } from "./ui5deploy";
 import { launchOptions } from "./launch";
 import { diagnose as report } from "./diagnostics";
 import {
@@ -1038,7 +1038,6 @@ export function activate(ctx: v.ExtensionContext) {
     // makes a remembered choice stale and never changes the target of a run
     // that asks nothing. A file that cannot be used costs one log line.
     const deployFile = await readTarget(root);
-    for (const note of deployFile.notes) output.appendLine(note);
     const detected = deployFile.found ?? {};
     // Connections at the address ui5-deploy.yaml names come first, then the
     // ones of the client: the one fdm.config.json names, or else the YAML's.
@@ -1076,6 +1075,10 @@ export function activate(ctx: v.ExtensionContext) {
         )
       : [];
     const reuse = reuses(op === "retry", changed) ? known : undefined;
+    // A run that reuses the remembered target does not ask for one, so the
+    // line that names the proposals is left out there.
+    for (const note of logged(deployFile.notes, !reuse))
+      output.appendLine(note);
     if (known && !reuse)
       void w.showInformationMessage(
         CONFIG_FILE +

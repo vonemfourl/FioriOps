@@ -22,6 +22,7 @@ import * as path from "node:path";
 import { check } from "./build";
 import { packageName } from "./cts";
 import { bspDescription, bspName } from "./filestore";
+import { FORMAT } from "./names";
 import { CLIENT_RE } from "./session";
 
 export const CONFIG_FILE = "fdm.config.json";
@@ -178,12 +179,15 @@ export function ui5Pattern(namespace: string, pattern: string) {
 export const RULES = {
   bsp: (x: string) => void bspName(x.toUpperCase()),
   package: (x: string) => void packageName(x.toUpperCase()),
-  // A typed description cannot hold control or direction characters.
+  // A typed description cannot hold control or direction characters. Nor
+  // what FORMAT names (not displayed) or half of a surrogate pair.
   description: (x: string) =>
     check(
       !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(
         bspDescription(x),
-      ),
+      ) &&
+        !FORMAT.test(x) &&
+        !/\p{Cs}/u.test(x),
       "",
     ),
   client: (x: string) => check(CLIENT_RE.test(x), ""),

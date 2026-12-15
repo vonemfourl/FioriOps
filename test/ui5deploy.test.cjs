@@ -8,6 +8,7 @@ const {
   readTarget,
   MAX_YAML_BYTES,
   DROPPED,
+  logged,
 } = require("../out/ui5deploy");
 const {
   DEPLOY_FILE,
@@ -22,6 +23,8 @@ const {
   matched,
   expects,
   propose,
+  RULES,
+  loadConfig,
 } = require("../out/config");
 const { httpsOrigin } = require("../out/session");
 
@@ -745,4 +748,187 @@ test("httpsOrigin: the address rule for a connection", () => {
   a.equal(httpsOrigin("http://sap.example.com"), false);
   a.equal(httpsOrigin("https://u:p@sap.example.com"), false);
   a.throws(() => httpsOrigin("sap.example.com"));
+});
+
+test("target.url: only a host of letters, digits, dots and hyphens is proposed", () => {
+  const url = (x) => detect(task("target:\n  url: " + x));
+  for (const x of [
+    "https://sap.example.com",
+    "https://sap-dev.example.com:44300",
+    "https://10.0.0.1:8443",
+  ])
+    a.deepEqual(url(x).found, { url: x }, x);
+  for (const x of [
+    "https://$(alert)x.example:8443",
+    "https://a'b.example",
+    "https://a`b.example",
+    "https://a{b}.example",
+    "https://a!b.example",
+    "https://a*b.example",
+    "https://a+b.example",
+    "https://a,b.example",
+    "https://a;b.example",
+    "https://a=b.example",
+    "https://a~b.example",
+    "https://a_b.example",
+    '"https://[::1]:8443"',
+  ])
+    a.deepEqual(
+      url(x),
+      { notes: ["ui5-deploy.yaml: invalid configuration.target.url ignored"] },
+      x,
+    );
+  // So the note of the connection list holds a host name and nothing else.
+  a.equal(
+    expects([], undefined, url("https://sap-dev.example.com:44300").found),
+    "ui5-deploy.yaml names sap-dev.example.com:44300; no saved connection matches it",
+  );
+});
+
+test("a value that starts with env: is never proposed, whatever the key", () => {
+  const keys = [
+    ["target", "url"],
+    ["target", "client"],
+    ["app", "name"],
+    ["app", "package"],
+    ["app", "description"],
+    ["app", "transport"],
+  ];
+  for (const [group, name] of keys)
+    for (const value of [
+      "env:MY_SECRET_VAR",
+      '"env:MY_SECRET_VAR"',
+      "'env:MY_SECRET_VAR'",
+      "ENV:MY_SECRET_VAR",
+      '"env:"',
+    ]) {
+      const d = detect(task(group + ":\n  " + name + ": " + value));
+      a.deepEqual(
+        d,
+        {
+          notes: [
+            "ui5-deploy.yaml: invalid configuration." +
+              group +
+              "." +
+              name +
+              " ignored",
+          ],
+        },
+        name + " " + value,
+      );
+      a.ok(!JSON.stringify(d).includes("MY_SECRET_VAR"));
+    }
+  // The other values are still proposed, and text that only holds the word is.
+  a.deepEqual(
+    detect(task("app:\n  name: ZAPP\n  description: env:TEXT")).found,
+    { bsp: "ZAPP" },
+  );
+  for (const x of ["Test env: dev", "environment", "envelope: 1"])
+    a.deepEqual(
+      detect(task("app:\n  description: '" + x + "'")).found,
+      { description: x },
+      x,
+    );
+});
+
+test("description: what is not displayed is refused, in both project files", async (t) => {
+  const yaml = (escaped) =>
+    detect(task('app:\n  description: "' + escaped + '"'));
+  const hidden = [
+    "2028", // line separator
+    "2029", // paragraph separator
+    "061C", // Arabic letter mark
+    "200B", // zero width space
+    "200C",
+    "200D",
+    "2060", // word joiner
+    "00AD", // soft hyphen
+    "FEFF",
+    "FE0F", // variation selector
+    "D800", // half of a surrogate pair
+    "DC00",
+  ];
+  for (const hex of hidden) {
+    const c = String.fromCharCode(parseInt(hex, 16));
+    a.throws(() => RULES.description("a" + c + "b"), hex);
+    a.deepEqual(
+      yaml("a\\u" + hex + "b"),
+      {
+        notes: [
+          "ui5-deploy.yaml: invalid configuration.app.description ignored",
+        ],
+      },
+      hex,
+    );
+  }
+  // Written as the character itself (a raw U+FEFF is outside the subset).
+  a.equal(yaml("a b").found, undefined);
+  a.equal(yaml("a​b").found, undefined);
+  a.equal(yaml("a\u{e0041}b").found, undefined); // a tag character
+  a.equal(yaml("\\uDC00\\uD800").found, undefined); // a pair the wrong way round
+  // An ordinary description is as before.
+  for (const x of [
+    "Travel Expense Approval",
+    "Reisekosten genehmigen (Österreich) – Übersicht",
+    "Commandes d'achat nº 5 · façade",
+    "出張経費の承認",
+    "طلبات الشراء",
+    "Orders 📦",
+    "x".repeat(60),
+    " padded ",
+    "3rd party: orders & returns, 100% <new>",
+  ]) {
+    a.doesNotThrow(() => RULES.description(x), x);
+    a.deepEqual(
+      detect(task("app:\n  description: " + JSON.stringify(x))).found,
+      { description: x },
+      x,
+    );
+  }
+  // A surrogate pair written as two escapes is one character.
+  a.deepEqual(yaml("Orders \\uD83D\\uDCE6").found, {
+    description: "Orders 📦",
+  });
+
+  // fdm.config.json has the same rule.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fdm-desc-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const load = (description) =>
+    fs
+      .writeFile(
+        path.join(dir, "fdm.config.json"),
+        JSON.stringify({ description }),
+      )
+      .then(() => loadConfig(dir));
+  for (const hex of hidden) {
+    const e = await load(
+      "a" + String.fromCharCode(parseInt(hex, 16)) + "b",
+    ).then(
+      () => undefined,
+      (x) => x,
+    );
+    a.ok(e, hex);
+    a.match(e.message, /^Invalid description in fdm\.config\.json/);
+  }
+  a.equal(
+    (await load("Orders 📦 für Österreich")).description,
+    "Orders 📦 für Österreich",
+  );
+});
+
+test("the line that names the proposals is logged only on a run that asks", () => {
+  const { notes } = detect(SAMPLE.replace('"100"', '"1000"'));
+  a.deepEqual(notes, [
+    "ui5-deploy.yaml: invalid configuration.target.client ignored",
+    "ui5-deploy.yaml: proposals read from target.url, app.name, app.package, app.description, app.transport",
+  ]);
+  a.deepEqual(logged(notes, true), notes);
+  // A row button, Deploy after a preview, a retry: the target is reused.
+  a.deepEqual(logged(notes, false), [
+    "ui5-deploy.yaml: invalid configuration.target.client ignored",
+  ]);
+  const unread = detect("a: &x 1").notes;
+  a.equal(unread.length, 1);
+  a.deepEqual(logged(unread, false), unread);
+  a.deepEqual(logged([], false), []);
 });
