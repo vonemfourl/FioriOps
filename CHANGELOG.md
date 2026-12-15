@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.0 • unreleased
+
+- **Release gate for transportable packages.** Live deployment to a transportable package is switched off in this build, because transport creation, selection and CTS recording have only been tested against mocks. The engine refuses the target once SAP's transport check reports a non-local package, and refuses to create a transport request, in both cases before anything is written. The message says so. `$TMP` deployment is unchanged, and Preview and baseline adoption still work for transportable packages. There is no setting; only a build made for the live transport test bypasses the gate (`SAP-UAT-GUIDE.md`, section D). The gate is removed in the release that records the live test.
+
 ## 0.2.0 • internal evaluation
 
 - Run SAP Diagnostics writes a sanitized JSON report (GET only). It covers ADT discovery collections, ABAP_REPOSITORY_SRV entity sets, and optionally a recursive filestore listing of a named BSP with SHA-256 per file and a byte-fidelity comparison against a local project. Test SAP Connection keeps the quick probe.
