@@ -2,6 +2,14 @@
 
 ## 0.3.0 • unreleased
 
+- **Prepared for a public listing.** Nothing is published yet; the publisher, the licence, the display name and where to publish are still open.
+  - New README for first-time users: what the extension does, requirements, setup, where the password is stored, and the known limits. It states that the extension is not affiliated with or endorsed by SAP SE.
+  - The description now says what the extension does: live deployment, limited to local objects (`$TMP`) in this version. Added a category, the keywords sap, fiori, ui5, abap, bsp, deploy and adt, a PNG listing icon, and the repository, home page and issue links.
+  - The package now contains only the compiled code, README, change log, licence, the icons, the user guide and the troubleshooting guide. Internal documents are no longer shipped.
+  - Removed the four hidden commands "Select SAP Package (Simulation)", "Select BSP Application (Simulation)", "Create Transport (Simulation)" and "Select Transport (Simulation)". They no longer appear in Keyboard Shortcuts, and the message "Live transport creation is disabled." is gone with them. A keybinding set for one of them no longer does anything. The **Simulation** deployment target, with its simulated packages and transport requests, is unchanged.
+  - `vsce package` and `vsce publish` now build first (`vscode:prepublish`), and `npm run package` no longer needs the flags that tolerated a missing repository and relative links.
+  - User guide: the first two sections use the current command names. Troubleshooting: two rows about packages that described 0.2.0 behaviour were corrected or removed.
+  - This change log no longer names the test application of the reference system.
 - **Clear messages for unsupported sign-in and proxy authentication.**
   - A system that answers with a redirect, or with an HTML sign-in page where SAP data is expected, is now reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment." instead of "Unexpected HTTP 302" or "Unexpected document". A redirect is reported on every request. A sign-in page is reported wherever data is read from SAP (Test SAP Connection, Preview, import, and the reads before and after each write of a deployment); the answer to a write is judged by its status as before. A deployed HTML file such as index.html is still read as a file.
   - HTTP 407 is reported as "The proxy requires authentication."
@@ -55,15 +63,15 @@
   - "Changes to Deploy" groups files into Upload, Conflicts, Kept on SAP and Unchanged; clicking a file opens it.
   - View buttons have icons, and empty views explain what to do.
   - The mode picker explains each option. Messages are in plain words, and simulation-only commands are hidden from the palette.
-- **Package guard**: before a live deployment, the BSP's real package is read from the ADT repository quick search (GET). Existing applications outside `$TMP` are refused before any write. The package picker explains that transportable packages are not supported yet, instead of showing an empty list.
-- **Import BSP Application from SAP**: searchable application list from the ADT filestore root (name and description; OData Repositories queries return 501 on the target), read-only download into a new folder, Windows-safe names, generated ui5.yaml and package.json, and the imported state seeded as the deployment baseline. Verified live: imported ZDEMO_APP (14 files), then Preview and an Incremental deployment of one edited view sent 2 files (view and preload), Verified.
+- **Package guard**: before a live deployment, the BSP's real package is read from the ADT repository quick search (GET). An existing application is refused before any write when the chosen package is not its real package; the message names the package to choose. (Corrected in 0.3.0: this entry used to say that applications outside `$TMP` are refused and that transportable packages are not supported, which contradicted "Transportable packages" above.)
+- **Import BSP Application from SAP**: searchable application list from the ADT filestore root (name and description; OData Repositories queries return 501 on the target), read-only download into a new folder, Windows-safe names, generated ui5.yaml and package.json, and the imported state seeded as the deployment baseline. Verified live: imported a disposable test BSP (14 files), then Preview and an Incremental deployment of one edited view sent 2 files (view and preload), Verified.
 - The application list GET has its own 120 s limit, because the feed is about 1.3 MB and takes about 23 s on the target.
 - Clear message when @ui5/cli is missing from a project. The target picker no longer labels SAP systems "read only".
 - **Live SAP deployment to $TMP** through the deployment wizard. FilestoreRepository uses the existing planner, journal and verification engine. The RepositoryAdapter is now async and reads back per file.
 - **fdm.config.json** `exclude` and `preloadExclude` (preload-only exclusion through a temporary ui5.yaml copy, verified after the build).
-- Live acceptance on ZDEMO_APP: reconcile (0 writes), add one module (2), two controllers and one view (4), unchanged (0), preload-only exclusion (1), remote drift blocked (0), interruption recovered with a retry of only the remaining files. See evidence/v0.2/sap-incremental.json.
+- Live acceptance on a disposable test BSP: reconcile (0 writes), add one module (2), two controllers and one view (4), unchanged (0), preload-only exclusion (1), remote drift blocked (0), interruption recovered with a retry of only the remaining files. See evidence/v0.2/sap-incremental.json.
 - Application roots are sorted. Unordered roots could select a different application between runs.
-- First approved SAP writes: disposable BSP ZDEMO_APP in $TMP, deployed file by file with byte-identical readback. Conditional PUT and stale-ETag rejection were verified. See SAP-API-FEASIBILITY.
+- First approved SAP writes: a disposable BSP in $TMP, deployed file by file with byte-identical readback. Conditional PUT and stale-ETag rejection were verified. See SAP-API-FEASIBILITY.
 - SAP-API-FEASIBILITY records the per-file filestore and CTS candidates from SAP and community sources. Writes remain disabled.
 
 ## 0.1.0 • internal evaluation

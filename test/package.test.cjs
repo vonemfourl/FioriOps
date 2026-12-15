@@ -1,0 +1,138 @@
+// The manifest and the files that make up the marketplace listing.
+const test = require("node:test"),
+  a = require("node:assert/strict"),
+  fs = require("node:fs"),
+  path = require("node:path");
+const root = path.join(__dirname, "..");
+const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+const pkg = JSON.parse(read("package.json"));
+const { commands, menus, viewsWelcome, keybindings = [] } = pkg.contributes;
+const ids = commands.map((c) => c.command);
+const src = read("src/extension.ts");
+
+test("no legacy Simulation command is contributed", () => {
+  for (const c of commands) a.doesNotMatch(c.title, /\(Simulation\)/);
+  for (const id of ["fdm.package", "fdm.bsp", "fdm.create", "fdm.transport"])
+    a.ok(!ids.includes(id), id);
+  a.doesNotMatch(src, /transport creation is disabled/i);
+});
+
+test("every contributed command is handled, and nothing else is", () => {
+  a.equal(new Set(ids).size, ids.length);
+  // Commands are registered in one loop over the manifest and dispatched by
+  // run() on the name after "fdm."; an unknown name would start the wizard.
+  const run = src.slice(
+    src.indexOf("async function run(op: string"),
+    src.indexOf("const fail = "),
+  );
+  const ops = new Set();
+  for (const m of run.matchAll(/\bop === "(\w+)"/g)) ops.add(m[1]);
+  for (const m of run.matchAll(/\[([^\]]*)\]\.includes\(op\)/g))
+    for (const s of m[1].matchAll(/"(\w+)"/g)) ops.add(s[1]);
+  // "incremental" is the default mode of the wizard and has no branch.
+  ops.add("incremental");
+  const rows = [
+    ...src
+      .slice(
+        src.indexOf("const rowCommands"),
+        src.indexOf("for (const [command"),
+      )
+      .matchAll(/"(fdm\.\w+)":/g),
+  ].map((m) => m[1]);
+  a.deepEqual(
+    [...ids].sort(),
+    [...rows, ...[...ops].map((o) => "fdm." + o)].sort(),
+  );
+});
+
+test("menus, keybindings and welcome links name contributed commands only", () => {
+  const used = [...Object.values(menus).flat(), ...keybindings].map(
+    (m) => m.command,
+  );
+  for (const w of viewsWelcome)
+    for (const m of w.contents.matchAll(/\(command:([\w.]+)\)/g))
+      if (m[1].startsWith("fdm.")) used.push(m[1]);
+  a.ok(used.length);
+  for (const id of used) a.ok(ids.includes(id), id);
+  a.equal(pkg.activationEvents, undefined);
+});
+
+test("listing metadata", () => {
+  a.equal(pkg.icon, "icon.png");
+  const png = fs.readFileSync(path.join(root, pkg.icon));
+  a.equal(png.subarray(1, 4).toString(), "PNG");
+  a.ok(png.readUInt32BE(16) >= 128 && png.readUInt32BE(20) >= 128);
+  a.equal(pkg.contributes.viewsContainers.activitybar[0].icon, "icon.svg");
+  a.ok(pkg.categories.length >= 1);
+  for (const k of ["sap", "fiori", "ui5", "abap", "bsp", "deploy", "adt"])
+    a.ok(pkg.keywords.includes(k), k);
+  const repo = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/;
+  a.match(pkg.repository.url, repo);
+  a.ok(pkg.homepage.startsWith(pkg.repository.url));
+  a.equal(pkg.bugs.url, pkg.repository.url + "/issues");
+  a.doesNotMatch(pkg.description, /read-only|simulated/i);
+  a.match(pkg.description, /deploy/i);
+  // Release gate (spec 002) is on: the listing has to say so.
+  if (!require("../out/cts").TRANSPORT_DEPLOY) {
+    a.match(pkg.description, /\$TMP/);
+    a.match(read("README.md"), /only for local objects \(package `\$TMP`\)/);
+  }
+});
+
+test("publishing builds first and needs no bypass flag", () => {
+  a.equal(pkg.scripts["vscode:prepublish"], "npm run build");
+  a.doesNotMatch(
+    pkg.scripts.package,
+    /allow-missing-repository|no-rewrite-relative-links/,
+  );
+  a.match(pkg.scripts.package, /--no-dependencies/);
+  a.equal(pkg.dependencies, undefined);
+});
+
+test("the package holds only listing files, and the README links resolve in it", async () => {
+  const files = (
+    await require("@vscode/vsce").listFiles({ cwd: root, dependencies: false })
+  ).map((f) => f.replace(/\\/g, "/"));
+  const readme = read("README.md");
+  const linked = [...readme.matchAll(/\]\((?!https?:|#)([^)#]+)(#[^)]*)?\)/g)];
+  a.ok(linked.length);
+  for (const [, file] of linked) a.ok(files.includes(file), file);
+  // In-page and cross-file anchors point at existing headings.
+  const anchors = (md) =>
+    [...md.matchAll(/^#+ (.+)$/gm)].map((m) =>
+      m[1]
+        .toLowerCase()
+        .replace(/[^\w\- ]/g, "")
+        .replace(/ /g, "-"),
+    );
+  for (const [, file, hash] of readme.matchAll(/\]\(([^)#]*)(#[^)]+)\)/g))
+    if (!/^https?:/.test(file))
+      a.ok(anchors(file ? read(file) : readme).includes(hash.slice(1)), hash);
+  const guides = new Set(linked.map((m) => m[1]));
+  for (const f of files) {
+    if (f.startsWith("out/")) a.match(f, /^out\/[\w.-]+\.js$/);
+    else if (f.endsWith(".md")) a.ok(f === "README.md" || guides.has(f), f);
+    else
+      a.ok(["package.json", "LICENSE", "icon.png", "icon.svg"].includes(f), f);
+  }
+  a.ok(files.includes("out/extension.js"));
+  // Nothing shipped names the reference system's test application or client.
+  for (const f of files.filter((f) => !f.endsWith(".png")))
+    a.doesNotMatch(read(f), /ZFDM_|client 100\b|sign-off/i, f);
+});
+
+test("README: non-affiliation note and current command names", () => {
+  const readme = read("README.md");
+  a.match(readme, /not affiliated with, sponsored by or endorsed by SAP SE/);
+  a.ok(readme.includes("Deploy All Files (Full)"));
+  a.ok(readme.includes("Deploy Changed Files (Incremental)"));
+  for (const f of ["README.md", "USER-GUIDE.md", "TROUBLESHOOTING.md"])
+    a.doesNotMatch(read(f), /Full Source Deployment|Incremental Deployment/, f);
+  // Every command in the README table exists, and every palette command is listed.
+  const hidden = menus.commandPalette
+    .filter((m) => m.when === "false")
+    .map((m) => m.command);
+  for (const c of commands)
+    a.ok(readme.includes(c.title), c.title + " missing in README");
+  a.deepEqual(hidden.sort(), ["fdm.diff", "fdm.open"]);
+});

@@ -19,4 +19,4 @@ npm audit --omit=dev
 npm run package
 ```
 
-`npm run host` requires CODE_BIN to point at an installed VS Code-compatible desktop executable, for example `%LOCALAPPDATA%\Programs\Antigravity IDE\Antigravity IDE.exe`. It never downloads an editor. On headless Linux supply Xvfb. Tests require local loopback sockets. Packaging uses vsce with no dependencies, retains relative documentation links and produces a versioned VSIX. Use extracted guides if the editor cannot resolve those links. ZIP timestamps can differ between rebuilds.
+`npm run host` requires CODE_BIN to point at an installed VS Code-compatible desktop executable, for example `%LOCALAPPDATA%\Programs\Antigravity IDE\Antigravity IDE.exe`. It never downloads an editor. On headless Linux supply Xvfb. Tests require local loopback sockets. Packaging uses vsce with no dependencies, builds first, rewrites the README's relative links to the repository named in `package.json` and produces a versioned VSIX. ZIP timestamps can differ between rebuilds.
