@@ -1,25 +1,11 @@
-src/**
-test/**
-evidence/**
-*.zip
-*.vsix
-tsconfig.json
-package-lock.json
-
-.vscode-test/**
-shared/**
-library-files/**
-scratch/**
-.gitignore
-SHA256SUMS
-.env
-.env.*
-samples/**
-MARKETPLACE-CHECKLIST.md
-specs/**
-factory/**
-docs/**
-.specify/**
-.claude/**
-AGENTS.md
-CLAUDE.md
+# Allowlist: everything is left out unless it is named below.
+# package.json is always included by vsce.
+**
+!out/**
+!README.md
+!CHANGELOG.md
+!LICENSE
+!icon.png
+!icon.svg
+!USER-GUIDE.md
+!TROUBLESHOOTING.md

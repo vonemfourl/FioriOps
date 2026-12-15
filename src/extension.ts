@@ -859,7 +859,7 @@ export function activate(ctx: v.ExtensionContext) {
       : "";
     return { bsp, pkg, request, exists: app.exists };
   }
-  async function transport(pkg: string, previous = "", create = false) {
+  async function transport(pkg: string, previous = "") {
     const items = requests()
       .filter(
         (x) =>
@@ -879,18 +879,13 @@ export function activate(ctx: v.ExtensionContext) {
           x.label === previous ? "Previous" : "",
         ].join(" "),
       }));
-    const label = create
-      ? "Create simulated request"
-      : required(
-          await w.showQuickPick(
-            [{ label: "Create simulated request" }, ...items],
-            {
-              title: "Simulation • Workbench transport",
-              matchOnDescription: true,
-              matchOnDetail: true,
-            },
-          ),
-        ).label;
+    const label = required(
+      await w.showQuickPick([{ label: "Create simulated request" }, ...items], {
+        title: "Simulation • Workbench transport",
+        matchOnDescription: true,
+        matchOnDetail: true,
+      }),
+    ).label;
     if (label !== "Create simulated request") return label;
     const r = createTransport(
       await input("Simulated request description"),
@@ -916,29 +911,19 @@ export function activate(ctx: v.ExtensionContext) {
     if (op === "test") return diagnose(await choose());
     if (op === "diagnostics") return deepDiagnostics(await choose());
     if (op === "import") return importApp(await choose());
-    const standalone = ["package", "bsp", "create", "transport"].includes(op);
-    const roots = standalone ? [] : await projects();
-    if (!standalone && !roots.length) {
+    const roots = await projects();
+    if (!roots.length) {
       void w.showWarningMessage(
         "Open a local project with webapp/manifest.json.",
       );
       return;
     }
-    const root = standalone
-      ? ""
-      : arg?.root && roots.includes(arg.root)
+    const root =
+      arg?.root && roots.includes(arg.root)
         ? arg.root
         : await pick("Choose the application", roots);
-    const deploying = [
-      "deploy",
-      "full",
-      "incremental",
-      "preview",
-      "retry",
-      "reconcile",
-    ].includes(op);
     // Read before any SAP request, so an invalid file stops the run here.
-    const config = deploying ? await loadConfig(root) : undefined;
+    const config = await loadConfig(root);
     const systems = profiles().sort(
       (a, b) =>
         Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
@@ -947,7 +932,6 @@ export function activate(ctx: v.ExtensionContext) {
     // application; the confirmation dialog still shows all of them.
     const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
     const reuse =
-      deploying &&
       saved &&
       (saved.profile === "" || systems.some((x) => x.id === saved.profile))
         ? saved
@@ -976,59 +960,27 @@ export function activate(ctx: v.ExtensionContext) {
     // the last answer and the dialog asks.
     const last = state.get<Selection>("sel" + root)?.source;
     const source: Source =
-      config?.source ??
+      config.source ??
       (reuse
         ? (reuse.source ?? "webapp")
-        : deploying
-          ? required(
-              await w.showQuickPick(
-                (Object.keys(SOURCES) as Source[]).map((id) => ({
-                  label: SOURCES[id].label,
-                  description: id === last ? "used last time" : "",
-                  detail: SOURCES[id].what,
-                  id,
-                })),
-                {
-                  title: "What should be deployed from " + appName(root) + "?",
-                  ignoreFocusOut: true,
-                },
-              ),
-            ).id
-          : "webapp");
+        : required(
+            await w.showQuickPick(
+              (Object.keys(SOURCES) as Source[]).map((id) => ({
+                label: SOURCES[id].label,
+                description: id === last ? "used last time" : "",
+                detail: SOURCES[id].what,
+                id,
+              })),
+              {
+                title: "What should be deployed from " + appName(root) + "?",
+                ignoreFocusOut: true,
+              },
+            ),
+          ).id);
     let live: { p: Profile; client: SapSession } | undefined;
-    if (selection.id && deploying) {
+    if (selection.id) {
       const p = systems.find((x) => x.id === selection.id)!;
       live = { p, client: await session(p) };
-    } else if (selection.id) {
-      const p = systems.find((x) => x.id === selection.id)!;
-      await diagnose(p);
-      const client = await session(p);
-      if (op === "transport") {
-        const list = await client.transports();
-        if (list.length)
-          await pick("Candidate request IDs • eligibility unverified", list);
-        else void w.showInformationMessage("No recognized CTS requests.");
-        return;
-      }
-      if (op === "bsp") {
-        await client.lookup(
-          (await input("Exact existing BSP name")).toUpperCase(),
-        );
-        void w.showInformationMessage(
-          "Repository entry returned. Assignment and authorization unverified.",
-        );
-        return;
-      }
-      if (op === "create") {
-        void w.showWarningMessage("Live transport creation is disabled.");
-        return;
-      }
-      const list = await client.search(
-        (await input("Read-only package prefix")).toUpperCase(),
-      );
-      if (list.length) await pick("Candidate packages • read only", list);
-      void w.showInformationMessage("Read-only package search.");
-      return;
     }
     const chosen = live
       ? await liveTarget(
@@ -1048,17 +1000,6 @@ export function activate(ctx: v.ExtensionContext) {
           matchOnDescription: true,
         }),
       ).label;
-    if (op === "package") {
-      void w.showInformationMessage("Simulation selection • " + pkg);
-      return;
-    }
-    if (["create", "transport"].includes(op)) {
-      if (pkg !== "$TMP")
-        void w.showInformationMessage(
-          await transport(pkg, "", op === "create"),
-        );
-      return;
-    }
     const catalog = () =>
       state.get<{ label: string; description: string; pkg: string }[]>(
         "catalog",
@@ -1106,26 +1047,14 @@ export function activate(ctx: v.ExtensionContext) {
           "Description for the new BSP " + bsp + " (max 60 characters)",
         ))
       : existing.description;
-    if (deploying)
-      await state.update("sel" + root, {
-        profile: live?.p.id ?? "",
-        pkg,
-        bsp,
-        description,
-        request: chosen?.request,
-        source,
-      } satisfies Selection);
-    if (op === "bsp") {
-      void w.showInformationMessage(
-        "Simulation selection only • " +
-          bsp +
-          " • " +
-          pkg +
-          " • " +
-          description,
-      );
-      return;
-    }
+    await state.update("sel" + root, {
+      profile: live?.p.id ?? "",
+      pkg,
+      bsp,
+      description,
+      request: chosen?.request,
+      source,
+    } satisfies Selection);
     const target = {
       system: live ? live.p.url : "SIM",
       client: live ? live.p.client : "000",

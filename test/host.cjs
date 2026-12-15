@@ -120,10 +120,6 @@ async function exercise(api) {
     ),
     JSON.stringify({ errors, warnings }),
   );
-  await exec("package", 0, 0);
-  await exec("bsp", 0, 0, 0);
-  await exec("transport", 0, 0, 1);
-  await exec("create", 0, 0, "Second fixture transport", "Continue");
   await exec("logs");
   await exec("refresh");
   await exec("history");
@@ -143,7 +139,7 @@ async function exercise(api) {
   assert.deepEqual(errors, []);
   assert.equal(api.history().length, 1);
   console.log(
-    "PASS preview, deploy/preview, reconcile, retry guard, package, BSP, transport, create, logs, refresh, history and offline diagnostics report.",
+    "PASS preview, deploy/preview, reconcile, retry guard, logs, refresh, history and offline diagnostics report.",
   );
   console.log(
     "PASS scripted native command handlers: add/delete, error, BSP, request/task, full and unchanged simulation.",
