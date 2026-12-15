@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Records the demo clips of docs/demo/ again: Simulation only, sample project, no SAP system.
+# Needs: product-demo-agent-toolkit (after its "init"), ffmpeg, and code-server.
+#   CODE_SERVER  path of the code-server binary (default: code-server on the PATH)
+#   PORT         local port (default 8392)
+#   FDM_DEMO_DIR working folder, deleted and created again (default ~/.cache/fdm-demo)
+# usage: bash docs/demo/record.sh [clip-name ...]   (default: every film in docs/demo/films)
+set -euo pipefail
+R=$(cd "$(dirname "$0")/../.." && pwd)
+CS=${CODE_SERVER:-code-server}
+PORT=${PORT:-8392}
+D=${FDM_DEMO_DIR:-$HOME/.cache/fdm-demo}
+T=product-demo-agent-toolkit
+WS=$D/ws/travel-app
+clips=("$@")
+[ ${#clips[@]} -gt 0 ] || clips=($(cd "$R/docs/demo/films" && ls *.film.json | sed 's/\.film\.json$//'))
+(cd "$R" && npm run build >/dev/null && npx vsce package --no-dependencies --out "$D.vsix" >/dev/null)
+pid=
+serve() { # a new server and a new copy of the sample project: every run starts without history
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  rm -rf "$D"; mkdir -p "$D/ud/User" "$D/ws"
+  cp -r "$R/samples/fdm-dummy" "$WS"; ln -s "$R/node_modules" "$WS/node_modules"
+  cp "$R/docs/demo/settings.json" "$D/ud/User/settings.json"
+  "$CS" --user-data-dir "$D/ud" --extensions-dir "$D/ext" --install-extension "$D.vsix" >/dev/null 2>&1
+  "$CS" --auth none --bind-addr "127.0.0.1:$PORT" --user-data-dir "$D/ud" --extensions-dir "$D/ext" \
+    --disable-telemetry --disable-update-check --disable-workspace-trust "$WS" >"$D/server.log" 2>&1 &
+  pid=$!; sleep 6
+}
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true' EXIT
+for c in "${clips[@]}"; do
+  id=$($T new "FDM demo $c" --session fdm-demo | grep -o 'its id is [a-z0-9]*' | awk '{print $4}')
+  V=$HOME/.product-demo/videos/$id
+  sed "s#__WS__#$WS#g; s#127.0.0.1:8392#127.0.0.1:$PORT#g" "$R/docs/demo/films/$c.film.json" >"$V/film.json"
+  cp "$R/docs/demo/films/look.json" "$V/look.json"
+  serve; $T rehearse "$id" | tail -1
+  serve; $T shoot "$id" | tail -1
+  $T cut "$id" --out "$R/docs/demo/$c.mp4" | tail -1
+  # The inline clip for the README: 960 pixels wide, 8 frames a second, no sound.
+  ffmpeg -loglevel error -y -i "$R/docs/demo/$c.mp4" -filter_complex \
+    "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" \
+    "$R/docs/demo/$c.gif"
+  ls -la "$R/docs/demo/$c.mp4" "$R/docs/demo/$c.gif"
+done

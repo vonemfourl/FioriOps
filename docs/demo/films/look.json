@@ -1,0 +1,15 @@
+{
+ "backdrop": "sky",
+ "display": "none",
+ "window": {
+  "width": 1280,
+  "height": 720,
+  "fill": 0.94
+ },
+ "cursor": {
+  "style": "black",
+  "size": 1
+ },
+ "sound": false,
+ "music": false
+}

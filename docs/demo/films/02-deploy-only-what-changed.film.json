@@ -1,0 +1,590 @@
+{
+ "app": "http://127.0.0.1:8392/?folder=__WS__",
+ "notes": "Silent listing demo: after a first deployment (setup, cut out), one file is edited; the preview lists only the 2 files that differ, the changed file is compared with its copy on SAP, and only those 2 files are deployed. Simulation, no SAP system.",
+ "steps": [
+  {
+   "click": {
+    "locator": "getByRole('tab', { name: 'Fiori Deploy' })",
+    "selector": "internal:role=tab[name=\"Fiori Deploy\"i]",
+    "fingerprint": {
+     "tag": "li",
+     "role": "tab",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "action-item icon",
+     "href": "",
+     "alt": "",
+     "text": "",
+     "label": "",
+     "neighbours": "Explorer travel-app node_modules webapp fdm.config.json package.json ui5.yaml Outline Timeline",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/ul[1]/li[6]",
+     "idXpath": "//*[@id=\"workbench.parts.activitybar\"]/div[1]/div[2]/div[1]/ul[1]/li[6]",
+     "isButton": false,
+     "x": 8,
+     "y": 298,
+     "width": 36,
+     "height": 36
+    }
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: '__WS__' })",
+    "selector": "internal:role=treeitem[name=\"__WS__\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_2_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "travel-appnot previewed yet \u00b7 click to preview",
+     "label": "__WS__ Click to preview. Use the buttons to preview or deploy., has actions",
+     "neighbours": "Applications",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"workbench.view.extension.fdm\"]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 53,
+     "y": 96,
+     "width": 290,
+     "height": 22
+    }
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('option', { name: 'Simulation, practice run in' })",
+    "selector": "internal:role=option[name=\"Simulation, practice run in\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "option",
+     "id": "list_id_6_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row focused",
+     "href": "",
+     "alt": "",
+     "text": "Simulationpractice run in this workspace, nothing is sent to SAP",
+     "label": "Simulation, practice run in this workspace, nothing is sent to SAP",
+     "neighbours": "Deploy to which system? 1 Results",
+     "xpath": "/html/body[1]/div[1]/div[4]/div[6]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"quickInput_list\"]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 507,
+     "y": 71.203125,
+     "width": 588,
+     "height": 22
+    }
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('option', { name: 'Source files (webapp/), the' })",
+    "selector": "internal:role=option[name=\"Source files (webapp/), the\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "option",
+     "id": "list_id_6_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row focused",
+     "href": "",
+     "alt": "",
+     "text": "Source files (webapp/) the files in webapp/ as they are, plus the generated Component-preload.js",
+     "label": "Source files (webapp/), the files in webapp/ as they are, plus the generated Component-preload.js",
+     "neighbours": "Build files (output of ui5 build) what the project's UI5 build produces: minified files, -dbg.js copies",
+     "xpath": "/html/body[1]/div[1]/div[4]/div[6]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"quickInput_list\"]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 507,
+     "y": 71.203125,
+     "width": 588,
+     "height": 44
+    }
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('option', { name: '$TMP, Local objects' })",
+    "selector": "internal:role=option[name=\"$TMP, Local objects\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "option",
+     "id": "list_id_6_1",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "$TMPLocal objects",
+     "label": "$TMP, Local objects",
+     "neighbours": "ZFIORIGateway applications",
+     "xpath": "/html/body[1]/div[1]/div[4]/div[6]/div[1]/div[1]/div[1]/div[2]",
+     "idXpath": "//*[@id=\"quickInput_list\"]/div[1]/div[1]/div[2]",
+     "isButton": false,
+     "x": 507,
+     "y": 93.203125,
+     "width": 588,
+     "height": 22
+    }
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('option', { name: 'New BSP' })",
+    "selector": "internal:role=option[name=\"New BSP\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "option",
+     "id": "list_id_6_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row focused",
+     "href": "",
+     "alt": "",
+     "text": "New BSP",
+     "label": "New BSP",
+     "neighbours": "Simulation \u2022 BSP 1 Results",
+     "xpath": "/html/body[1]/div[1]/div[4]/div[6]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"quickInput_list\"]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 507,
+     "y": 71.203125,
+     "width": 588,
+     "height": 22
+    }
+   },
+   "cut": true
+  },
+  {
+   "fill": {
+    "locator": "getByRole('textbox', { name: 'input' })",
+    "selector": "internal:role=textbox[name=\"input\"i]",
+    "fingerprint": {
+     "tag": "input",
+     "role": "textbox",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "text",
+     "className": "input empty",
+     "href": "",
+     "alt": "",
+     "text": "",
+     "label": "input",
+     "neighbours": "New BSP name (Z\u2026, up to 15 characters) (Press 'Enter' to confirm or 'Escape' to cancel)",
+     "xpath": "/html/body[1]/div[1]/div[4]/div[2]/div[3]/div[1]/div[1]/div[1]/div[1]/div[1]/input[1]",
+     "idXpath": "",
+     "isButton": false,
+     "x": 508,
+     "y": 14,
+     "width": 586,
+     "height": 24
+    }
+   },
+   "text": "ZTRAVEL_APP",
+   "cut": true
+  },
+  {
+   "press": "Enter",
+   "cut": true
+  },
+  {
+   "fill": {
+    "locator": "getByRole('textbox', { name: 'input' })",
+    "selector": "internal:role=textbox[name=\"input\"i]",
+    "fingerprint": {
+     "tag": "input",
+     "role": "textbox",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "text",
+     "className": "input empty",
+     "href": "",
+     "alt": "",
+     "text": "",
+     "label": "input",
+     "neighbours": "Description for the new BSP ZTRAVEL_APP (max 60 characters) (Press 'Enter' to confirm or 'Escape' to cancel)",
+     "xpath": "/html/body[1]/div[1]/div[4]/div[2]/div[3]/div[1]/div[1]/div[1]/div[1]/div[1]/input[1]",
+     "idXpath": "",
+     "isButton": false,
+     "x": 508,
+     "y": 14,
+     "width": 586,
+     "height": 24
+    }
+   },
+   "text": "Travel approvals",
+   "cut": true
+  },
+  {
+   "press": "Enter",
+   "cut": true
+  },
+  {
+   "wait": {
+    "text": "Deploy 12 files"
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: 'Deploy 12 files to' })",
+    "selector": "internal:role=treeitem[name=\"Deploy 12 files to\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_4_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "Deploy 12 filesto ZTRAVEL_APP on simulation \u00b7 $TMP \u00b7 source files",
+     "label": "Deploy 12 files to ZTRAVEL_APP on simulation \u00b7 $TMP \u00b7 source files",
+     "neighbours": "Upload (12)3.9 KB Component.jsnew controller/Detail.controller.jsnew controller/Main.controller.jsnew i18n/i18n.propertiesnew i18n/i18",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"workbench.view.extension.fdm\"]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 53,
+     "y": 496,
+     "width": 290,
+     "height": 22
+    }
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('button', { name: 'Continue' })",
+    "selector": "internal:role=button[name=\"Continue\"i]",
+    "fingerprint": {
+     "tag": "a",
+     "role": "button",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-button monaco-text-button",
+     "href": "",
+     "alt": "",
+     "text": "Continue",
+     "label": "",
+     "neighbours": "Cancel",
+     "xpath": "/html/body[1]/div[1]/div[6]/div[1]/div[1]/div[1]/div[1]/a[2]",
+     "idXpath": "",
+     "isButton": true,
+     "x": 946.921875,
+     "y": 541,
+     "width": 69.078125,
+     "height": 26
+    }
+   },
+   "cut": true
+  },
+  {
+   "wait": {
+    "text": "Deployed 12 files"
+   },
+   "cut": true
+  },
+  {
+   "click": {
+    "locator": "getByRole('tab', { name: 'Explorer (Ctrl+Shift+E)' })",
+    "selector": "internal:role=tab[name=\"Explorer (Ctrl+Shift+E)\"i]",
+    "fingerprint": {
+     "tag": "li",
+     "role": "tab",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "action-item icon",
+     "href": "",
+     "alt": "",
+     "text": "",
+     "label": "",
+     "neighbours": "Fiori Deploy Applications travel-appup to date \u00b7 ZTRAVEL_APP on simulation SAP Connections Connect to an SAP system to preview, deploy and import BSP applications. Your password is kept in VS Code sec",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/ul[1]/li[1]",
+     "idXpath": "//*[@id=\"workbench.parts.activitybar\"]/div[1]/div[2]/div[1]/ul[1]/li[1]",
+     "isButton": false,
+     "x": 8,
+     "y": 78,
+     "width": 36,
+     "height": 36
+    }
+   }
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: 'webapp' })",
+    "selector": "internal:role=treeitem[name=\"webapp\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_1_1",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "webapp",
+     "label": "webapp",
+     "neighbours": "node_modules fdm.config.json package.json ui5.yaml",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[2]",
+     "idXpath": "//*[@id=\"workbench.view.explorer\"]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[2]",
+     "isButton": false,
+     "x": 53,
+     "y": 118,
+     "width": 290,
+     "height": 22
+    }
+   }
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: 'i18n' })",
+    "selector": "internal:role=treeitem[name=\"i18n\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_1_3",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "i18n",
+     "label": "i18n",
+     "neighbours": "node_modules webapp controller img model view Component.js index.html manifest.json fdm.config.json package.json ui5.yaml",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[4]",
+     "idXpath": "//*[@id=\"workbench.view.explorer\"]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[4]",
+     "isButton": false,
+     "x": 53,
+     "y": 162,
+     "width": 290,
+     "height": 22
+    }
+   }
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: 'i18n.properties' })",
+    "selector": "internal:role=treeitem[name=\"i18n.properties\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_1_5",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "i18n.properties",
+     "label": "i18n.properties",
+     "neighbours": "node_modules webapp controller i18n i18n_de.properties img model view Component.js index.html manifest.json fdm.config.json package.json ui5.yaml",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[6]",
+     "idXpath": "//*[@id=\"workbench.view.explorer\"]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[6]",
+     "isButton": false,
+     "x": 53,
+     "y": 206,
+     "width": 290,
+     "height": 22
+    }
+   },
+   "double": true
+  },
+  {
+   "press": "Control+End"
+  },
+  {
+   "type": "status=Ready for approval"
+  },
+  {
+   "press": "Control+s"
+  },
+  {
+   "click": {
+    "locator": "getByRole('tab', { name: 'Fiori Deploy' })",
+    "selector": "internal:role=tab[name=\"Fiori Deploy\"i]",
+    "fingerprint": {
+     "tag": "li",
+     "role": "tab",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "action-item icon",
+     "href": "",
+     "alt": "",
+     "text": "",
+     "label": "",
+     "neighbours": "Explorer travel-app node_modules webapp controller i18n i18n_de.properties i18n.properties img model view Component.js index.html manifest.json fdm.config.json package.json ui5.yaml Outline Timeline i",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/ul[1]/li[6]",
+     "idXpath": "//*[@id=\"workbench.parts.activitybar\"]/div[1]/div[2]/div[1]/ul[1]/li[6]",
+     "isButton": false,
+     "x": 8,
+     "y": 298,
+     "width": 36,
+     "height": 36
+    }
+   }
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: '__WS__ Last' })",
+    "selector": "internal:role=treeitem[name=\"__WS__ Last\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_2_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row focused selected",
+     "href": "",
+     "alt": "",
+     "text": "travel-appup to date \u00b7 ZTRAVEL_APP on simulation",
+     "label": "__WS__ Last deployment: ZTRAVEL_APP \u00b7 Verified \u00b7 Dec 15, 06:35 PM Deploys: Source files (webapp/) Click to preview. Use the buttons to preview",
+     "neighbours": "Applications",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"workbench.view.extension.fdm\"]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 53,
+     "y": 96,
+     "width": 290,
+     "height": 22
+    }
+   }
+  },
+  {
+   "wait": {
+    "text": "Deploy 2 files"
+   },
+   "speed": 6
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: 'i18n/i18n.properties changed' })",
+    "selector": "internal:role=treeitem[name=\"i18n/i18n.properties changed\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_4_2",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "i18n/i18n.propertieschanged",
+     "label": "i18n/i18n.properties changed, has actions",
+     "neighbours": "Deploy 2 filesto ZTRAVEL_APP on simulation \u00b7 $TMP \u00b7 source files Upload (2)1.8 KB Component-preload.jsgenerated Unchanged (10)",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[3]",
+     "idXpath": "//*[@id=\"workbench.view.extension.fdm\"]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[3]",
+     "isButton": false,
+     "x": 53,
+     "y": 540,
+     "width": 290,
+     "height": 22
+    }
+   },
+   "highlight": {
+    "box": [
+     353,
+     92,
+     920,
+     52
+    ],
+    "zoom": 0.35,
+    "seconds": 3,
+    "style": "box"
+   }
+  },
+  {
+   "wait": 3
+  },
+  {
+   "click": {
+    "locator": "getByRole('treeitem', { name: 'Deploy 2 files to ZTRAVEL_APP' })",
+    "selector": "internal:role=treeitem[name=\"Deploy 2 files to ZTRAVEL_APP\"i]",
+    "fingerprint": {
+     "tag": "div",
+     "role": "treeitem",
+     "id": "list_id_4_0",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-list-row",
+     "href": "",
+     "alt": "",
+     "text": "Deploy 2 filesto ZTRAVEL_APP on simulation \u00b7 $TMP \u00b7 source files",
+     "label": "Deploy 2 files to ZTRAVEL_APP on simulation \u00b7 $TMP \u00b7 source files",
+     "neighbours": "Upload (2)1.8 KB i18n/i18n.propertieschanged Component-preload.jsgenerated Unchanged (10)",
+     "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[2]/div[1]/div[2]/div[3]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "idXpath": "//*[@id=\"workbench.view.extension.fdm\"]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[2]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]",
+     "isButton": false,
+     "x": 53,
+     "y": 496,
+     "width": 290,
+     "height": 22
+    }
+   }
+  },
+  {
+   "click": {
+    "locator": "getByRole('button', { name: 'Continue' })",
+    "selector": "internal:role=button[name=\"Continue\"i]",
+    "fingerprint": {
+     "tag": "a",
+     "role": "button",
+     "id": "",
+     "testId": "",
+     "name": "",
+     "type": "",
+     "className": "monaco-button monaco-text-button",
+     "href": "",
+     "alt": "",
+     "text": "Continue",
+     "label": "",
+     "neighbours": "Cancel",
+     "xpath": "/html/body[1]/div[1]/div[6]/div[1]/div[1]/div[1]/div[1]/a[2]",
+     "idXpath": "",
+     "isButton": true,
+     "x": 946.921875,
+     "y": 551,
+     "width": 69.078125,
+     "height": 26
+    }
+   }
+  },
+  {
+   "wait": {
+    "text": "Deployed 2 files"
+   },
+   "speed": 4
+  }
+ ],
+ "ending": {
+  "hold": 3
+ }
+}
