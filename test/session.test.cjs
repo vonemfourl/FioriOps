@@ -159,6 +159,8 @@ test("redirect, sign-in page and proxy challenge: clear message, nothing followe
           "set-cookie": "evil=1",
         })
         .end();
+    if (q.method === "PUT")
+      return r.writeHead(201, { "content-type": "text/html" }).end();
     if (q.url.includes("discovery"))
       return r
         .writeHead(200, { "set-cookie": "sid=abc", "x-csrf-token": "tok" })
@@ -194,6 +196,8 @@ test("redirect, sign-in page and proxy challenge: clear message, nothing followe
   await client.get("/sap/bc/adt/discovery");
   const js = contentUrl("ZAPP", "app.js"),
     body = Buffer.from("x");
+  // An empty answer labelled text/html is not a sign-in page.
+  a.equal((await client.write("PUT", js, body, '"1"')).status, 201);
   for (const [m, text] of [
     ["cross", SSO],
     ["same", SSO],

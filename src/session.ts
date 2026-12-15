@@ -221,22 +221,18 @@ export class SapSession {
           // A redirect, a proxy challenge or a sign-in page is not an SAP
           // answer: nothing of it (Location, cookies, token, body) is kept,
           // and it is never followed.
-          const refused =
-            status === 407
-              ? PROXY_AUTH
-              : (status >= 300 && status < 400 && status !== 304) ||
-                  (!html &&
-                    status >= 200 &&
-                    status < 300 &&
-                    /^text\/html/i.test(res.headers["content-type"] ?? ""))
-                ? SSO
-                : "";
-          if (refused) {
+          if (status === 407 || (status >= 300 && status < 400)) {
             res.resume();
-            return reject(Error(refused));
+            return reject(Error(status === 407 ? PROXY_AUTH : SSO));
           }
+          // SAP also labels empty answers text/html, so a page needs a body.
+          const page =
+            !html &&
+            status >= 200 &&
+            status < 300 &&
+            /^text\/html/i.test(res.headers["content-type"] ?? "");
           const limit = status >= 200 && status < 300 ? MAX_BYTES : MAX_ERROR;
-          for (const c of res.headers["set-cookie"] ?? []) {
+          for (const c of page ? [] : (res.headers["set-cookie"] ?? [])) {
             const pair = c.split(";")[0];
             const name = pair.split("=")[0];
             if (/;\s*max-age=0/i.test(c)) this.cookies.delete(name);
@@ -244,7 +240,11 @@ export class SapSession {
               this.cookies.set(name, pair);
           }
           const token = res.headers["x-csrf-token"];
-          if (typeof token === "string" && token.toLowerCase() !== "required")
+          if (
+            !page &&
+            typeof token === "string" &&
+            token.toLowerCase() !== "required"
+          )
             this.token = token;
           const headers: Record<string, string> = {};
           for (const k of [
@@ -269,7 +269,9 @@ export class SapSession {
               else chunks.push(chunk);
             })
             .on("end", () =>
-              resolve({ status, headers, body: Buffer.concat(chunks) }),
+              page && size
+                ? reject(Error(SSO))
+                : resolve({ status, headers, body: Buffer.concat(chunks) }),
             );
         },
       );
