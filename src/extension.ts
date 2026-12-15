@@ -991,21 +991,35 @@ export function activate(ctx: v.ExtensionContext) {
     const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
     // Not when fdm.config.json has since been changed to name another target:
     // then the dialog asks again and the prompts show both values.
-    const reuse =
+    const known =
       saved &&
-      (saved.profile === "" || systems.some((x) => x.id === saved.profile)) &&
-      !stale(
-        config,
-        {
-          bsp: saved.bsp,
-          package: saved.pkg,
-          description: saved.description,
-          client: systems.find((x) => x.id === saved.profile)?.client,
-        },
-        saved.seen,
-      ).length
+      (saved.profile === "" || systems.some((x) => x.id === saved.profile))
         ? saved
         : undefined;
+    const changed = known
+      ? stale(
+          config,
+          {
+            bsp: known.bsp,
+            package: known.pkg,
+            description: known.description,
+            client: systems.find((x) => x.id === known.profile)?.client,
+          },
+          known.seen,
+        )
+      : [];
+    const reuse = changed.length ? undefined : known;
+    if (known && !reuse)
+      void w.showInformationMessage(
+        CONFIG_FILE +
+          " now names another " +
+          changed.join(", ") +
+          " than the one used last (" +
+          known.bsp +
+          " · " +
+          known.pkg +
+          "). Choose the target again.",
+      );
     const selection = reuse
       ? { id: reuse.profile }
       : required(
