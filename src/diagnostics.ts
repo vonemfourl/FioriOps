@@ -164,7 +164,8 @@ async function inspectBsp(
   bspName(bsp);
   let listing: Awaited<ReturnType<typeof list>>;
   try {
-    listing = await list(s, bsp, advertised);
+    // The report reads one request at a time.
+    listing = await list(s, bsp, advertised, undefined, 1);
   } catch (e) {
     return { name: bsp, error: message(e) };
   }
