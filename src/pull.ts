@@ -269,9 +269,22 @@ export async function write(root: string, items: Pulled[], io: Io = fs) {
   return { written, error: undefined };
 }
 
-/** The baseline with the entries of the written files replaced, no others. */
-export function patched(base: Base, items: Pulled[], written: string[]): Base {
-  const done = new Set(written);
+/**
+ * The baseline with the entries of the written files replaced, no others.
+ * A written file gets an entry only when it had one or is among `staged`,
+ * the files a deployment takes: an entry for a file that is never deployed
+ * (excluded, a dot name, a -dbg.js copy) would make every later plan upload
+ * the preload again.
+ */
+export function patched(
+  base: Base,
+  items: Pulled[],
+  written: string[],
+  staged: { has(name: string): boolean },
+): Base {
+  const done = new Set(
+    written.filter((n) => Object.hasOwn(base.index, n) || staged.has(n)),
+  );
   return {
     index: Object.fromEntries([
       ...Object.entries(base.index).filter(([n]) => !done.has(n)),

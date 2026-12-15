@@ -646,7 +646,7 @@ test("several files: a write that fails stops the pull and names what was writte
     index: { "a.js": "old-a", "b.js": "old-b", "c.js": "old-c" },
     build: "B",
   };
-  a.deepEqual(pull.patched(base, items, r.written), {
+  a.deepEqual(pull.patched(base, items, r.written, new Set()), {
     index: {
       "a.js": digest(Buffer.from("sap a.js")),
       "b.js": "old-b",
@@ -711,7 +711,7 @@ test("after a pull the file is no conflict and every other file keeps its state"
     Buffer.from(sap[n]),
   );
   const done = await pull.write(root, items);
-  const next = pull.patched(base, items, done.written);
+  const next = pull.patched(base, items, done.written, local());
   a.deepEqual(
     Object.keys(next.index).filter((n) => next.index[n] !== base.index[n]),
     ["b.js"],
@@ -737,14 +737,92 @@ test("after a pull the file is no conflict and every other file keeps its state"
     (await pull.write(root, more), local()),
     "B",
     idx(sap),
-    pull.patched(next, more, ["extra.js"]),
+    pull.patched(next, more, ["extra.js"], local()),
   );
+  a.deepEqual(again.upload, after.upload);
   a.deepEqual(state(again, "extra.js"), ["unchanged"]);
   a.deepEqual(state(again, "c.js"), state(before, "c.js"));
   // Without a baseline nothing is invented: the direct comparison is true.
   const direct = plan(local(), "B", idx(sap), { index: idx(sap), build: "" });
   a.deepEqual(direct.conflicts, []);
   a.deepEqual(state(direct, "b.js"), ["unchanged"]);
+});
+
+const MANIFEST = '{"sap.app":{"id":"demo.pull"}}';
+test("a pulled file that is never deployed gets no baseline entry", async (t) => {
+  const { snapshot } = require("../out/build");
+  const { root, web } = project(t, {
+    "manifest.json": MANIFEST,
+    "Component.js": "c\n",
+    "a.js": "a\n",
+  });
+  fs.writeFileSync(
+    path.join(root, "fdm.config.json"),
+    '{"exclude":["notes/**"]}',
+  );
+  const staged = async () =>
+    new Map([...(await snapshot(root)).files, [preload, Buffer.from("p")]]);
+  const sap = {
+    "manifest.json": MANIFEST,
+    "Component.js": "c\n",
+    "a.js": "a\n",
+    [preload]: "p",
+    "Component-dbg.js": "debug copy\n",
+    ".hidden": "dot\n",
+    "notes/todo.txt": "excluded\n",
+    "new-on-sap.js": "new\n",
+  };
+  const idx = (o) =>
+    Object.fromEntries(
+      Object.entries(o).map(([n, s]) => [n, digest(Buffer.from(s))]),
+    );
+  const base = {
+    index: idx({
+      "manifest.json": MANIFEST,
+      "Component.js": "c\n",
+      "a.js": "a\n",
+      [preload]: "p",
+    }),
+    build: "B",
+  };
+  const before = plan(await staged(), "B", idx(sap), base);
+  a.deepEqual(before.upload, []);
+  const names = ["Component-dbg.js", ".hidden", "notes/todo.txt"];
+  const pv = {
+    root,
+    source: "webapp",
+    index: idx(sap),
+    conflicts: [],
+    kept: before.deleted,
+  };
+  for (const n of names) a.deepEqual(pull.pullRows(pv, { root, file: n }), [n]);
+  const items = await pull.collect(root, names, pv.index, async (n) =>
+    Buffer.from(sap[n]),
+  );
+  const done = await pull.write(root, items);
+  a.deepEqual(done.written, names);
+  for (const n of names)
+    a.equal(fs.readFileSync(path.join(web, n), "utf8"), sap[n]);
+  // The files are on disk, the baseline and the plan are as before.
+  const next = pull.patched(base, items, done.written, await staged());
+  a.deepEqual(next, base);
+  const after = plan(await staged(), "B", idx(sap), next);
+  for (const k of ["upload", "conflicts", "added", "modified", "unchanged"])
+    a.deepEqual(after[k], before[k], k);
+  a.deepEqual(after.deleted.sort(), before.deleted.sort());
+  // A file a deployment takes gets its entry, and nothing is uploaded.
+  const more = await pull.collect(
+    root,
+    ["new-on-sap.js"],
+    pv.index,
+    async (n) => Buffer.from(sap[n]),
+  );
+  await pull.write(root, more);
+  const last = pull.patched(next, more, ["new-on-sap.js"], await staged());
+  a.equal(last.index["new-on-sap.js"], pv.index["new-on-sap.js"]);
+  const end = plan(await staged(), "B", idx(sap), last);
+  a.deepEqual(end.upload, []);
+  a.deepEqual(end.conflicts, []);
 });
 
 test("Simulation: a pull reads the content the simulator kept", async (t) => {

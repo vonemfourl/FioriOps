@@ -108,7 +108,7 @@ What happens:
 1. The file is read from SAP at that moment. Nothing on SAP is changed; a pull only reads.
 2. A confirmation lists the exact local paths, split into files that **will be overwritten** and files that **will be created**. A list of more than 20 paths ends with "and N more"; the full list is in the **Fiori Deploy** output. Without **Continue** nothing is written and nothing is stored.
 3. Each file is replaced as a whole: the content is written to a temporary file in the same folder and then renamed over the target. If a write fails, the file keeps its previous content. Missing folders are created.
-4. If a deployment baseline exists for this BSP, the entry of each pulled file is set to the SAP version. No other entry changes, and no baseline is created when there is none.
+4. If a deployment baseline exists for this BSP, the entry of each pulled file is set to the SAP version. No other entry changes, and no baseline is created when there is none. A pulled file that is never deployed (see below) gets no entry.
 5. **Changes to Deploy** is cleared and a new preview runs with your last choices, so the list shows the state after the pull. If that preview fails or you dismiss one of its prompts, the view shows "Pulled N files … run Preview to see the current state" instead of the old list.
 
 What to expect afterwards:

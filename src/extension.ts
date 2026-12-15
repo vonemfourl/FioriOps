@@ -1910,7 +1910,14 @@ export function activate(ctx: v.ExtensionContext) {
     if (n) {
       // Read again: only the entries of the written files are replaced.
       const base = state.get<Base>(pv.base);
-      if (base) await state.update(pv.base, patched(base, items, done.written));
+      if (base) {
+        // What a deployment would take now. Unreadable: existing entries only.
+        const staged = await snapshot(pv.root).then(
+          (x) => x.files,
+          () => new Map(),
+        );
+        await state.update(pv.base, patched(base, items, done.written, staged));
+      }
       // The plan on screen is no longer true. It goes before the new preview
       // runs, so a preview that fails or is dismissed leaves no stale rows.
       cache.clear(pv.conn, pv.ts);
