@@ -1,1 +1,1 @@
-{"id":"014-dist-build-mode","spec":"specs/014-dist-build-mode/spec.md","stage":"build","round":2,"risk":"high","surfaces":["ui"],"reviewers":["code"],"ui_smoke":"orchestrator","branch":"factory/014-dist-build-mode","base":"claude/eager-fermi-n7qh4l"}
+{"id":"014-dist-build-mode","spec":"specs/014-dist-build-mode/spec.md","stage":"build","round":3,"risk":"high","surfaces":["ui"],"reviewers":["code"],"ui_smoke":"orchestrator","branch":"factory/014-dist-build-mode","base":"claude/eager-fermi-n7qh4l"}
