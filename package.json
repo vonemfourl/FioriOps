@@ -12,9 +12,30 @@
     "typescript": "5.9.3"
   },
   "displayName": "SAP Fiori Deploy Manager",
-  "description": "Source deployment previews, read-only SAP filestore diagnostics and simulated incremental deployments.",
+  "description": "Deploy SAP Fiori and SAPUI5 apps from VS Code to an SAP ABAP system (BSP application), file by file through the ADT UI5 filestore: preview, upload only changed files, compare with SAP, import. In this version live deployment is limited to local objects ($TMP).",
   "publisher": "internal-tools",
   "license": "SEE LICENSE IN LICENSE",
+  "icon": "icon.png",
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sap",
+    "fiori",
+    "ui5",
+    "abap",
+    "bsp",
+    "deploy",
+    "adt"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vonemfourl/Fiori-Deployment-Manager"
+  },
+  "homepage": "https://github.com/vonemfourl/Fiori-Deployment-Manager#readme",
+  "bugs": {
+    "url": "https://github.com/vonemfourl/Fiori-Deployment-Manager/issues"
+  },
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -29,7 +50,8 @@
     "lint": "prettier --check src test/*.cjs && tsc --noEmit",
     "test": "npm run build && node --test --test-reporter=spec test/*.test.cjs",
     "host": "node test/run.cjs",
-    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links"
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build"
   },
   "contributes": {
     "commands": [
@@ -72,26 +94,6 @@
         "title": "Manage SAP Connections",
         "category": "Fiori Deploy",
         "icon": "$(gear)"
-      },
-      {
-        "command": "fdm.package",
-        "title": "Select SAP Package (Simulation)",
-        "category": "Fiori Deploy"
-      },
-      {
-        "command": "fdm.bsp",
-        "title": "Select BSP Application (Simulation)",
-        "category": "Fiori Deploy"
-      },
-      {
-        "command": "fdm.create",
-        "title": "Create Transport (Simulation)",
-        "category": "Fiori Deploy"
-      },
-      {
-        "command": "fdm.transport",
-        "title": "Select Transport (Simulation)",
-        "category": "Fiori Deploy"
       },
       {
         "command": "fdm.history",
@@ -272,22 +274,6 @@
         },
         {
           "command": "fdm.open",
-          "when": "false"
-        },
-        {
-          "command": "fdm.package",
-          "when": "false"
-        },
-        {
-          "command": "fdm.bsp",
-          "when": "false"
-        },
-        {
-          "command": "fdm.create",
-          "when": "false"
-        },
-        {
-          "command": "fdm.transport",
           "when": "false"
         }
       ]

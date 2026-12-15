@@ -1,36 +1,118 @@
-# SAP Fiori Deploy Manager
+# Fiori Deploy Manager
 
-Internal evaluation build 0.2.0 for desktop VS Code. Generate a real UI5 preload, compare exact source bytes, rehearse deployments and probe SAP over HTTPS. **Live SAP deployment** to `$TMP`: file by file through the ADT UI5 filestore, stored like the standard deployers do (text files as text, so SE80 lists them as page fragments and opens them in SAP; images and fonts as binary), with ETag-conditional updates and readback verification. Only files whose content differs are uploaded; line-ending differences (SAP stores text with CRLF) are ignored. **Live deployment to transportable packages is switched off in this build.** The code for it exists (requests from SAP's transport check, `corrNr` on every upload, no release), but it is covered only by unit tests against mocks and read-only SAP probes, so the build refuses it, and refuses to create a transport request, before anything is written. It stays off until the live transport test is recorded in `TEST-RESULTS.md`; there is no setting that turns it on. Deployment to `$TMP` works as before. Preview and baseline adoption stay available for transportable packages; the gate itself is covered by unit tests against mocks only. Existing BSP applications can be **imported** from SAP into a local project (read-only on SAP, with a searchable list like SAP Web IDE). Simulation stores file hashes in VS Code workspace state. There is no ZIP upload path.
+Deploy SAP Fiori and SAPUI5 applications from VS Code to an SAP ABAP system. The application is stored as a BSP application in the SAPUI5 ABAP repository, file by file, through the ADT UI5 filestore: you see which files would be uploaded before anything is sent, and only the files that differ are uploaded.
 
-## Source files or build files
+This extension is an independent project. It is not affiliated with, sponsored by or endorsed by SAP SE. SAP, SAP Fiori, SAPUI5 and ABAP are trademarks or registered trademarks of SAP SE.
 
-When you deploy, you choose what is uploaded: the **source files** in `webapp/` plus the generated Component-preload.js (the default, as before), or the **build files** that the project's own `ui5 build` produces, for projects whose source files cannot run in a browser as they are. TypeScript files are never uploaded. The choice is remembered per application, or set once with `"source": "dist"` in `fdm.config.json`. See [the user guide](USER-GUIDE.md#source-files-or-build-files). Deployment of build files is covered by unit tests and Simulation only; it has not yet been run against a live SAP system, and a real TypeScript project has not been run yet.
+> **Limits of this version.** Live deployment works only for local objects (package `$TMP`). Deployment to a transportable package is switched off, and no setting turns it on. Sign-in is by SAP user name and password only. See [Known limits](#known-limits).
 
-## Compare with SAP
+## Features
 
-After a preview, click a changed or conflicting text file in **Changes to Deploy** to see it side by side with the copy on SAP (read-only). Line-ending differences are not shown, binary files are summarised by size and SHA-256, and the confirmation of a Full deployment that would overwrite conflicts offers **Review Conflicts**. SAP content is kept in memory only. See [the user guide](USER-GUIDE.md#compare-a-file-with-sap). The comparison is covered by unit tests against mocks and by Simulation only; it has not yet been run against a live SAP system.
+- **Preview before you deploy.** Preview Deployment builds the application, reads the files on SAP and lists what would be uploaded, what conflicts, what is kept on SAP and what is unchanged. Nothing is sent to SAP until you confirm.
+- **Deploy only what changed.** Deploy Changed Files (Incremental) uploads the files whose content differs, and Component-preload.js last. Deploy All Files (Full) uploads every file. Line-ending differences are ignored, because SAP stores text with CRLF.
+- **Careful writes.** Every update carries the ETag of the copy that was read, so a file changed on SAP in the meantime is refused by SAP instead of being overwritten. Every uploaded file is read back and compared.
+- **Nothing is deleted on SAP.** Files that exist only on SAP are listed as kept. Transport requests are never released.
+- **Stored like the standard deployers.** Text files are created in text mode and images and fonts as binary objects, by the same content rule as ui5-nwabap-deployer. The intention is that SE80 lists text files as page fragments and opens them. Recorded on the reference system: creating a probe file in text mode, the LF to CRLF conversion, and that SAP fixes the mode when the file is created. How SE80 shows the files, and updates of text-mode files by this extension, are not in the verification record.
+- **Source files or build files.** Upload the files in `webapp/` plus the generated Component-preload.js, or the output of the project's own `ui5 build`. TypeScript files are never uploaded. See [the user guide](USER-GUIDE.md#source-files-or-build-files).
+- **Compare with SAP.** Open a changed or conflicting file side by side with its copy on SAP (read-only). See [the user guide](USER-GUIDE.md#compare-a-file-with-sap).
+- **Cancel and continue.** A running deployment can be cancelled between two files; it never aborts a write. Cancelling does not undo files that were already uploaded. Retry Interrupted Deployment uploads only the rest. See [the user guide](USER-GUIDE.md#cancel-a-running-deployment).
+- **Import a BSP application from SAP** into a new local folder, with a searchable application list. Read-only on SAP. See [the user guide](USER-GUIDE.md#import-a-bsp-application-from-sap).
+- **Simulation.** A practice target inside the workspace, with simulated packages and transport requests. Nothing is sent to SAP and no connection is needed.
+- **Run SAP Diagnostics (Read-Only).** Writes a JSON report about the ADT and Gateway services the system offers, using GET requests only. The report holds no credentials, cookies or file contents, but it does hold file paths: read it before you share it.
 
-## Cancel a deployment
+There are no screenshots in this version yet.
 
-A running deployment can be **cancelled** from its progress notification. It stops between two files and never aborts a write: the file in progress is uploaded and read back first. Cancelling does not undo files already uploaded; **Continue Deployment** or **Retry Interrupted Deployment** uploads only the rest. See [the user guide](USER-GUIDE.md#cancel-a-running-deployment). Covered by unit tests against mocks and by Simulation only; it has not yet been run against a live SAP system.
+## What has been tested, and how
 
-## Sign-in and proxies
+| Area                                                                                                        | Evidence                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live deployment of source files to `$TMP`: create, incremental, unchanged, conflict, interruption and retry | Run against one SAP system: one release, one UI release, Basic authentication. The runs used the extension's engine directly; the deployment dialog itself was exercised in Simulation and, for one incremental deployment after an import, in the editor. The record does not say whether these runs stored text files in text mode or in binary mode; the first recorded uploads of 0.2.0 were all binary. |
+| Import from SAP                                                                                             | Run against the same system (read-only).                                                                                                                                                                                                                                                                                                                                                                             |
+| Deployment of build files, Compare with SAP, Cancel                                                         | Unit tests against local mocks, and Simulation. Not yet run against a live SAP system. A real TypeScript project has not been run.                                                                                                                                                                                                                                                                                   |
+| Detection of browser sign-in (SSO) and of a proxy that asks for a sign-in                                   | Unit tests against local mocks only.                                                                                                                                                                                                                                                                                                                                                                                 |
+| Deployment to transportable packages, creating a transport request                                          | Unit tests against local mocks only. Switched off in this version.                                                                                                                                                                                                                                                                                                                                                   |
 
-Only sign-in with an SAP user name and password (Basic authentication over HTTPS) is supported. Browser sign-in (SSO, SAML), client certificates and OAuth are not supported yet. A system that answers with a redirect or a sign-in page is reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment."; the redirect is never followed, and the password is never sent to another host. This detection is covered by unit tests against mocks only; it has not yet been run against a live SSO system.
+No other SAP release has been tested, and no compatibility with a specific SAP release or patch level is claimed.
 
-Outbound proxies have not been tested yet. VS Code's proxy settings may or may not apply to this extension's connections to SAP. An HTTP 407 answer is reported as "The proxy requires authentication." (mocks only). Certificate checks are never switched off. See [troubleshooting](TROUBLESHOOTING.md).
+## Requirements
 
-## Quick start
+- Desktop VS Code 1.96 or later, and a trusted workspace. The extension does not run in untrusted workspaces. The editor tests ran in a VS Code 1.107-based editor; VS Code 1.96 itself has not been tested.
+- A UI5 project in the standard layout: `webapp/manifest.json` with `sap.app.id`, `webapp/Component.js`, `ui5.yaml` and `package.json`.
+- Node.js on the PATH and `@ui5/cli` installed in the project (`npm install`). The extension runs the project's own UI5 build to generate Component-preload.js. The build, including any custom tasks in `ui5.yaml`, runs with your user rights, so open only projects you trust.
+- For live deployment: an SAP ABAP system reachable over HTTPS that offers the ADT UI5 filestore (ABAP development tools services), and an SAP user who may sign in with user name and password and is authorized for ADT and for changing BSP applications. Ask your SAP Basis team for the HTTPS address, the client and the authorizations.
 
-Install the VSIX, open a trusted project with a local UI5 CLI and run **Fiori Deploy → Full Source Deployment** from the Command Palette. Select Simulation, $TMP and New BSP. Review the output before confirming. Change one controller, run Incremental Deployment and select the same BSP. Use Run SAP Diagnostics separately on the corporate network. It writes a sanitized, GET-only JSON report, optionally comparing a named BSP byte for byte with a local project.
+## Setup
 
-## Handover
+1. Install the extension.
+2. Open your UI5 project folder and trust the workspace. Open **Fiori Deploy** in the Activity Bar. The **Applications** view lists every folder that contains `webapp/manifest.json`.
+3. To try it without an SAP system, run **Fiori Deploy: Deploy All Files (Full)** from the Command Palette and choose **Simulation**. See [Try it in Simulation](USER-GUIDE.md#try-it-in-simulation).
+4. Run **Fiori Deploy: Add SAP Connection** and enter:
+   - a display name;
+   - the HTTPS address of the system, without a path or trailing slash, for example `https://sap.example.com:44300`;
+   - the three-digit SAP client;
+   - optionally the system ID (SID);
+   - your SAP user name;
+   - a timeout in milliseconds (default 15000);
+   - optionally the path of a CA certificate file (PEM), if your system's certificate is not trusted by default;
+   - your password.
+5. Run **Fiori Deploy: Test SAP Connection**. It only reads.
+6. Click **Preview** (eye icon) on the application row and choose the connection. Enter the name of an existing BSP application, or a new name in your customer namespace (for example starting with Z) to create one in `$TMP`.
+7. Check **Changes to Deploy**, then choose **Deploy N files** and confirm.
 
-- [Install and build](INSTALLATION-GUIDE.md), [wizard](USER-GUIDE.md), [UX](UX-DESIGN.md), [troubleshooting](TROUBLESHOOTING.md)
-- [Requirements](PRD.md), [design](ARCHITECTURE.md), [interfaces](API-SPECIFICATION.md), [decisions](DECISION-LOG.md)
-- [SAP evidence matrix](SAP-API-FEASIBILITY.md), [configuration](SAP-CONFIGURATION-GUIDE.md), [live validation](SAP-UAT-GUIDE.md)
-- [Security](SECURITY.md), [threat model](THREAT-MODEL.md), [test plan](TEST-PLAN.md), [results](TEST-RESULTS.md), [roadmap](IMPLEMENTATION-PLAN.md), [changes](CHANGELOG.md)
+Later, **Deploy Changed Files (Incremental)** uploads only what changed since the last deployment. The steps are described in [Live SAP deployment](USER-GUIDE.md#live-sap-deployment).
 
-## Boundaries
+## Commands
 
-Only standard webapp layouts with Component.js, manifest.json and ui5.yaml are supported. Build tasks run as the developer. Inspect custom tasks and bundle inclusion before trusting a project. Catalog and transport selection in Simulation use fixtures. Live lookups are candidate reads with limited XML recognition. History is local to a workspace and stores up to 100 runs. No distributed lock, transactional guarantee, rollback, deletion or release. No compatibility claim for a specific Gateway patch.
+All commands are in the Command Palette under **Fiori Deploy**.
+
+| Command                                 | What it does                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------- |
+| Deploy…                                 | Asks for system, source, BSP and package, then how to deploy                          |
+| Preview Deployment                      | Shows what would be uploaded; changes nothing                                         |
+| Deploy All Files (Full)                 | Uploads every file after confirmation                                                 |
+| Deploy Changed Files (Incremental)      | Uploads only the files that differ, after confirmation                                |
+| Retry Interrupted Deployment            | Continues an interrupted or cancelled deployment                                      |
+| Use SAP Version as Baseline (No Upload) | Records the files on SAP that match your files as the starting point; uploads nothing |
+| Import BSP Application from SAP         | Downloads an application into a new folder                                            |
+| Add SAP Connection                      | Stores a new connection                                                               |
+| Manage SAP Connections                  | Edit, re-enter the password, delete or select the active connection                   |
+| Test SAP Connection                     | Read-only check of the connection                                                     |
+| Run SAP Diagnostics (Read-Only)         | Writes a JSON report about the system's services                                      |
+| Show Deployment History as JSON         | Prints the recorded runs to the output                                                |
+| Show Fiori Deploy Log                   | Opens the output channel                                                              |
+| Refresh                                 | Reloads the views                                                                     |
+
+**Compare with SAP** and **Open Local File** are buttons on the file rows of **Changes to Deploy**.
+
+## Where your credentials and data are stored
+
+- **Password:** only in VS Code's secret storage (the operating system's credential store). It is never written to `fdm.config.json`, to the workspace or global state, to the history or to the log.
+- **Connection details** (display name, address, client, SID, user name, timeout, CA file path): in VS Code's global state on your machine.
+- **Deployment history** (up to 100 runs per workspace) and Simulation data: in the VS Code workspace state. The history holds file paths, the target, and the Git branch and commit when available.
+- **File content read from SAP for a comparison:** in memory only.
+- Connections use HTTPS only. Certificates are always checked, redirects are never followed, and the password is sent only to the address you configured.
+- The extension sends no telemetry and has no runtime dependencies.
+
+Delete a connection with **Manage SAP Connections** before you uninstall the extension, so that its password is removed.
+
+## Known limits
+
+- **Only `$TMP`.** Live deployment to a transportable package, and creating a transport request, are refused before anything is written. The code for it exists but has only been tested against mocks; it stays off until it has been tested on a real system. Preview and Use SAP Version as Baseline still work for transportable packages.
+- **Sign-in.** Only SAP user name and password (Basic authentication over HTTPS). Browser sign-in (SSO, SAML), client certificates and OAuth are not supported. A system that answers with a redirect or a sign-in page is reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment."
+- **Proxies.** Outbound proxies have not been tested. VS Code's proxy settings may or may not apply to this extension's connections. A proxy that asks for a sign-in (HTTP 407) is reported as "The proxy requires authentication."
+- **Tested on one SAP system only**, see the table above.
+- **Text-mode storage is not fully evidenced.** Whether a live deployment with text files stored in text mode ends verified, how SE80 displays them, and that an update keeps a file's mode are covered by unit tests against mocks; the recorded live evidence is one probe file.
+- **No deletion, no rollback, no transport release.** Files removed locally stay on SAP. A cancelled or interrupted deployment leaves the files that were already uploaded; until you continue, the application may run new files with the previous Component-preload.js.
+- **Project layout.** Only applications with `webapp/`, Component.js, manifest.json and ui5.yaml.
+- **No ZIP upload** and no deployment through the OData repository service.
+- **History is local** to the workspace. There is no lock between developers who deploy the same application; a concurrent change is caught per file by the ETag check.
+
+## Help
+
+- [User guide](USER-GUIDE.md)
+- [Troubleshooting](TROUBLESHOOTING.md)
+- [Changes](CHANGELOG.md)
+
+## Licence
+
+See [LICENSE](LICENSE).

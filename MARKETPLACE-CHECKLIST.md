@@ -1,6 +1,6 @@
 # Marketplace publishing checklist
 
-Review of version 0.2.0, 2026-12-15. Nothing below has been started. Marketplace rules are from general knowledge, so check the current publishing docs before submitting.
+Review of version 0.2.0, 2026-12-15. The items ticked below were done by factory job 001 (0.3.0, unreleased); the Codex and Antigravity findings further down are kept as written. The open owner decisions and the publishing steps are in `PUBLISHING.md`. Marketplace rules are from general knowledge, so check the current publishing docs before submitting.
 
 ## Decisions needed first
 
@@ -14,18 +14,18 @@ Review of version 0.2.0, 2026-12-15. Nothing below has been started. Marketplace
 
 - [ ] **Publisher.** Replace the placeholder `internal-tools` in `package.json` with a publisher created at marketplace.visualstudio.com/manage.
 - [ ] **Licence.** `LICENSE` says "Internal evaluation only. All rights reserved." Replace it and update `license` in `package.json`.
-- [ ] **Icon.** Add a PNG of at least 128x128 (256x256 preferred) and an `icon` field. SVG is not accepted for the listing. Keep `icon.svg` for the activity bar.
-- [ ] **Links.** Add `repository`, `homepage` and `bugs`. The project is not in git yet. Then drop `--allow-missing-repository --no-rewrite-relative-links` from the `package` script, or use absolute URLs; otherwise the README's relative links will not work on the listing.
-- [ ] **Name.** "SAP Fiori Deploy Manager" can read as an official SAP product. Consider "Fiori Deploy Manager for SAP ABAP", check SAP's trademark guidelines, and add a "not affiliated with or endorsed by SAP SE" note.
-- [ ] **README.** It is written as an internal handover. Rewrite it for new users: features, screenshots, requirements, setup, credential storage, known limits.
-- [ ] **README command names.** Replace "Full Source Deployment" with "Deploy All Files (Full)" and "Incremental Deployment" with "Deploy Changed Files (Incremental)".
-- [ ] **Description.** `package.json` still describes SAP access as read-only and deployments as simulated. Live deployment now exists.
+- [x] **Icon.** Add a PNG of at least 128x128 (256x256 preferred) and an `icon` field. SVG is not accepted for the listing. Keep `icon.svg` for the activity bar.
+- [x] **Links.** Add `repository`, `homepage` and `bugs`. The project is not in git yet. Then drop `--allow-missing-repository --no-rewrite-relative-links` from the `package` script, or use absolute URLs; otherwise the README's relative links will not work on the listing. (Done; the links work on the listing only once the repository is public.)
+- [ ] **Name.** "SAP Fiori Deploy Manager" can read as an official SAP product. Consider "Fiori Deploy Manager for SAP ABAP", check SAP's trademark guidelines, and add a "not affiliated with or endorsed by SAP SE" note. (The note is in the README; the name is an open owner decision.)
+- [x] **README.** It is written as an internal handover. Rewrite it for new users: features, screenshots, requirements, setup, credential storage, known limits. (Done except screenshots: spec 007.)
+- [x] **README command names.** Replace "Full Source Deployment" with "Deploy All Files (Full)" and "Incremental Deployment" with "Deploy Changed Files (Incremental)".
+- [x] **Description.** `package.json` still describes SAP access as read-only and deployments as simulated. Live deployment now exists.
 
 ## Should do
 
-- [ ] Add `categories` and `keywords` (sap, fiori, ui5, abap, bsp, deploy, adt).
-- [ ] Fix the "Package guard" entry in `CHANGELOG.md`. It says applications outside `$TMP` are refused, which contradicts the transport support described above it.
-- [ ] Exclude internal docs from the VSIX. It currently ships 18 markdown files. Keep README, CHANGELOG and any user guides the README links to.
+- [x] Add `categories` and `keywords` (sap, fiori, ui5, abap, bsp, deploy, adt).
+- [x] Fix the "Package guard" entry in `CHANGELOG.md`. It says applications outside `$TMP` are refused, which contradicts the transport support described above it.
+- [x] Exclude internal docs from the VSIX. It currently ships 18 markdown files. Keep README, CHANGELOG and any user guides the README links to.
 - [ ] Remove `"private": true` from `package.json`.
 - [ ] Look into the extension host being reported unresponsive after the host tests exit (seen 2026-12-14; tests passed 2/2).
 - [ ] Test a transport-bound deployment on a real system. The README says it is covered only by unit tests and read-only probes.

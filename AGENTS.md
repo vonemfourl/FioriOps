@@ -20,6 +20,7 @@ bash factory/checks.sh    # everything the factory gate runs
 - `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `config.ts`, `xml.ts` are the headless engine.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
 - `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
+- `.vscodeignore` is an allowlist: a file ships in the VSIX only when it is named there. `PUBLISHING.md` holds the publishing steps and the open owner decisions.
 - `factory/` holds the software factory: `checks.sh`, `config.json` and one folder per job in `factory/jobs/`.
 
 ## Rules that every change keeps
