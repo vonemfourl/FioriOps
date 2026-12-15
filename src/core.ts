@@ -163,6 +163,10 @@ export function createTransport(
   };
 }
 export type Transport = ReturnType<typeof createTransport>;
+/** Cap on the simulated file content kept per BSP (base64 characters). */
+export const SIM_BODY_CHARS = 4 * 1024 * 1024;
+export const NO_SIM_BODY =
+  "No simulated content for this file. Deploy it again in Simulation.";
 export class Simulator implements RepositoryAdapter {
   constructor(
     public pkg: string,
@@ -170,6 +174,9 @@ export class Simulator implements RepositoryAdapter {
     public requests: Transport[],
     public index: Index = {},
     public locked = false,
+    /** Received file content, base64 by path, so it can be compared later. */
+    public bodies: Record<string, string> = {},
+    private cap = SIM_BODY_CHARS,
   ) {}
   async validate(t: Target) {
     check(
@@ -202,6 +209,25 @@ export class Simulator implements RepositoryAdapter {
     safe(n);
     check(this.index[n] === expected, "Remote conflict");
     this.index[n] = digest(b);
+    delete this.bodies[n];
+    const body = b.toString("base64");
+    if (
+      Object.values(this.bodies).reduce((s, x) => s + x.length, body.length) <=
+      this.cap
+    )
+      this.bodies[n] = body;
+  }
+  /**
+   * Content of one simulated file, undefined when the BSP has no such file.
+   * Rejects when the content was not kept (over the cap, or deployed before
+   * content was stored) or no longer matches the index.
+   */
+  body(n: string) {
+    if (!Object.hasOwn(this.index, n)) return undefined;
+    const s = Object.hasOwn(this.bodies, n) ? this.bodies[n] : undefined;
+    const b = typeof s === "string" ? Buffer.from(s, "base64") : undefined;
+    check(b && digest(b) === this.index[n], NO_SIM_BODY);
+    return b;
   }
 }
 
