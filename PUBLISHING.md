@@ -48,6 +48,29 @@ Open from the security audit of 2026-12-15 (`docs/SECURITY-AUDIT.md`, section 7)
 
 Also open before a first public release, tracked in other specs: screenshots for the README (spec 007), the live transport test (spec 002; until then the listing says live deployment is limited to `$TMP`), and the items under "Should do" in `MARKETPLACE-CHECKLIST.md`.
 
+## First-time account setup (owner, once)
+
+Neither store had an account for the publisher on 2026-12-15: both rejected the tokens that were tried, the Marketplace had no public page for `KeiVi` and Open VSX had no `KeiVi` namespace. Menu names below may differ slightly from what the sites show. A token is never written into a file of this repository or into a chat.
+
+VS Code Marketplace:
+
+1. Sign in at https://marketplace.visualstudio.com/manage with a Microsoft account.
+2. Create the publisher: ID `KeiVi` exactly (it cannot be changed and must equal `publisher` in `package.json`), name `Kei Vi`.
+3. If the account has no Azure DevOps organisation, sign in at https://dev.azure.com with the same account and accept the organisation it offers.
+4. In Azure DevOps: user settings (top right), Personal access tokens, New Token. Organization: **All accessible organizations** (a single organisation gives "not authorized"). Scopes: Custom defined, Show all scopes, **Marketplace: Manage**. Copy the token; it is shown once.
+
+Open VSX:
+
+1. Create an Eclipse account at https://accounts.eclipse.org/user/register and fill in "GitHub Username".
+2. Sign in at https://open-vsx.org with that GitHub account.
+3. On the profile page: Log in with Eclipse, Show Publisher Agreement, Agree. Without the agreement every token is rejected.
+4. Avatar, Settings, Access Tokens, Generate New Token. Copy the token.
+5. Once: `npx ovsx create-namespace KeiVi -p <token>`.
+
+Publishing from a Claude Code cloud session: save the tokens as network secrets of the environment, never as variables. `marketplace.visualstudio.com`: type Basic, user name `OAuth`, password the Azure DevOps token. `open-vsx.org`: type Bearer, the Open VSX token. The commands then take a placeholder (`-p proxy-injected`), and `ovsx` needs `NODE_USE_ENV_PROXY=1` in front. Check first with `npx vsce verify-pat KeiVi -p proxy-injected`. On a desktop, pass the real token at the prompt of `npx vsce login KeiVi`.
+
+Before the first publication, decide whether the repository is public. While it is private, the clips and the links to the guides, the issues and the source are broken on the listing. Before making it public, revoke the token in the history (commit `db0642b`, audit note SA-16). A published version number cannot be used again; a fix needs the next number.
+
 ## Steps
 
 1. Record the decisions above and make the file changes.
