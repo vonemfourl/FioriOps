@@ -7,14 +7,14 @@ STATUS: READY
 - The dialog asks for the source after the system, saves the answer per application, and names it in the confirmation, the log and the history. `source` in `fdm.config.json` replaces the question.
 - Switching the source for a BSP that has a deployment record always shows a preview first; nothing is deleted on SAP.
 - Round 2: the source shown to the user is pinned (a configuration changed during the dialogs stops the run), a retry is compared with the interrupted run's source, and build files skip `test/` and `localService/` like source files.
-- Proven by 15 new `node:test` cases with a real offline UI5 build (gate: 70 of 70 pass). Not run against SAP, and not run in an editor: `test/host.cjs` was updated by reading only.
-- No TypeScript sample: `ui5-tooling-transpile` is not installed, so the `.ts` stop is tested with a project whose standard build leaves a `.ts` file in the output.
+- Proven by 15 new `node:test` cases with a real offline UI5 build (gate: 70 of 70 pass, round 3 commit). Not run against SAP, and not run in an editor: `test/host.cjs` was updated by reading only.
+- Round 3 (feedback-1): TypeScript files left in the build output are left out and counted instead of stopping the run; the reserved folder names are skipped at the top level of the build output only; documents and spec reworded. No TypeScript project was built: the handling is tested with `.ts` files that the standard build copies into the output.
 
 ## Changes
 - `src/config.ts`: three optional keys, `source` (`"webapp"` or `"dist"`), `includeDebugSources` and `includeSourceMaps` (booleans). They are absent from the result unless the file sets them, so the existing `loadConfig` test passes unmodified. Unknown keys are still rejected.
 - `src/build.ts`:
   - `prepare(root, source = "webapp")`. The configuration's `source` wins over the argument. The result also carries `source`.
-  - New exported `stage(dest, config)`: walks a build output folder with `safe()`, link rejection, the dot-name and secret filter (`.pem`, `.key`, `.p12`, `.pfx`, `.env`, `.env.*`), the map and debug-copy settings and the `exclude` patterns. It stops on `.ts` files (checked before `exclude`, so `exclude` is not a way around it; `.d.ts` is dropped silently) and on a missing manifest.json, Component.js or Component-preload.js (checked after the filters).
+  - New exported `stage(dest, config)`: walks a build output folder with `safe()`, link rejection, the dot-name and secret filter (`.pem`, `.key`, `.p12`, `.pfx`, `.env`, `.env.*`), the map and debug-copy settings and the `exclude` patterns. TypeScript files (`.ts`, `.d.ts`, `.tsx`, `.mts`, `.cts`) are never staged and are returned in `omitted` (round 3; rounds 1 and 2 stopped the run). `test`, `localService`, `node_modules`, `dist` and `coverage` are skipped at the top level only (round 3). It stops on a missing manifest.json, Component.js or Component-preload.js (checked after the filters). `prepare()` returns `omitted` too, and the extension adds "N TypeScript files in the build output left out, never uploaded" to the summary, which goes to the output log and the confirmation.
   - In dist mode the input fingerprint adds the source and `tsconfig.json`, and `verify()` hashes every file under `webapp/` without filters. In webapp mode the fingerprint and `snapshot()` are untouched.
   - Messages starting with "Build output" pass through the generic build error.
 - `src/extension.ts`:
@@ -28,7 +28,7 @@ STATUS: READY
 
 Decisions a reviewer should know:
 - The baseline key is unchanged (`key(target, root)`), so both sources share one deployment record per target. The planner decides uploads by comparing with SAP, so a shared record cannot hide a difference, and conflict detection keeps working after a switch. A separate record per source would drop to "compare directly with SAP" on the first switch and report every file as a conflict when switching back.
-- Build-files mode skips the same names as source-files mode (`node_modules`, `dist`, `coverage`, `test`, `localService`), at any depth (round 2, at the owner's note). A `.ts` file inside such a folder is not examined and does not stop the run, because the folder is never staged.
+- Build-files mode skips `node_modules`, `dist`, `coverage`, `test` and `localService` at the top level of the build output only (round 3, feedback point 3; round 2 skipped them at any depth). Source-files mode still skips them at every level.
 - `prepare(root, source, pinned)`: with `pinned`, a configuration whose `source` disagrees with the argument stops the run before the build with "Deployment source changed in fdm.config.json. Preview again." The extension always pins. Without `pinned` the configuration still wins, as in round 1.
 - `sourceSwitched()` in `src/config.ts` holds the forced-preview rule, so it is unit-tested.
 - The build output walker reads `<tmp>/output`, never the project's `dist/` folder.
@@ -37,7 +37,7 @@ Decisions a reviewer should know:
 ## Acceptance criteria
 User Story 1
 1. [x] Preview is made from the build result (compiled JS, manifest, component, preload): test "dist mode stages the UI5 build output, with debug copies, without maps". Proven with a JavaScript fixture whose build output differs from its sources, not with a TypeScript project.
-2. [x] No TypeScript source in the upload list: tests "dist mode stops on TypeScript sources left in the build output" and "stage(): links, unsafe names and missing files…" (`.d.ts` dropped, `.ts` stops the run).
+2. [x] No TypeScript source in the upload list: tests "dist mode leaves TypeScript files in the build output out and reports them" (real build, then a full simulated deployment: 0 TypeScript files written) and "stage(): links, unsafe names and missing files…".
 3. [x] Unchanged second incremental run writes nothing: test "dist mode: first deployment, unchanged second run plans zero uploads…" (0 calls to `put`).
 4. [x] Preload exclusions apply: test "dist mode never stages secrets…" (`preloadExclude: ["libs/"]` deployed but not bundled; `exclude` neither).
 
@@ -57,7 +57,7 @@ User Story 3
 
 Edge cases (SC-005): each stop is a rejected `prepare()` or `stage()`, which returns no file set, so nothing can be planned or written.
 - [x] Missing manifest, component or preload: "dist mode stops when the build output is incomplete", "stage(): …".
-- [x] Raw `.ts` left: see above. No opt-out is built (intake).
+- [x] Raw `.ts` left: never staged and counted, as the reworded FR-006 says; see User Story 1.2.
 - [x] Input changes during the build: "dist mode: inputs are verified again after the build" changes a view, a file under `webapp/test/`, `tsconfig.json`, `ui5.yaml`, `package.json` and a lockfile after `prepare()` and checks that `verify()` rejects. The change is made after the build returns, not while it runs.
 - [x] Link, unsafe path, dot file, secret file in the output: "stage(): …" (hand-made folder) and "dist mode never stages secrets…" (real build).
 - [x] Exclude patterns on build output: same tests.
@@ -67,7 +67,7 @@ Edge cases (SC-005): each stop is a rejected `prepare()` or `stage()`, which ret
 FR-013: no package added; only `src/extension.ts` imports `vscode`.
 
 ## Validation
-- `cd <worktree> && bash factory/checks.sh`: passed on the round 2 commit (lint, type check, 70 tests, VSIX packaging, no development files in the VSIX).
+- `cd <worktree> && bash factory/checks.sh`: passed on the round 3 commit `afa507e` (lint, type check, 70 tests, VSIX packaging, no development files in the VSIX).
 - `node --test test/dist.test.cjs`: 15 of 15 pass. The UI5 builds run offline.
 - `npm run host`: not run, no desktop editor.
 - `git status --porcelain` shows only `?? node_modules`, the link the orchestrator made.
@@ -109,3 +109,15 @@ Gate passed in round 1; `review-code.md` asked for changes.
 - Owner note, stale `-dbg.js` copies: the user guide now says they stay on SAP, are no longer updated, and can be deleted in SE80.
 - Minor, pick list repeated `["webapp", "dist"]`: now taken from the label table.
 - Minor notes not changed: `SECRET` also drops names like `model.env.js`; `.tsx`, `.mts`, `.cts` are not caught; a `-dbg.js.map` is staged with debug sources off and maps on; the row tooltip shows the saved choice; a forced preview after Full continues as incremental. Smoke step 10 in Validation still holds; `test/host.cjs` is unchanged this round and still not run.
+
+### Round 3
+The approver escalated after round 2; `feedback-1.md` decided four points.
+
+1. TypeScript files in the build output: `stage()` no longer stops. `.ts`, `.d.ts`, `.tsx`, `.mts` and `.cts` files are never staged and are returned in `omitted`; the summary line with the count goes to the output log and the confirmation. Test: "dist mode leaves TypeScript files in the build output out and reports them", plus the `omitted` assertions in "stage(): …". The summary line itself is in `src/extension.ts` and has no automated test. The count includes declaration files.
+2. No TypeScript fixture. README, user guide and changelog no longer present TypeScript projects as proven: they say build files are what the project's UI5 build produces, that TypeScript files are never uploaded, and that a real TypeScript project has not been run yet.
+3. Reserved names at the top level only in build-files mode. Tests: "stage(): …" (each of the five names at the top level and under `thirdparty/pkg/`) and "dist mode never stages secrets…" (real build: `test/` and `localService/` skipped, `vendor/dist/inner.js` deployed). `snapshot()` is unchanged.
+4. `specs/014-dist-build-mode/spec.md`: FR-006, the matching edge case, SC-001 and the verification assumption reworded.
+
+Found while testing, not changed (it is outside this job and affects source-files mode in the same way): `preloadExclude` with a folder pattern such as `libs/` keeps the folder's direct files out of the preload, but not files in its subfolders (`libs/deep/x.js`). The run then stops with "Preload exclusion not applied", so nothing wrong is uploaded, but such a configuration cannot be deployed.
+
+Still not run: `npm run host` and any UI check of the round 2 and round 3 changes to `run()`.
