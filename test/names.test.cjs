@@ -648,7 +648,7 @@ test("an application deployed by SAP's tooling imports: build output is kept, re
   );
 });
 
-test("the deploy direction never takes what an import would refuse", async (t) => {
+test("the deploy direction leaves out project files and secrets, not application files", async (t) => {
   const dir = scratch(t);
   const write = (base, files) => {
     for (const [n, b] of Object.entries(files)) {
@@ -664,8 +664,9 @@ test("the deploy direction never takes what an import would refuse", async (t) =
     "package.json": "{}",
     "ui5.yaml": "x",
     "sub/ui5-local.yaml": "x",
-    "sub/webapp/manifest.json": "{}",
-    "sub/webapp/Component.js": "nested but harmless",
+    "sub/PACKAGE.JSON": "{}",
+    "x/webapp/manifest.json": "{}",
+    "x/webapp/Component.js": "nested",
     "eslint.config.js": "x",
     "model/app.config.js": "x",
     "model/app.config-dbg.js": "x",
@@ -679,11 +680,16 @@ test("the deploy direction never takes what an import would refuse", async (t) =
     "cert/id.key": "x",
     "prod.env": "x",
   };
+  // Application files that an import or a pull refuses are deployed: a
+  // *.config.js module and a manifest.json in a folder named webapp.
   const kept = [
     "Component.js",
+    "eslint.config.js",
     "manifest.json",
-    "sub/webapp/Component.js",
+    "model/app.config.js",
     "view/Main.view.xml",
+    "x/webapp/Component.js",
+    "x/webapp/manifest.json",
   ];
   write(path.join(dir, "app", "webapp"), tree);
   // Left out by name, and reported: the preview counts and the log names
@@ -693,13 +699,11 @@ test("the deploy direction never takes what an import would refuse", async (t) =
     "cert/client.pfx",
     "cert/id.key",
     "cert/id.pem",
-    "eslint.config.js",
     "lib/node_modules/",
-    "model/app.config.js",
     "package.json",
     "prod.env",
+    "sub/PACKAGE.JSON",
     "sub/ui5-local.yaml",
-    "sub/webapp/manifest.json",
     "ui5.yaml",
   ];
   const s = await snapshot(path.join(dir, "app"));
@@ -715,11 +719,21 @@ test("the deploy direction never takes what an import would refuse", async (t) =
     exclude: [],
     preloadExclude: [],
   });
-  a.deepEqual([...d.files.keys()].sort(), [preload, ...kept].sort());
-  // In build files a module and its -dbg copy are treated alike.
-  a.deepEqual(d.left, [...left, "model/app.config-dbg.js"].sort());
-  for (const n of [...s.files.keys(), ...d.files.keys()])
-    a.equal(names.toolName(n), false, n);
+  a.deepEqual(
+    [...d.files.keys()].sort(),
+    [preload, "model/app.config-dbg.js", ...kept].sort(),
+  );
+  a.deepEqual(d.left, left);
+  for (const n of [...s.left, ...d.left])
+    a.ok(names.projectName(n) || /\.(pem|key|p12|pfx|env)$/.test(n), n);
+  // What a deployment leaves out by name is narrower than what an import
+  // or a pull refuses.
+  for (const n of ["model/app.config.js", "x/webapp/manifest.json", ".npmrc"]) {
+    a.equal(names.projectName(n), false, n);
+    a.equal(names.toolName(n), true, n);
+  }
+  for (const n of ["a/node_module\u017f/x.js", "sub/Ui5-Local.YML"])
+    a.equal(names.projectName(n), true, n);
 });
 
 test("a pull shows every path or is refused before anything is read", async (t) => {

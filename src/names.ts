@@ -1,7 +1,8 @@
 // Rules for names and text that SAP supplies, without vscode.
-// One rule decides which remote file names may become local files (import
-// and pull) and which local files are never deployed, so the two directions
-// agree: what this extension would not write to disk it does not upload.
+// toolName() decides which remote file names may become local files (import
+// and pull). A deployment leaves out less, projectName(): application files
+// such as model/app.config.js must reach SAP, although a later import or
+// pull of that application is refused because of them.
 import * as path from "node:path";
 
 /**
@@ -105,6 +106,23 @@ export function toolName(rel: string) {
     UI5_PROJECT.test(name) ||
     TOOL_CONFIG.test(name) ||
     NESTED_APP.test(low)
+  );
+}
+
+/**
+ * The names of toolName() that a deployment leaves out as well, besides dot
+ * names: a node_modules segment and a package or UI5 project file
+ * (package.json, ui5*.yaml), judged in fold() form. No application needs
+ * them on SAP. A *.config.js module and a manifest.json in a folder named
+ * webapp can be part of the application, so they are deployed.
+ */
+export function projectName(rel: string) {
+  const parts = fold(rel).split("/"),
+    name = parts[parts.length - 1];
+  return (
+    parts.includes("node_modules") ||
+    name === "package.json" ||
+    UI5_PROJECT.test(name)
   );
 }
 

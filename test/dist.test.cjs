@@ -246,6 +246,35 @@ test("dist mode never stages secrets, dot files or declaration files; exclude ap
     a.ok(!bundled(files.get(preload), "demo/distapp/" + r), r);
   a.ok(![...files.keys()].some((n) => /\.(pem|key|p12|pfx|ts)$|env/i.test(n)));
 });
+test("a *.config.js module and a nested webapp/manifest.json are deployed from both sources", async (t) => {
+  const dir = await fixture(t),
+    write = async (n, b) => {
+      await fs.mkdir(path.dirname(path.join(dir, "webapp", n)), {
+        recursive: true,
+      });
+      await fs.writeFile(path.join(dir, "webapp", n), b);
+    };
+  const APP = ["model/app.config.js", "x/webapp/manifest.json"];
+  await write(APP[0], "sap.ui.define([],function(){return {a:1};});");
+  await write(APP[1], '{"sap.app":{"id":"demo.distapp.x","type":"component"}}');
+  await write("package.json", "{}");
+  await write("ui5.yaml", "specVersion: '3.0'\n");
+  // The module is kept out of the preload, so the single file is the only
+  // copy the application can load.
+  await config(dir, { preloadExclude: [APP[0]] });
+  for (const source of ["webapp", "dist"]) {
+    const built = await prepare(dir, source);
+    for (const n of APP) a.ok(built.files.has(n), source + " " + n);
+    a.equal(built.files.has("model/app.config-dbg.js"), source === "dist");
+    a.ok(!bundled(built.files.get(preload), "demo/distapp/" + APP[0]), source);
+    a.deepEqual(built.left, ["package.json", "ui5.yaml"], source);
+    const { r, sent } = recorder();
+    const p = plan(built.files, built.build, {}, undefined, true);
+    await deploy(r, target, built.files, p, journal(), async () => {});
+    for (const n of APP) a.ok(sent.includes(n), source + " uploads " + n);
+    a.ok(!sent.some((n) => /package\.json$|ui5\.yaml$/.test(n)), source);
+  }
+});
 test("dist mode leaves TypeScript files in the build output out and reports them", async (t) => {
   // The standard build copies .ts files through unchanged, as a default
   // ui5-tooling-transpile project does next to its compiled .js files.

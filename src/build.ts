@@ -14,7 +14,7 @@ import {
   matcher,
   ui5Pattern,
 } from "./config";
-import { toolName } from "./names";
+import { projectName } from "./names";
 export const hash = (b: string | Buffer) =>
   createHash("sha256").update(b).digest("hex");
 export const preload = "Component-preload.js";
@@ -95,8 +95,9 @@ export async function snapshot(root: string) {
         /(-dbg\.js|\.map|Component-preload\.js)$/i.test(name)
       )
         continue;
-      // What an import or a pull would refuse, and secret-type files.
-      if (toolName(n) || SECRET.test(name)) {
+      // Project files (package.json, ui5*.yaml) and secret-type files. A
+      // *.config.js module or a nested webapp/manifest.json is deployed.
+      if (projectName(n) || SECRET.test(name)) {
         left.push(st.isDirectory() ? n + "/" : n);
         continue;
       }
@@ -165,13 +166,14 @@ const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
 /**
  * Files to deploy from a UI5 build output folder ("dist" mode), under the
  * same rules as snapshot(): unsafe paths and links stop the run; dot names
- * are never staged; the user's exclude patterns apply. The other names of
- * toolName() (which an import or a pull would refuse: node_modules at every
- * level, package.json, ui5*.yaml, a manifest.json in a folder named webapp,
- * *.config.js modules) and secret-type files are never staged either; `left`
- * lists them. The other SKIPPED names (test, localService, dist, coverage)
- * are left out at the top level only, because a build that bundles npm
- * modules writes paths such as thirdparty/<package>/dist/x.js.
+ * are never staged; the user's exclude patterns apply. The names of
+ * projectName() (node_modules at every level, package.json, ui5*.yaml) and
+ * secret-type files are never staged either; `left` lists them. The rest of
+ * what an import or a pull refuses (toolName(): *.config.js modules, a
+ * manifest.json in a folder named webapp) is staged, because it can be part
+ * of the application. The other SKIPPED names (test, localService, dist,
+ * coverage) are left out at the top level only, because a build that bundles
+ * npm modules writes paths such as thirdparty/<package>/dist/x.js.
  * TypeScript files are never staged; `omitted` lists them.
  */
 export async function stage(dest: string, config: DeployConfig) {
@@ -184,7 +186,7 @@ export async function stage(dest: string, config: DeployConfig) {
     (name, n, folder) => {
       if (name.startsWith(".") || (n === name && SKIPPED.includes(name)))
         return false;
-      if (toolName(n) || SECRET.test(name)) {
+      if (projectName(n) || SECRET.test(name)) {
         left.push(folder ? n + "/" : n);
         return false;
       }
