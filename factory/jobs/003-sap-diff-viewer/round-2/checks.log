@@ -1,0 +1,109 @@
+
+> fiori-deploy-manager@0.2.0 lint
+> prettier --check src test/*.cjs && tsc --noEmit
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> fiori-deploy-manager@0.2.0 test
+> npm run build && node --test --test-reporter=spec test/*.test.cjs
+
+
+> fiori-deploy-manager@0.2.0 build
+> tsc
+
+✔ glob semantics: folder, any depth, single segment (1.242573ms)
+✔ config validation (9.345434ms)
+✔ real UI5 build: deploy exclusion and preload-only exclusion (2743.629915ms)
+✔ SHA-256 and traversal rejection (0.98926ms)
+✔ baseline isolation (0.259717ms)
+✔ real UI5 Elements build (779.353907ms)
+✔ 200 originals, binary, four-file delta, add, deletion, no changes and stale preview (5641.401564ms)
+✔ bad UI5 configuration stops preparation and symlinks blocked (209.620365ms)
+✔ missing baseline and third-party conflict block writes (0.601043ms)
+✔ transport task, release, mismatch and lock checks (0.433221ms)
+✔ partial failure, write-ahead journal and readback retry (0.914691ms)
+✔ lost acknowledgment reconciled by digest (0.29161ms)
+✔ config-only change forces preload, unchanged file drift blocks execution (0.23802ms)
+✔ failed ambiguous readback remains uncertain (0.117774ms)
+✔ final acknowledgment lost: reconcile matching state without repeating write (0.236617ms)
+✔ local package needs no request (1.446636ms)
+✔ transportable package lists modifiable requests (0.437099ms)
+✔ existing BSP locked in a request: that request, never its task (0.157267ms)
+✔ unknown package: SAP answers S with an empty DEVCLASS (0.270307ms)
+✔ error result shows SAP's message (0.151106ms)
+✔ request body: validated names, no injection (0.267936ms)
+✔ hostile answers: deep nesting refused, SAP text cleaned and bounded (0.345365ms)
+✔ a $ package is local only when SAP says so (1.13174ms)
+✔ create request: body like SAP tooling, number parsed, bad input refused (0.765962ms)
+✔ release gate: no transport request is created in this build (0.274647ms)
+✔ URI parts round-trip, also for namespaced BSPs and odd file names (2.008399ms)
+✔ URI parsing rejects unsafe paths and malformed input (0.467836ms)
+✔ a file that differs only in LF/CRLF compares as equal text (0.728644ms)
+✔ CRLF on SAP with one edited line leaves exactly that line different (0.186975ms)
+✔ the SAP text follows a local file that uses CRLF (0.151245ms)
+✔ a byte order mark is not shown as a difference (0.22631ms)
+✔ one-sided files get an empty document on the missing side (0.120296ms)
+✔ a preview that no longer matches SAP is reported as stale (0.166732ms)
+✔ binary files never become a text comparison (0.380004ms)
+✔ row commands act only on files of the current preview (0.417444ms)
+✔ the cache tells an empty document from a missing one (0.181481ms)
+✔ the cache is bounded and evicts the least recently used document (13.857762ms)
+✔ the cache is cleared per connection and per preview (0.282287ms)
+✔ reading the SAP side: content, absence and failures (loopback mock) (288.63398ms)
+✔ the simulator keeps what it received, across a save and reload (0.888483ms)
+✔ simulated content that was not kept is an error, not an empty file (0.324731ms)
+✔ config validation of source, includeDebugSources, includeSourceMaps (25.234058ms)
+✔ an invalid source stops before any build (9.801109ms)
+✔ webapp mode is unchanged: default, explicit argument and explicit config agree (3425.230359ms)
+✔ dist mode stages the UI5 build output, with debug copies, without maps (2161.707495ms)
+✔ dist mode: includeDebugSources and includeSourceMaps (3289.521751ms)
+✔ dist mode never stages secrets, dot files or declaration files; exclude applies to the output (2226.23333ms)
+✔ dist mode leaves TypeScript files in the build output out and reports them (1343.155961ms)
+✔ dist mode stops when the build output is incomplete (1501.888518ms)
+✔ a deployment source the user was shown is pinned against a changed configuration (1322.105482ms)
+✔ sourceSwitched: preview first only for a recorded target planned from the other source (0.265844ms)
+✔ stage(): links, unsafe names and missing files in a build output folder (20.183811ms)
+✔ dist mode: a link under webapp/ stops the run before the build (6.931725ms)
+✔ dist mode: inputs are verified again after the build (5357.597745ms)
+✔ dist mode: first deployment, unchanged second run plans zero uploads, one edit uploads its files (2616.569023ms)
+✔ switching the source for one target shows the differences and deletes nothing (4597.341913ms)
+✔ content URLs encode the full path once and reject traversal (0.937432ms)
+✔ listing parser rejects foreign and unsafe titles (1.03246ms)
+✔ fidelity classes (0.360583ms)
+✔ discovery parser keeps href, term, accept and templates (0.367136ms)
+✔ loopback inventory: recursive listing, raw binary bytes, absence and hostile feed (124.851154ms)
+✔ diagnostic report: collections, entity sets, fidelity tally and no secrets (245.335349ms)
+✔ index keeps a __proto__ file and hostile listings are rejected (3.272111ms)
+✔ scrub removes host strings and truncates (0.147844ms)
+✔ write guard: only POST/PUT under the filestore, conditional PUT needs a real ETag (0.915269ms)
+✔ stored mode from the ETag: timestamp = text, GUID = binary (0.175548ms)
+✔ import writes byte-exact files, scaffolding and the remote index (24.893679ms)
+✔ import refuses non-empty targets and missing apps, never overwrites (1.923669ms)
+✔ unsafe or colliding remote names are rejected before any write (1.417805ms)
+✔ build output is flagged (3.036569ms)
+✔ application catalogue parser: names, descriptions, hostile input (5.83811ms)
+✔ new BSP: create app, folders parent-first, files, preload last; then exact four-file delta (7.771729ms)
+✔ concurrent remote change between preview and write is refused, nothing overwritten (2.617338ms)
+✔ text files are stored as text (page fragments), binaries byte for byte (2.647732ms)
+✔ files stored as binary by an earlier version still update and verify (0.55418ms)
+✔ transportable package: every write carries the transport request (3.015802ms)
+✔ transport rules are checked before any write (0.616224ms)
+✔ $TMP writes carry no transport request (10.43205ms)
+✔ existing BSP in a transportable package is refused before any write (1.679459ms)
+✔ preview in a transportable package needs no request and can never write (1.065846ms)
+✔ release gate: the shipped constant is off and no setting overrides it (3.522151ms)
+✔ release gate: a transportable target is refused with zero writes (1.060494ms)
+✔ release gate: $TMP deployment still works (1.276447ms)
+✔ release gate: preview and baseline adoption of a transportable target still work (0.389767ms)
+✔ sensitive exception suppressed and insecure URL rejected (0.831019ms)
+✔ loopback TLS authentication, cookies, token, discovery, packages, denial and timeout (1214.365271ms)
+ℹ tests 86
+ℹ suites 0
+ℹ pass 86
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28358.270491
+checks passed
