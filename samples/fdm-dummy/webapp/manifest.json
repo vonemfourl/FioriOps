@@ -1,0 +1,16 @@
+{
+  "_version": "1.12.0",
+  "sap.app": {
+    "id": "fdm.dummy",
+    "type": "application",
+    "title": "{{appTitle}}",
+    "applicationVersion": { "version": "1.0.0" }
+  },
+  "sap.ui5": {
+    "rootView": { "viewName": "fdm.dummy.view.Main", "type": "XML", "id": "main" },
+    "dependencies": { "minUI5Version": "1.71.0", "libs": { "sap.m": {} } },
+    "models": {
+      "i18n": { "type": "sap.ui.model.resource.ResourceModel", "settings": { "bundleName": "fdm.dummy.i18n.i18n" } }
+    }
+  }
+}

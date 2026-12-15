@@ -1,0 +1,41 @@
+
+> fiori-deploy-manager@0.1.0 package
+> npm run build && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links
+
+
+> fiori-deploy-manager@0.1.0 build
+> tsc
+
+ INFO  Files included in the VSIX:
+fiori-deploy-manager-0.1.0.vsix
+├─ [Content_Types].xml 
+├─ extension.vsixmanifest 
+└─ extension/
+   ├─ API-SPECIFICATION.md [1.74 KB]
+   ├─ ARCHITECTURE.md [2.25 KB]
+   ├─ DECISION-LOG.md [1.05 KB]
+   ├─ IMPLEMENTATION-PLAN.md [1.09 KB]
+   ├─ INSTALLATION-GUIDE.md [1.42 KB]
+   ├─ LICENSE.txt [0.09 KB]
+   ├─ PRD.md [1.45 KB]
+   ├─ SAP-API-FEASIBILITY.md [3.19 KB]
+   ├─ SAP-CONFIGURATION-GUIDE.md [1.09 KB]
+   ├─ SAP-UAT-GUIDE.md [2.81 KB]
+   ├─ SECURITY.md [1.58 KB]
+   ├─ TEST-PLAN.md [1.25 KB]
+   ├─ TEST-RESULTS.md [1.82 KB]
+   ├─ THREAT-MODEL.md [1.25 KB]
+   ├─ TROUBLESHOOTING.md [1.54 KB]
+   ├─ USER-GUIDE.md [2.02 KB]
+   ├─ UX-DESIGN.md [1.16 KB]
+   ├─ changelog.md 
+   ├─ icon.svg [0.18 KB]
+   ├─ package.json [4.43 KB]
+   ├─ readme.md 
+   └─ out/
+      ├─ build.js [5.49 KB]
+      ├─ core.js [5.48 KB]
+      ├─ extension.js [18.66 KB]
+      └─ session.js [5.72 KB]
+
+ DONE  Packaged: /workspace/fiori-deploy-manager-0.1.0.vsix (27 files, 32.38 KB)

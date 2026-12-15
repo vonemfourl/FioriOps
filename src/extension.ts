@@ -1,0 +1,1481 @@
+import * as v from "vscode";
+import { dirname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { prepare, check, snapshot, Files } from "./build";
+import { diagnose as report } from "./diagnostics";
+import {
+  bspName,
+  bspPackage,
+  list,
+  listApps,
+  AppEntry,
+  FILESTORE_TERM,
+} from "./filestore";
+import { FilestoreRepository } from "./sap";
+import {
+  createTransport as createSapTransport,
+  packageName,
+  REQUEST_RE,
+  requestText,
+  transportCheck,
+} from "./cts";
+import { importBsp } from "./importer";
+import { Profile, SapSession, validate, message, discovery } from "./session";
+import {
+  Base,
+  Target,
+  Transport,
+  Simulator,
+  packages,
+  createTransport,
+  key,
+  plan,
+  deploy,
+  Journal,
+  matches,
+} from "./core";
+let w = v.window;
+const SHOWN =
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|HTTP \d{3}\b)/;
+/** User-facing text: known messages verbatim, everything else generic. */
+function shown(e: unknown) {
+  return e instanceof Error && SHOWN.test(e.message)
+    ? e.message.slice(0, 300)
+    : message(e);
+}
+const cancel = Symbol();
+function required<T>(value: T | undefined) {
+  if (value === undefined) throw cancel;
+  return value;
+}
+async function input(prompt: string, value = "", password = false) {
+  return required(
+    await w.showInputBox({
+      prompt,
+      value,
+      password,
+      ignoreFocusOut: true,
+      validateInput: (x) => (x.trim() ? undefined : "Required"),
+    }),
+  );
+}
+async function pick(title: string, items: string[]) {
+  return required(
+    await w.showQuickPick(items, { title, ignoreFocusOut: true }),
+  );
+}
+async function confirm(title: string, detail: string) {
+  if (
+    (await w.showWarningMessage(title, { modal: true, detail }, "Continue")) !==
+    "Continue"
+  )
+    throw cancel;
+}
+type Entry = Journal & {
+  target: Target;
+  root: string;
+  id: string;
+  start: string;
+  end?: string;
+  mode: string;
+  git: string;
+  planned: string[];
+};
+/** A tree row. `root` lets inline buttons know which application they act on. */
+type Row = {
+  label: string;
+  description?: string;
+  tooltip?: string;
+  icon?: string;
+  command?: string;
+  args?: unknown[];
+  context?: string;
+  root?: string;
+  children?: Row[];
+  expanded?: boolean;
+};
+class View implements v.TreeDataProvider<Row> {
+  event = new v.EventEmitter<void>();
+  onDidChangeTreeData = this.event.event;
+  rows: Row[] = [];
+  getTreeItem(r: Row) {
+    const item = new v.TreeItem(
+      r.label,
+      r.children
+        ? r.expanded
+          ? v.TreeItemCollapsibleState.Expanded
+          : v.TreeItemCollapsibleState.Collapsed
+        : v.TreeItemCollapsibleState.None,
+    );
+    item.description = r.description;
+    item.tooltip = r.tooltip;
+    item.contextValue = r.context;
+    if (r.icon) item.iconPath = new v.ThemeIcon(r.icon);
+    if (r.command)
+      item.command = {
+        command: r.command,
+        title: r.label,
+        arguments: r.args ?? [r],
+      };
+    return item;
+  }
+  getChildren(r?: Row) {
+    return r ? (r.children ?? []) : this.rows;
+  }
+  set(rows: Row[]) {
+    this.rows = rows;
+    this.event.fire();
+  }
+}
+/** What the user picked for an application, reused by the row buttons. */
+type Selection = {
+  profile: string;
+  pkg: string;
+  bsp: string;
+  description: string;
+  request?: string;
+};
+const appName = (root: string) => root.split(/[\\/]/).pop() ?? root;
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const preloadName = "Component-preload.js";
+const kb = (bytes: number) =>
+  bytes < 1024 ? bytes + " B" : (bytes / 1024).toFixed(1) + " KB";
+const plural = (n: number, word: string) =>
+  n + " " + word + (n === 1 ? "" : "s");
+export async function projects() {
+  return (
+    await v.workspace.findFiles(
+      "**/webapp/manifest.json",
+      "**/{node_modules,dist,.git,coverage}/**",
+    )
+  )
+    .filter((u) => u.scheme === "file")
+    .map((u) => dirname(dirname(u.fsPath)))
+    .sort();
+}
+export function activate(ctx: v.ExtensionContext) {
+  const output = w.createOutputChannel("Fiori Deploy");
+  ctx.subscriptions.push(output);
+  const views = ["Applications", "Connections", "Changes", "History"].map(
+    (_, i) => {
+      const view = new View();
+      ctx.subscriptions.push(
+        view.event,
+        w.registerTreeDataProvider("fdm" + i, view),
+      );
+      return view;
+    },
+  );
+  const state = ctx.workspaceState,
+    g = ctx.globalState;
+  const profiles = () => g.get<Profile[]>("connections", []);
+  const history = () => state.get<Entry[]>("history", []);
+  const requests = () => state.get<Transport[]>("requests", []);
+  let busy = false;
+  const counts = new Map<string, number>();
+  const systemName = (sel?: Selection) =>
+    !sel
+      ? ""
+      : sel.profile
+        ? (() => {
+            const p = profiles().find((x) => x.id === sel.profile);
+            return p ? p.name + " " + p.client : "removed connection";
+          })()
+        : "simulation";
+  async function refresh() {
+    const apps = await projects();
+    views[0].set(
+      apps.map((a) => {
+        const h = history().find((x) => x.root === a);
+        const sel = state.get<Selection>("sel" + a);
+        const pending = counts.get(a);
+        const where = sel ? sel.bsp + " on " + systemName(sel) : "";
+        const status =
+          h && h.result !== "Verified" && pending !== 0
+            ? "last deployment " + h.result.toLowerCase() + " · Retry"
+            : pending === undefined
+              ? sel
+                ? where
+                : "not previewed yet · click to preview"
+              : pending === 0
+                ? "up to date · " + where
+                : plural(pending, "file") + " to deploy · " + where;
+        return {
+          label: appName(a),
+          description: status,
+          tooltip:
+            a +
+            (h
+              ? "\nLast deployment: " +
+                h.target.bsp +
+                " · " +
+                h.result +
+                " · " +
+                when(h.start)
+              : "") +
+            "\nClick to preview. Use the buttons to preview or deploy.",
+          icon:
+            h && h.result !== "Verified" && pending !== 0
+              ? "warning"
+              : pending === 0
+                ? "pass"
+                : "package",
+          command: "fdm.preview",
+          context: "app",
+          root: a,
+        };
+      }),
+    );
+    const list = profiles();
+    views[1].set(
+      list.map((p) => {
+        const active = p.id === g.get("active");
+        return {
+          label: p.name + " " + p.client,
+          description: (active ? "default · " : "") + new URL(p.url).host,
+          tooltip: p.url + " · client " + p.client + " · " + p.user,
+          icon: active ? "pass-filled" : "server",
+          command: "fdm.manage",
+          args: [],
+        };
+      }),
+    );
+    views[3].set(
+      history().map((h) => ({
+        label: h.target.bsp,
+        description:
+          h.result +
+          " · " +
+          plural(h.completed.length, "file") +
+          " · " +
+          (h.target.system === "SIM" ? "simulation" : h.target.client) +
+          " · " +
+          when(h.start),
+        tooltip:
+          h.mode +
+          " deployment from " +
+          h.root +
+          (h.failed.length ? "\nFailed: " + h.failed.join(", ") : ""),
+        icon:
+          h.result === "Verified"
+            ? "pass"
+            : h.result === "In progress"
+              ? "loading~spin"
+              : "error",
+        command: "fdm.logs",
+        args: [],
+      })),
+    );
+  }
+  async function choose() {
+    const items = profiles().map((p) => ({
+      label: p.name + " " + p.client,
+      description: new URL(p.url).host + " · " + p.user,
+      p,
+    }));
+    check(items.length, "Add a connection first");
+    return required(
+      await w.showQuickPick(items, { title: "Choose SAP connection" }),
+    ).p;
+  }
+  async function manage(op: string) {
+    const p = op === "add" ? undefined : await choose();
+    const action = p
+      ? await pick(p.name, [
+          "Select active",
+          "Edit",
+          "Reauthenticate",
+          "Delete",
+          "Refresh capabilities",
+        ])
+      : "Add";
+    if (p) {
+      if (action === "Select active") return g.update("active", p.id);
+      if (action === "Delete") {
+        await confirm("Remove profile?", p.name);
+        await ctx.secrets.delete(p.id);
+        return g.update(
+          "connections",
+          profiles().filter((x) => x.id !== p.id),
+        );
+      }
+      if (action === "Reauthenticate")
+        return ctx.secrets.store(p.id, await input("SAP password", "", true));
+      if (action === "Refresh capabilities") return diagnose(p);
+    }
+    const next: Profile = {
+      id: randomUUID(),
+      name: await input("Display name", p?.name),
+      url: await input("HTTPS origin without trailing slash", p?.url),
+      client: await input("SAP client", p?.client),
+      sid: required(
+        await w.showInputBox({ prompt: "Optional SID", value: p?.sid }),
+      ),
+      user: await input("Username", p?.user),
+      timeout: Number(
+        await input("Timeout in ms", String(p?.timeout ?? 15000)),
+      ),
+      ca: required(
+        await w.showInputBox({
+          prompt: "Approved CA PEM file or blank for default trust",
+          value: p?.ca,
+        }),
+      ),
+    };
+    validate(next);
+    await ctx.secrets.store(
+      next.id,
+      await input("Password for " + next.url, "", true),
+    );
+    await g.update("connections", [
+      next,
+      ...profiles().filter((x) => x.id !== p?.id),
+    ]);
+    await g.update("active", next.id);
+    if (p) await ctx.secrets.delete(p.id);
+  }
+  async function session(p: Profile) {
+    const secret = await ctx.secrets.get(p.id);
+    check(secret, "Reauthenticate");
+    return new SapSession(p, secret);
+  }
+  async function diagnose(p: Profile) {
+    output.show(true);
+    for (const line of await (await session(p)).probe())
+      output.appendLine(line);
+  }
+  async function deepDiagnostics(p: Profile) {
+    const bsp = (
+      required(
+        await w.showInputBox({
+          prompt:
+            "Existing BSP application to inspect read-only (blank to skip)",
+          ignoreFocusOut: true,
+        }),
+      ) ?? ""
+    )
+      .trim()
+      .toUpperCase();
+    if (bsp) bspName(bsp);
+    let local: Files | undefined;
+    if (bsp) {
+      const roots = await projects();
+      const root = required(
+        await w.showQuickPick(["No local comparison", ...roots], {
+          title: "Compare remote bytes with local project",
+          ignoreFocusOut: true,
+        }),
+      );
+      if (root !== "No local comparison") local = (await snapshot(root)).files;
+    }
+    const s = await session(p);
+    const result = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title: "Read-only SAP diagnostics",
+      },
+      () =>
+        report(s, {
+          bsp: bsp || undefined,
+          local,
+          secrets: [
+            p.url,
+            new URL(p.url).host,
+            new URL(p.url).hostname,
+            p.user,
+          ],
+        }),
+    );
+    const dir = v.Uri.joinPath(ctx.globalStorageUri, "diagnostics");
+    await v.workspace.fs.createDirectory(dir);
+    const file = v.Uri.joinPath(
+      dir,
+      "fdm-diagnostics-" + result.generated.replace(/[:.]/g, "-") + ".json",
+    );
+    await v.workspace.fs.writeFile(
+      file,
+      Buffer.from(
+        JSON.stringify({ client: p.client, sid: p.sid, ...result }, null, 2),
+      ),
+    );
+    output.show(true);
+    output.appendLine("Diagnostic report • " + file.fsPath);
+    await w.showTextDocument(file);
+  }
+  const appCache = new Map<string, { at: number; apps: AppEntry[] }>();
+  const APP_CACHE_MS = 10 * 60 * 1000;
+  async function catalogue(s: SapSession, p: Profile, reload: boolean) {
+    const hit = appCache.get(p.id);
+    if (hit && !reload && Date.now() - hit.at < APP_CACHE_MS) return hit.apps;
+    const apps = await listApps(s);
+    appCache.set(p.id, { at: Date.now(), apps });
+    return apps;
+  }
+  /** Web IDE-style picker: searchable list of the system's BSP applications. */
+  async function chooseRemoteApp(s: SapSession, p: Profile) {
+    const RELOAD = "$(refresh) Reload application list";
+    const BY_NAME = "$(edit) Enter a BSP name…";
+    for (let reload = false; ; reload = true) {
+      const items = catalogue(s, p, reload).then((apps) => [
+        { label: RELOAD, alwaysShow: true },
+        { label: BY_NAME, alwaysShow: true },
+        { label: "", kind: v.QuickPickItemKind.Separator },
+        ...apps.map((a) => ({ label: a.name, detail: a.description })),
+      ]);
+      const choice = required(
+        await w.showQuickPick(items, {
+          title:
+            "Import application from SAPUI5 ABAP Repository • " +
+            p.name +
+            " " +
+            p.client,
+          placeHolder: "Search by BSP name or description",
+          matchOnDetail: true,
+          ignoreFocusOut: true,
+        }),
+      );
+      if (choice.label === RELOAD) continue;
+      if (choice.label === BY_NAME)
+        return (await input("BSP application name")).trim().toUpperCase();
+      return choice.label;
+    }
+  }
+  async function importApp(p: Profile) {
+    const s = await session(p);
+    const bsp = await chooseRemoteApp(s, p);
+    bspName(bsp);
+    const parent = required(
+      await w.showOpenDialog({
+        canSelectFolders: true,
+        canSelectFiles: false,
+        canSelectMany: false,
+        openLabel: "Import into this folder",
+        title: "Parent folder for the imported application",
+      }),
+    )[0];
+    check(parent, "Choose a folder");
+    const folder = v.Uri.joinPath(
+      parent,
+      bsp.replace(/\//g, "_").toLowerCase(),
+    );
+    await confirm(
+      "Import " + bsp + "?",
+      "Reads every file of " +
+        bsp +
+        " from " +
+        p.name +
+        " (read-only) into a new folder:\n" +
+        folder.fsPath +
+        "\nNothing on SAP is changed. Existing local files are never overwritten.",
+    );
+    const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
+    const r = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title: "Importing " + bsp,
+      },
+      (progress) =>
+        importBsp(s, bsp, advertised, folder.fsPath, (done, total) =>
+          progress.report({ message: done + "/" + total }),
+        ),
+    );
+    // The imported bytes are exactly the remote state: record them as the
+    // baseline so the first Incremental deployment sends only real changes.
+    const target = {
+      system: p.url,
+      client: p.client,
+      user: p.user,
+      pkg: "",
+      bsp,
+      request: "",
+    };
+    await state.update(key(target, folder.fsPath), {
+      index: r.index,
+      build: "",
+    } satisfies Base);
+    await state.update("bsp" + p.id + folder.fsPath, bsp);
+    output.show(true);
+    output.appendLine(
+      [
+        "Imported " + bsp + " • " + r.files + " files • " + r.bytes + " bytes",
+        "Folder • " + folder.fsPath,
+        r.generated.length
+          ? "Generated • " + r.generated.join(", ") + " (run npm install)"
+          : "No manifest.json with sap.app.id: add ui5.yaml and package.json yourself",
+        r.built
+          ? "Note • The BSP contains build output (-dbg.js files). Its JS files are likely minified; originals are not stored on SAP."
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+    const next = await w.showInformationMessage(
+      "Imported " + bsp + " • " + r.files + " files",
+      "Add to Workspace",
+      "Open in New Window",
+    );
+    if (next === "Add to Workspace")
+      v.workspace.updateWorkspaceFolders(
+        v.workspace.workspaceFolders?.length ?? 0,
+        0,
+        { uri: folder },
+      );
+    else if (next === "Open in New Window")
+      await v.commands.executeCommand("vscode.openFolder", folder, {
+        forceNewWindow: true,
+      });
+  }
+  async function chooseLiveBsp(
+    s: SapSession,
+    p: Profile,
+    root: string,
+    known?: string,
+  ) {
+    const name = (
+      known ??
+      (await input(
+        "BSP application name on " +
+          p.name +
+          " " +
+          p.client +
+          " (an existing one, or a new Z name to create)",
+        state.get<string>("bsp" + p.id + root) ?? "",
+      ))
+    )
+      .trim()
+      .toUpperCase();
+    bspName(name);
+    const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
+    const listing = await list(s, name, advertised);
+    return { label: name, description: "", pkg: "", exists: Boolean(listing) };
+  }
+  /** Package for a new BSP: recent ones, $TMP, typed or searched on SAP. */
+  async function choosePackage(s: SapSession, p: Profile, bsp: string) {
+    const ENTER = "$(edit) Enter package name…";
+    const SEARCH = "$(search) Search packages on SAP…";
+    const recent = g.get<string[]>("pkgs" + p.id, []);
+    const choice = required(
+      await w.showQuickPick(
+        [
+          ...recent
+            .filter((x) => x !== "$TMP")
+            .map((label) => ({ label, description: "used before" })),
+          { label: "$TMP", description: "local objects, never transported" },
+          { label: ENTER, alwaysShow: true },
+          { label: SEARCH, alwaysShow: true },
+        ],
+        {
+          title: "Package for the new BSP " + bsp,
+          placeHolder: "Pick a package, or enter or search for one",
+          ignoreFocusOut: true,
+        },
+      ),
+    ).label;
+    if (choice === ENTER)
+      return packageName(
+        (await input("Package name, for example ZDEMO")).trim().toUpperCase(),
+      );
+    if (choice === SEARCH) {
+      const prefix = (await input("Package name starts with"))
+        .trim()
+        .toUpperCase();
+      packageName(prefix);
+      const found = await w.withProgress(
+        {
+          location: v.ProgressLocation.Notification,
+          title: "Searching packages " + prefix + "*",
+        },
+        () => s.search(prefix),
+      );
+      check(found.length, "No package found starting with " + prefix);
+      return required(
+        await w.showQuickPick(found, {
+          title: "Packages starting with " + prefix,
+          ignoreFocusOut: true,
+        }),
+      );
+    }
+    return choice;
+  }
+  /** Transport request SAP accepts for the change; "" for local packages. */
+  async function chooseRequest(
+    s: SapSession,
+    p: Profile,
+    pkg: string,
+    bsp: string,
+    previous: string | undefined,
+    silent: boolean,
+  ) {
+    const c = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title: "Checking transport requests for " + pkg,
+      },
+      () => transportCheck(s, pkg, bsp),
+    );
+    if (c.local) return "";
+    if (c.locked) {
+      if (!silent)
+        void w.showInformationMessage(
+          bsp +
+            " is already in transport request " +
+            c.locked.number +
+            " (" +
+            c.locked.text +
+            "). Changes are recorded there.",
+        );
+      return c.locked.number;
+    }
+    if (silent && previous && c.requests.some((r) => r.number === previous))
+      return previous;
+    const ENTER = "$(edit) Enter transport request number…";
+    const CREATE = "$(add) Create new transport request…";
+    const choice = required(
+      await w.showQuickPick(
+        [
+          ...[...c.requests]
+            .sort(
+              (a, b) =>
+                Number(b.number === previous) - Number(a.number === previous),
+            )
+            .map((r) => ({
+              label: r.number,
+              description: r.text,
+              detail: [
+                r.owner,
+                r.target ? "target " + r.target : "",
+                r.number === previous ? "used last time" : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            })),
+          { label: CREATE, alwaysShow: true },
+          { label: ENTER, alwaysShow: true },
+        ],
+        {
+          title: "Transport request for " + bsp + " in " + pkg,
+          placeHolder: c.requests.length
+            ? "Your modifiable requests for this package"
+            : "You have no modifiable request for this package. Create a new one, or enter a number.",
+          matchOnDescription: true,
+          matchOnDetail: true,
+          ignoreFocusOut: true,
+        },
+      ),
+    ).label;
+    if (choice === CREATE) {
+      const text = requestText(
+        await input(
+          "Description of the new transport request (max 60 characters)",
+          bsp + ": ",
+        ),
+      );
+      await confirm(
+        "Create a transport request on " + p.name + " " + p.client + "?",
+        "Package: " +
+          pkg +
+          "\nDescription: " +
+          text +
+          "\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready.",
+      );
+      const created = await w.withProgress(
+        {
+          location: v.ProgressLocation.Notification,
+          title: "Creating transport request",
+        },
+        () => createSapTransport(s, pkg, bsp, text),
+      );
+      output.appendLine(
+        "Created transport request " + created + " · " + pkg + " · " + text,
+      );
+      void w.showInformationMessage(
+        "Created transport request " + created + " for " + pkg + ".",
+      );
+      return created;
+    }
+    const n =
+      choice === ENTER
+        ? (await input("Transport request number, for example D01K900123"))
+            .trim()
+            .toUpperCase()
+        : choice;
+    check(REQUEST_RE.test(n), "Invalid transport request number");
+    return n;
+  }
+  /** System, BSP, package and request for a live deployment. */
+  async function liveTarget(
+    s: SapSession,
+    p: Profile,
+    root: string,
+    reuse: Selection | undefined,
+    needsRequest: boolean,
+  ) {
+    const app = await chooseLiveBsp(s, p, root, reuse?.bsp);
+    const bsp = app.label;
+    // An existing BSP keeps its package; only a new one is placed by the user.
+    const actual = app.exists ? await bspPackage(s, bsp) : undefined;
+    check(!app.exists || actual, "Cannot verify the BSP package");
+    const pkg =
+      actual ??
+      ((reuse?.bsp === bsp && reuse.pkg) || undefined) ??
+      (await choosePackage(s, p, bsp));
+    // Preview and baseline adoption write nothing, so they need no request;
+    // the request is chosen when deploying.
+    const request = needsRequest
+      ? await chooseRequest(
+          s,
+          p,
+          pkg,
+          bsp,
+          (reuse?.pkg === pkg && reuse.request) ||
+            g.get<string>("req" + p.id + pkg),
+          Boolean(reuse),
+        )
+      : "";
+    return { bsp, pkg, request, exists: app.exists };
+  }
+  async function transport(pkg: string, previous = "", create = false) {
+    const items = requests()
+      .filter(
+        (x) =>
+          x.pkg === pkg && x.status === "Modifiable" && x.task === "Developer",
+      )
+      .sort(
+        (a, b) => Number(b.label === previous) - Number(a.label === previous),
+      )
+      .map((x) => ({
+        ...x,
+        detail: [
+          x.user,
+          x.type,
+          x.status,
+          x.task,
+          x.target,
+          x.label === previous ? "Previous" : "",
+        ].join(" "),
+      }));
+    const label = create
+      ? "Create simulated request"
+      : required(
+          await w.showQuickPick(
+            [{ label: "Create simulated request" }, ...items],
+            {
+              title: "Simulation • Workbench transport",
+              matchOnDescription: true,
+              matchOnDetail: true,
+            },
+          ),
+        ).label;
+    if (label !== "Create simulated request") return label;
+    const r = createTransport(
+      await input("Simulated request description"),
+      "Developer",
+      pkg,
+    );
+    await confirm(
+      "Create simulated transport and task?",
+      r.description + " • " + pkg + " • " + r.task,
+    );
+    await state.update("requests", [r, ...requests()]);
+    return r.label;
+  }
+  async function run(op: string, arg?: Row) {
+    if (op === "logs") return output.show();
+    if (op === "refresh") return refresh();
+    if (op === "history") {
+      output.show();
+      output.appendLine(JSON.stringify(history(), null, 2));
+      return;
+    }
+    if (["add", "manage"].includes(op)) return manage(op);
+    if (op === "test") return diagnose(await choose());
+    if (op === "diagnostics") return deepDiagnostics(await choose());
+    if (op === "import") return importApp(await choose());
+    const standalone = ["package", "bsp", "create", "transport"].includes(op);
+    const roots = standalone ? [] : await projects();
+    if (!standalone && !roots.length) {
+      void w.showWarningMessage(
+        "Open a local project with webapp/manifest.json.",
+      );
+      return;
+    }
+    const root = standalone
+      ? ""
+      : arg?.root && roots.includes(arg.root)
+        ? arg.root
+        : await pick("Choose the application", roots);
+    const deploying = [
+      "deploy",
+      "full",
+      "incremental",
+      "preview",
+      "retry",
+      "reconcile",
+    ].includes(op);
+    const systems = profiles().sort(
+      (a, b) =>
+        Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
+    );
+    // Row buttons and "Deploy" after a preview reuse the last choices for this
+    // application; the confirmation dialog still shows all of them.
+    const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
+    const reuse =
+      deploying &&
+      saved &&
+      (saved.profile === "" || systems.some((x) => x.id === saved.profile))
+        ? saved
+        : undefined;
+    const selection = reuse
+      ? { id: reuse.profile }
+      : required(
+          await w.showQuickPick(
+            [
+              ...systems.map((p) => ({
+                label: p.name + " " + p.client,
+                description: new URL(p.url).host + " · " + p.user,
+                id: p.id,
+              })),
+              {
+                label: "Simulation",
+                description:
+                  "practice run in this workspace, nothing is sent to SAP",
+                id: "",
+              },
+            ],
+            { title: "Deploy to which system?", ignoreFocusOut: true },
+          ),
+        );
+    let live: { p: Profile; client: SapSession } | undefined;
+    if (selection.id && deploying) {
+      const p = systems.find((x) => x.id === selection.id)!;
+      live = { p, client: await session(p) };
+    } else if (selection.id) {
+      const p = systems.find((x) => x.id === selection.id)!;
+      await diagnose(p);
+      const client = await session(p);
+      if (op === "transport") {
+        const list = await client.transports();
+        if (list.length)
+          await pick("Candidate request IDs • eligibility unverified", list);
+        else void w.showInformationMessage("No recognized CTS requests.");
+        return;
+      }
+      if (op === "bsp") {
+        await client.lookup(
+          (await input("Exact existing BSP name")).toUpperCase(),
+        );
+        void w.showInformationMessage(
+          "Repository entry returned. Assignment and authorization unverified.",
+        );
+        return;
+      }
+      if (op === "create") {
+        void w.showWarningMessage("Live transport creation is disabled.");
+        return;
+      }
+      const list = await client.search(
+        (await input("Read-only package prefix")).toUpperCase(),
+      );
+      if (list.length) await pick("Candidate packages • read only", list);
+      void w.showInformationMessage("Read-only package search.");
+      return;
+    }
+    const chosen = live
+      ? await liveTarget(
+          live.client,
+          live.p,
+          root,
+          reuse,
+          !["preview", "reconcile"].includes(op),
+        )
+      : undefined;
+    const pkg =
+      chosen?.pkg ??
+      reuse?.pkg ??
+      required(
+        await w.showQuickPick(packages, {
+          title: "Simulation · package",
+          matchOnDescription: true,
+        }),
+      ).label;
+    if (op === "package") {
+      void w.showInformationMessage("Simulation selection • " + pkg);
+      return;
+    }
+    if (["create", "transport"].includes(op)) {
+      if (pkg !== "$TMP")
+        void w.showInformationMessage(
+          await transport(pkg, "", op === "create"),
+        );
+      return;
+    }
+    const catalog = () =>
+      state.get<{ label: string; description: string; pkg: string }[]>(
+        "catalog",
+        [],
+      );
+    const liveBsp = chosen
+      ? { label: chosen.bsp, description: "", pkg, exists: chosen.exists }
+      : undefined;
+    const existing =
+      liveBsp ??
+      (reuse
+        ? (catalog().find((x) => x.label === reuse.bsp && x.pkg === pkg) ?? {
+            label: "New BSP",
+            description: "",
+            pkg,
+          })
+        : undefined) ??
+      required(
+        await w.showQuickPick(
+          [
+            ...catalog().filter((x) => x.pkg === pkg),
+            { label: "New BSP", description: "", pkg },
+          ],
+          { title: "Simulation • BSP", matchOnDescription: true },
+        ),
+      );
+    const fresh = liveBsp ? !liveBsp.exists : existing.label === "New BSP";
+    const bsp = liveBsp
+      ? liveBsp.label
+      : fresh
+        ? (
+            reuse?.bsp ??
+            (await input("New BSP name (Z…, up to 15 characters)"))
+          ).toUpperCase()
+        : existing.label;
+    check(
+      live ||
+        (/^Z[A-Z0-9_]{1,14}$/.test(bsp) &&
+          (!fresh || !catalog().some((x) => x.label === bsp))),
+      "Invalid or duplicate BSP",
+    );
+    const description = fresh
+      ? reuse?.description ||
+        (await input(
+          "Description for the new BSP " + bsp + " (max 60 characters)",
+        ))
+      : existing.description;
+    if (deploying)
+      await state.update("sel" + root, {
+        profile: live?.p.id ?? "",
+        pkg,
+        bsp,
+        description,
+        request: chosen?.request,
+      } satisfies Selection);
+    if (op === "bsp") {
+      void w.showInformationMessage(
+        "Simulation selection only • " +
+          bsp +
+          " • " +
+          pkg +
+          " • " +
+          description,
+      );
+      return;
+    }
+    const target = {
+      system: live ? live.p.url : "SIM",
+      client: live ? live.p.client : "000",
+      user: live ? live.p.user : "Developer",
+      pkg,
+      bsp,
+      request: "",
+    };
+    const k = key(target, root),
+      remote = "remote" + key(target);
+    let base = state.get<Base>(k);
+    if (op === "retry") {
+      const last = history().find(
+        (h) => h.root === root && key(h.target) === key(target),
+      );
+      if (!last || last.result === "Verified") {
+        void w.showWarningMessage("No interrupted deployment for this target.");
+        return;
+      }
+      if (!base && last.mode === "Full" && !fresh)
+        base = { index: {}, build: "" };
+    }
+    target.request = chosen
+      ? chosen.request
+      : pkg === "$TMP"
+        ? ""
+        : await transport(pkg, state.get<string>("last" + k));
+    const pickMode = async () => {
+      const r = required(
+        await w.showQuickPick(
+          [
+            ...(base || !fresh
+              ? [
+                  {
+                    label: "Incremental",
+                    description: base
+                      ? "upload only files that changed since the last deployment"
+                      : "upload only files that differ from the ones on SAP",
+                  },
+                ]
+              : []),
+            {
+              label: "Full",
+              description: fresh
+                ? "create " + bsp + " and upload every file"
+                : "upload every file, overwriting the SAP copy",
+            },
+            {
+              label: "Preview",
+              description: "show what would be uploaded, change nothing",
+            },
+          ],
+          {
+            title: "How should " + bsp + " be deployed?",
+            ignoreFocusOut: true,
+          },
+        ),
+      );
+      return typeof r === "string" ? r : r.label;
+    };
+    const mode =
+      op === "deploy"
+        ? arg?.root && reuse && (base || !fresh)
+          ? "Incremental"
+          : arg?.root && reuse && fresh
+            ? "Full"
+            : await pickMode()
+        : op === "full"
+          ? "Full"
+          : op === "preview"
+            ? "Preview"
+            : op === "reconcile"
+              ? "Reconcile"
+              : "Incremental";
+    const sim = live
+      ? undefined
+      : new Simulator(pkg, description, requests(), {
+          ...state.get<Record<string, string>>(remote, {}),
+        });
+    const repo =
+      sim ??
+      new FilestoreRepository(
+        live!.client,
+        bsp,
+        { pkg, request: target.request || undefined },
+        fresh ? description : "",
+        ["preview", "reconcile"].includes(op),
+      );
+    await repo.validate(target);
+    const bundle = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title: "Building Component-preload.js with UI5 tooling",
+      },
+      () => prepare(root),
+    );
+    const remoteIndex = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title: live
+          ? "Reading " + bsp + " from SAP"
+          : "Reading simulated " + bsp,
+      },
+      () => repo.inventory(),
+    );
+    // Like Eclipse's team provider: with no earlier deployment from this
+    // workspace, compare directly with the files on SAP and upload only the
+    // ones that differ. Later runs also detect changes made by others.
+    const direct = !base && !fresh && mode !== "Full";
+    const p = plan(
+      bundle.files,
+      bundle.build,
+      remoteIndex,
+      direct ? { index: remoteIndex, build: "" } : base,
+      // A new BSP is empty on SAP: every file is an upload, nothing to compare.
+      mode === "Full" || (fresh && !base),
+    );
+    const system = live ? live.p.name + " " + live.p.client : "simulation";
+    const where =
+      bsp +
+      " on " +
+      system +
+      " · " +
+      pkg +
+      (target.request ? " · " + target.request : "");
+    const file = (n: string, note: string, icon: string): Row => ({
+      label: n,
+      description: note,
+      icon,
+      ...(n === preloadName
+        ? { tooltip: "Generated by the UI5 build, not a file in webapp/" }
+        : {
+            command: "vscode.open",
+            args: [v.Uri.file(root + "/webapp/" + n)],
+          }),
+    });
+    const uploads = p.upload.map((n) =>
+      file(
+        n,
+        n === preloadName
+          ? "generated"
+          : p.added.includes(n)
+            ? "new"
+            : p.modified.includes(n)
+              ? "changed"
+              : "differs from SAP",
+        n === preloadName
+          ? "gear"
+          : p.added.includes(n)
+            ? "diff-added"
+            : "diff-modified",
+      ),
+    );
+    const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
+    const next: Row =
+      mode === "Preview" && p.upload.length && !blocked
+        ? {
+            label: "Deploy " + plural(p.upload.length, "file"),
+            description: "to " + where,
+            icon: "cloud-upload",
+            command: "fdm.deploy",
+            args: [{ label: "", root }],
+          }
+        : mode === "Preview" && p.needsFull && !fresh
+          ? {
+              label: "First deployment to an existing BSP",
+              description: "choose Full, or Use SAP Version as Baseline",
+              icon: "info",
+              command: "fdm.deploy",
+              args: [],
+            }
+          : p.conflicts.length && !p.full
+            ? {
+                label: plural(p.conflicts.length, "file") + " changed on SAP",
+                description: "review below, then deploy Full to overwrite",
+                icon: "warning",
+              }
+            : !p.upload.length
+              ? { label: "Up to date", description: where, icon: "pass" }
+              : { label: mode, description: where, icon: "info" };
+    const group = (
+      label: string,
+      rows: Row[],
+      icon: string,
+      expanded: boolean,
+      description = "",
+    ): Row[] =>
+      rows.length
+        ? [
+            {
+              label: label + " (" + rows.length + ")",
+              description,
+              icon,
+              children: rows,
+              expanded,
+            },
+          ]
+        : [];
+    views[2].set([
+      next,
+      ...group(
+        "Conflicts",
+        p.conflicts.map((n) =>
+          file(n, "changed on SAP since your last deployment", "warning"),
+        ),
+        "warning",
+        true,
+      ),
+      ...group("Upload", uploads, "cloud-upload", true, kb(p.bytes)),
+      ...group(
+        "Kept on SAP",
+        p.deleted.map((n) => ({
+          label: n,
+          description: "not in your project, never deleted",
+          icon: "lock",
+        })),
+        "lock",
+        false,
+        "not deleted",
+      ),
+      ...group(
+        "Unchanged",
+        p.unchanged.map((n) => file(n, "", "file")),
+        "check",
+        false,
+      ),
+    ]);
+    const summary =
+      (mode === "Preview" ? "Preview" : mode + " deployment") +
+      " · " +
+      where +
+      (direct
+        ? "\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten."
+        : "") +
+      "\n" +
+      plural(p.upload.length, "file") +
+      " to upload (" +
+      kb(p.bytes) +
+      ") · " +
+      p.unchanged.length +
+      " unchanged · " +
+      p.conflicts.length +
+      " conflicts · " +
+      p.deleted.length +
+      " kept on SAP";
+    output.appendLine(
+      "\n" +
+        new Date().toLocaleTimeString() +
+        "  " +
+        summary +
+        "\n" +
+        uploads
+          .map((r) => "  upload  " + r.label + "  (" + r.description + ")")
+          .join("\n") +
+        (p.conflicts.length
+          ? "\n" + p.conflicts.map((n) => "  conflict  " + n).join("\n")
+          : "") +
+        (p.deleted.length
+          ? "\n" + p.deleted.map((n) => "  kept on SAP  " + n).join("\n")
+          : ""),
+    );
+    counts.set(root, p.upload.length);
+    void v.commands.executeCommand("fdm2.focus");
+    if (mode === "Preview") {
+      if (!p.upload.length) {
+        void w.showInformationMessage(
+          bsp + " is up to date with your local files.",
+        );
+        return;
+      }
+      if (blocked) {
+        void w
+          .showWarningMessage(
+            p.conflicts.length && !p.needsFull
+              ? plural(p.conflicts.length, "file") +
+                  " changed on SAP since your last deployment. Review them in Changes to Deploy."
+              : bsp +
+                  " already exists on SAP but has no deployment record here. Deploy Full to upload every file, or use SAP's files as the baseline if they match yours.",
+            "Deploy…",
+            "Use SAP Version as Baseline",
+          )
+          .then((c) =>
+            c === "Deploy…"
+              ? v.commands.executeCommand("fdm.deploy")
+              : c === "Use SAP Version as Baseline"
+                ? v.commands.executeCommand("fdm.reconcile")
+                : undefined,
+          );
+        return;
+      }
+      const go = "Deploy " + plural(p.upload.length, "file");
+      void w
+        .showInformationMessage(
+          "Ready to deploy " +
+            plural(p.upload.length, "file") +
+            " to " +
+            where +
+            ". Nothing has been sent yet.",
+          go,
+          "Show Changes",
+        )
+        .then((c) =>
+          c === go
+            ? v.commands.executeCommand("fdm.deploy", { label: "", root })
+            : c === "Show Changes"
+              ? v.commands.executeCommand("fdm2.focus")
+              : undefined,
+        );
+      return;
+    }
+    if (
+      mode === "Reconcile" ||
+      (op === "retry" && matches(remoteIndex, p.next))
+    ) {
+      if (fresh || !matches(await repo.inventory(), p.next)) {
+        void w.showWarningMessage(
+          "SAP's files differ from yours, so they cannot be used as the baseline. See Changes to Deploy.",
+        );
+        return;
+      }
+      await confirm("Use the files on " + bsp + " as the baseline?", summary);
+      await bundle.verify();
+      counts.set(root, 0);
+      await state.update(k, p.next);
+      return;
+    }
+    if (blocked) {
+      void w.showWarningMessage(
+        p.conflicts.length && !p.needsFull
+          ? plural(p.conflicts.length, "file") +
+              " changed on SAP since your last deployment. Nothing was uploaded. Review Changes to Deploy, then choose Full to overwrite them."
+          : "Nothing was uploaded: " +
+              bsp +
+              " has no deployment record here. Choose Full, or Use SAP Version as Baseline.",
+      );
+      return;
+    }
+    if (!p.upload.length) {
+      void w.showInformationMessage(
+        bsp + " is up to date with your local files.",
+      );
+      return;
+    }
+    await confirm(
+      live
+        ? p.conflicts.length
+          ? "Overwrite " +
+            plural(p.conflicts.length, "file") +
+            " that changed on SAP?"
+          : "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
+        : "Run the simulated deployment?",
+      summary +
+        "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.",
+    );
+    await bundle.verify();
+    const git = async (arg: string) =>
+      promisify(execFile)("git", ["rev-parse", arg, "HEAD"], {
+        cwd: root,
+      }).then(
+        (r) => r.stdout.trim().split("\n")[0],
+        () => "-",
+      );
+    const j: Entry = {
+      target,
+      root,
+      id: randomUUID(),
+      start: new Date().toISOString(),
+      mode,
+      git: (await git("--abbrev-ref")) + " " + (await git("--verify")),
+      planned: p.upload,
+      completed: [],
+      uncertain: [],
+      failed: [],
+      result: "In progress",
+    };
+    const save = async () => {
+      if (sim) await state.update(remote, await sim.inventory());
+      await state.update(
+        "history",
+        [j, ...history().filter((x) => x.id !== j.id)].slice(0, 100),
+      );
+    };
+    try {
+      await save();
+      if (fresh && sim)
+        await state.update("catalog", [
+          ...catalog(),
+          { label: bsp, description, pkg },
+        ]);
+      const verified = await w.withProgress(
+        {
+          location: v.ProgressLocation.Notification,
+          title: live ? "Deploying to " + bsp : "Simulating deployment",
+        },
+        (progress) =>
+          deploy(repo, target, bundle.files, p, j, async () => {
+            progress.report({
+              message: j.completed.length + "/" + p.upload.length,
+            });
+            await save();
+          }),
+      );
+      counts.set(root, 0);
+      await state.update(k, verified);
+      await state.update("last" + k, target.request);
+      if (live) {
+        await state.update("bsp" + live.p.id + root, bsp);
+        if (target.request)
+          await g.update("req" + live.p.id + pkg, target.request);
+        await g.update(
+          "pkgs" + live.p.id,
+          [
+            pkg,
+            ...g.get<string[]>("pkgs" + live.p.id, []).filter((x) => x !== pkg),
+          ].slice(0, 8),
+        );
+      }
+      views[2].set([
+        {
+          label: "Deployed " + plural(p.upload.length, "file"),
+          description: "verified on " + where,
+          icon: "pass",
+        },
+      ]);
+      const open = "Open in Browser";
+      const url = live
+        ? live.p.url +
+          "/sap/bc/ui5_ui5/sap/" +
+          bsp.toLowerCase() +
+          "/index.html?sap-client=" +
+          live.p.client
+        : "";
+      void w
+        .showInformationMessage(
+          "Deployed and verified " +
+            plural(p.upload.length, "file") +
+            " on " +
+            where +
+            ".",
+          ...(live ? [open] : []),
+        )
+        .then((c) =>
+          c === open ? v.env.openExternal(v.Uri.parse(url)) : undefined,
+        );
+    } finally {
+      j.end = new Date().toISOString();
+      if (j.result === "In progress") j.result = "Interrupted";
+      await save();
+      output.appendLine("Result: " + j.result);
+    }
+  }
+  for (const { command } of ctx.extension.packageJSON.contributes.commands) {
+    ctx.subscriptions.push(
+      v.commands.registerCommand(command, async (arg?: Row) => {
+        if (!v.workspace.isTrusted || busy) {
+          void w.showWarningMessage(
+            busy
+              ? "Another Fiori Deploy operation is still running."
+              : "Fiori Deploy needs a trusted workspace.",
+          );
+          return;
+        }
+        busy = true;
+        try {
+          await run(command.slice(4), arg?.root ? arg : undefined);
+        } catch (e) {
+          if (e !== cancel) {
+            const msg = shown(e);
+            output.appendLine(msg);
+            const cause = e instanceof Error ? e.cause : undefined;
+            if (cause) output.appendLine("Cause • " + shown(cause));
+            void w.showErrorMessage(msg);
+          }
+        } finally {
+          busy = false;
+          await refresh();
+        }
+      }),
+    );
+  }
+  return {
+    views,
+    refresh: refresh(),
+    ...(ctx.extensionMode === v.ExtensionMode.Test
+      ? {
+          inject: (ui: Partial<typeof v.window>) => {
+            w = new Proxy({} as typeof v.window, {
+              get: (_, k: keyof typeof v.window) => ui[k] ?? v.window[k],
+            });
+          },
+          profiles,
+          history,
+        }
+      : {}),
+  };
+}

@@ -1,0 +1,266 @@
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createRequire } from "node:module";
+import { Script } from "node:vm";
+import { CONFIG_FILE, loadConfig, matcher, ui5Pattern } from "./config";
+export const hash = (b: string | Buffer) =>
+  createHash("sha256").update(b).digest("hex");
+export const preload = "Component-preload.js";
+// Like the standard deployers (ui5-nwabap-deployer: isbinaryfile), text files
+// are stored on SAP as text, so SE80 lists them as page fragments and opens
+// them in the editor; SAP then keeps them with CRLF line endings. Images,
+// fonts and other binaries are stored byte for byte.
+const BINARY_NAME =
+  /\.(png|jpe?g|gif|ico|bmp|webp|tiff?|woff2?|ttf|eot|otf|pdf|zip|gz|jar|mp3|mp4|wav|ogg)$/i;
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+function textContent(b: Buffer) {
+  if (b.includes(0)) return false;
+  try {
+    utf8.decode(b);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function isText(name: string, b: Buffer) {
+  return !BINARY_NAME.test(name) && textContent(b);
+}
+/** SHA-256 of the content; text compares regardless of LF or CRLF. */
+export function digest(b: Buffer) {
+  return hash(
+    textContent(b) ? Buffer.from(b.toString("utf8").replace(/\r\n/g, "\n")) : b,
+  );
+}
+export function check(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Error(message);
+}
+export function safe(p: string) {
+  check(
+    p
+      .split("/")
+      .every(
+        (s) => s && s !== "." && s !== ".." && !/[\\:%?#\x00-\x1f]/.test(s),
+      ),
+    "Unsafe file path",
+  );
+}
+export type Files = Map<string, Buffer>;
+export function digests(files: Files) {
+  return Object.fromEntries([...files].map(([n, b]) => [n, digest(b)]));
+}
+async function regular(p: string) {
+  check((await fs.lstat(p)).isFile(), "Expected regular file");
+}
+export async function snapshot(root: string) {
+  const files: Files = new Map();
+  const config = await loadConfig(root);
+  const excluded = matcher(config.exclude);
+  const skipped: string[] = [];
+  const web = path.join(root, "webapp");
+  async function walk(dir: string, prefix = "") {
+    check((await fs.lstat(dir)).isDirectory(), "Linked source directory");
+    for (const name of (await fs.readdir(dir)).sort()) {
+      const p = path.join(dir, name),
+        n = prefix + name;
+      safe(n);
+      const st = await fs.lstat(p);
+      check(!st.isSymbolicLink(), "Linked source file");
+      if (
+        name.startsWith(".") ||
+        ["node_modules", "dist", "coverage", "test", "localService"].includes(
+          name,
+        ) ||
+        /(-dbg\.js|\.map|Component-preload\.js|\.pem|\.key|\.p12)$/i.test(name)
+      )
+        continue;
+      if (excluded(n) || (st.isDirectory() && excluded(n + "/"))) {
+        skipped.push(st.isDirectory() ? n + "/" : n);
+        continue;
+      }
+      if (st.isDirectory()) await walk(p, n + "/");
+      else {
+        check(st.isFile(), "Invalid source type");
+        files.set(n, await fs.readFile(p));
+      }
+    }
+  }
+  await walk(web);
+  const id = JSON.parse(files.get("manifest.json")?.toString() || "{}")[
+    "sap.app"
+  ]?.id;
+  check(
+    typeof id === "string" && /^[\w.-]+$/.test(id) && files.has("Component.js"),
+    "Invalid manifest or missing Component.js",
+  );
+  return { files, id, config, skipped };
+}
+async function nodeBinary() {
+  if (!process.versions.electron) return process.execPath;
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!path.isAbsolute(dir)) continue;
+    const exe = path.join(
+      dir,
+      process.platform === "win32" ? "node.exe" : "node",
+    );
+    try {
+      await fs.access(exe, fs.constants.X_OK);
+      return exe;
+    } catch {
+      continue;
+    }
+  }
+  throw Error("Install Node on PATH");
+}
+export async function prepare(root: string) {
+  check((await fs.lstat(root)).isDirectory(), "Invalid project");
+  const { files, id, config, skipped } = await snapshot(root);
+  const req = createRequire(path.resolve(root, "package.json"));
+  let pkg: string;
+  try {
+    pkg = req.resolve("@ui5/cli/package.json");
+  } catch {
+    throw Error(
+      "UI5 CLI not found in the project. Run npm install (needs @ui5/cli in devDependencies).",
+    );
+  }
+  const cli = path.join(
+    path.dirname(pkg),
+    JSON.parse(await fs.readFile(pkg, "utf8")).bin.ui5,
+  );
+  const inputs = async () => {
+    const keys = [
+      pkg,
+      cli,
+      ...[
+        "ui5.yaml",
+        "ui5-local.yaml",
+        CONFIG_FILE,
+        "package.json",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+      ].map((n) => path.join(root, n)),
+    ];
+    const values = [version];
+    for (const k of keys) {
+      try {
+        await regular(k);
+        values.push(k, hash(await fs.readFile(k)));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+    }
+    return hash(JSON.stringify(values));
+  };
+  await regular(path.join(root, "ui5.yaml"));
+  const node = await nodeBinary();
+  const version = (
+    await promisify(execFile)(node, ["--version"])
+  ).stdout.trim();
+  const build = await inputs();
+  const verify = async () =>
+    check(
+      build === (await inputs()) &&
+        JSON.stringify(digests(files)) ===
+          JSON.stringify(digests((await snapshot(root)).files)),
+      "Sources or tooling changed. Preview again.",
+    );
+  const dir = await fs.mkdtemp(path.join(tmpdir(), "fiori-"));
+  try {
+    const dest = path.join(dir, "output");
+    const ns = id.replaceAll(".", "/");
+    const outOfPreload = [...config.exclude, ...config.preloadExclude];
+    const args = [cli, "build", "--dest", dest];
+    if (outOfPreload.length)
+      args.push(
+        "--config",
+        await preloadConfig(
+          root,
+          pkg,
+          dir,
+          outOfPreload.map((x) => ui5Pattern(ns, x)),
+        ),
+      );
+    try {
+      await promisify(execFile)(node, args, {
+        cwd: root,
+        timeout: 180000,
+        env: { ...process.env, UI5_CLI_NO_LOCAL: "1" },
+      });
+      const file = path.join(dest, preload);
+      await regular(file);
+      const data = await fs.readFile(file);
+      new Script(data.toString());
+      check(
+        data.includes(id.replaceAll(".", "/") + "/Component"),
+        "Invalid preload",
+      );
+      const keptOut = matcher(config.preloadExclude);
+      const leaked = [...files.keys()]
+        .filter((n) => keptOut(n))
+        .concat(skipped.filter((n) => !n.endsWith("/")))
+        .filter((n) => /\.(js|xml|json|properties)$/.test(n))
+        .filter((n) => bundled(data, ns + "/" + n));
+      check(
+        !leaked.length,
+        "Preload exclusion not applied: " + leaked.slice(0, 5).join(", "),
+      );
+      await verify();
+      return { files: new Map(files).set(preload, data), build, verify };
+    } catch (e) {
+      if (e instanceof Error && /^Preload exclusion/.test(e.message)) throw e;
+      throw Error(
+        "Preload build or source validation failed. Check local UI5 CLI, namespace and configuration.",
+      );
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Temporary copy of the project's ui5.yaml with
+ * builder.componentPreload.excludes extended; the project file is never
+ * modified. Uses the js-yaml that ships with the project's own UI5 CLI.
+ */
+async function preloadConfig(
+  root: string,
+  cliPackage: string,
+  dir: string,
+  excludes: string[],
+) {
+  const yaml = createRequire(cliPackage)("js-yaml") as {
+    loadAll(s: string): unknown[];
+    dump(o: unknown): string;
+  };
+  const docs = yaml.loadAll(
+    await fs.readFile(path.join(root, "ui5.yaml"), "utf8"),
+  ) as Record<string, any>[];
+  const app = docs.find((d) => d?.type === "application");
+  check(app, "Preload exclusion requires an application ui5.yaml");
+  check(
+    Number(app.specVersion) >= 2.3,
+    "Preload exclusion requires ui5.yaml specVersion 2.3 or later",
+  );
+  app.builder ??= {};
+  app.builder.componentPreload ??= {};
+  const current = app.builder.componentPreload.excludes ?? [];
+  app.builder.componentPreload.excludes = [
+    ...new Set([...current, ...excludes]),
+  ];
+  const file = path.join(dir, "ui5-fdm.yaml");
+  await fs.writeFile(file, docs.map((d) => yaml.dump(d)).join("---\n"));
+  return file;
+}
+
+/** True if a module or resource appears in the preload, in either form. */
+export function bundled(data: Buffer, resource: string) {
+  const names = ['"' + resource + '"'];
+  if (resource.endsWith(".js")) names.push('"' + resource.slice(0, -3) + '"');
+  return names.some((n) => data.includes(n));
+}

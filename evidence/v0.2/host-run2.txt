@@ -1,0 +1,123 @@
+
+> fiori-deploy-manager@0.2.0 host
+> node test/run.cjs
+
+
+Warning: 'cached-data' is not in the list of known options, but still passed to Electron/Chromium.
+[main 2026-12-15T01:14:10.659Z] [BrowserOnboardingClientMainService] Starting browser onboarding server
+[main 2026-12-15T01:14:10.734Z] [BrowserOnboardingClientServer] Browser onboarding server started on http://localhost:52477
+[main 2026-12-15T01:14:11.594Z] update#setState disabled
+[main 2026-12-15T01:14:11.596Z] update#ctor - updates are disabled by the environment
+[main 2026-12-15T01:14:11.643Z] [OverrideStoreLifecycle] Migrating secure mode from agent preferences to override store
+[main 2026-12-15T01:14:11.650Z] [OAuthTokenLifecycle] Starting one-time OAuth token migration from legacy state sync
+[main 2026-12-15T01:14:11.650Z] [OAuthTokenLifecycle] No agent manager init state found, skipping migration
+[main 2026-12-15T01:14:11.653Z] [BrowserPreferencesLifecycle] Running one-time migration from browserAllowlist.txt
+[main 2026-12-15T01:14:11.657Z] [SidebarWorkspacesLifecycle] Running one-time migration from agent manager init state
+[main 2026-12-15T01:14:11.658Z] [SidebarWorkspacesLifecycle] No agent manager init state found, skipping migration
+[main 2026-12-15T01:14:11.659Z] [SidebarWorkspacesLifecycle] Running scratch workspace cleanup migration
+[main 2026-12-15T01:14:11.660Z] [SidebarWorkspacesLifecycle] No empty scratch workspaces to clean up
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-vscode.vscode-selfhost-test-provider' wants API proposal 'attributableCoverage' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-vsliveshare.vsliveshare' wants API proposal 'notebookCellExecutionState' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-python.python' wants API proposal 'contribIssueReporter' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'github.vscode-pull-request-github' wants API proposal 'fileComments' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'github.copilot-chat' wants API proposal 'chatVariableResolver' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'github.copilot-chat' wants API proposal 'lmTools' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-python.gather' wants API proposal 'notebookCellExecutionState' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-python.vscode-pylance' wants API proposal 'notebookCellExecutionState' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-python.debugpy' wants API proposal 'contribIssueReporter' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-toolsai.jupyter' wants API proposal 'notebookCellExecutionState' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'dbaeumer.vscode-eslint' wants API proposal 'notebookCellExecutionState' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-azuretools.vscode-azure-github-copilot' wants API proposal 'lmTools' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-vscode.cpptools' wants API proposal 'lmTools' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'redhat.java' wants API proposal 'documentPaste' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'vscjava.vscode-java-pack' wants API proposal 'lmTools' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+ChatSessionStore: Migrating 0 chat sessions from storage service to file system
+Loading development extension at c:\Users\<user>\Work\FioriDeployManager\project
+[google.google-antigravity]: Command `antigravity.toggleChatFocus` already registered
+[vscode.git]: property `title` is mandatory and must be of type `string` or `object`
+[vscode.git]: property `title` is mandatory and must be of type `string` or `object`
+[google.google-antigravity]: A view with id `antigravity.panel` is already registered.
+[main 2026-12-15T01:14:31.548Z] [ArtifactReviewLifecycle] Running one-time migration from agent manager init state
+[main 2026-12-15T01:14:31.549Z] [ArtifactReviewLifecycle] No agent manager init state found, skipping migration
+Creation of workbench contribution 'workbench.contrib.configurationMigration' took 115ms.
+Unable to create workbench contribution 'antigravity.rendererStartupPerf'. {}
+[LocalProcessExtensionHost]: Extension host did not start in 10 seconds (debugBrk: false)
+Started local extension host with pid 4988.
+[LAUNCH] Spawning C:\Users\<user>\.gemini\bin\agy.exe (v1.5.24) --hub --hub-port=53022 --app_data_dir=antigravity --add-dir=c:\Users\<user>\Work\FioriDeployManager\project\test
+Extension host (LocalProcess pid: 4988) is unresponsive.
+[LAUNCH POLL 1] Error connecting to http://127.0.0.1:53022/healthz: connect ECONNREFUSED 127.0.0.1:53022
+Extension host (LocalProcess pid: 4988) is responsive.
+UNRESPONSIVE extension host: received responsive event and cancelling profiling session
+[createInstance] hoe depends on UNKNOWN service agentSessions.: Error: [createInstance] hoe depends on UNKNOWN service agentSessions.
+    at Ggr._throwIfStrict (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:5510)
+    at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1818)
+    at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
+    at new eai (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:6264:9884)
+    at new q4n (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:6264:18976)
+    at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:2181)
+    at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
+    at new tai (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:6264:22190)
+    at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:2181)
+    at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
+[LAUNCH] Server at http://127.0.0.1:53022 is READY after 8 attempt(s).
+Antigravity AGY Extension: Subextension activation result: { csrfToken: '<removed>', port: 0 }
+[main 2026-12-15T01:15:15.547Z] [perf] profiling STARTED a7a834d0-71b2-4cef-8e32-d83651ec7e85
+UNRESPONSIVE extension host: starting to profile NOW
+[Jetski] Loading iframe URL: http://127.0.0.1:53022/?extensionView=true&extensionVariant=vs-code&hostVariant=antigravity-ide&hostVersion=1.14.0&ideVersion=1.107.0&remoteKind=none&appName=Antigravity+IDE&useWebSocket=true&hostTheme=dark&enableMicrophone=false&platform=electron&isEnterpriseDisabled=true&hideWelcomePrefix=true&defaultGroupByNone=true&workspaceUri=file%3A%2F%2F%2Fc%253A%2FUsers%2FADMIN%2FWork%2FFioriDeployManager%2Fproject%2Ftest#t=REDACTED
+[main 2026-12-15T01:15:21.504Z] [perf] profiling DONE a7a834d0-71b2-4cef-8e32-d83651ec7e85
+command 'antigravity.isFileGitIgnored' not found: Error: command 'antigravity.isFileGitIgnored' not found
+    at mei._tryExecuteCommand (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5472:7376)
+    at mei.executeCommand (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5472:7274)
+    at async czt.shouldShowInUri (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:4668:13690)
+    at async vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:4668:12661
+[Jetski] PostMessageTransport error:  {
+  type: 'postmessage-rpc',
+  channel: 'agy-ext-antigravity-api',
+  requestId: 3,
+  rpcPath: '/gemini_coder.agent_ui_toolkit.iframe.AntigravityApi/ListCommands',
+  error: true,
+  errorVal: {
+    message: 'Endpoint /gemini_coder.agent_ui_toolkit.iframe.AntigravityApi/ListCommands not implemented',
+    code: 5
+  },
+  source: 'antigravity-iframe'
+}
+[Jetski] Failed to list and register commands ConnectError: [not_found] Endpoint /gemini_coder.agent_ui_toolkit.iframe.AntigravityApi/ListCommands not implemented
+	at c:\Users\<user>\AppData\Local\Programs\Antigravity IDE\resources\app\extensions\agy\vscode\extension.js:46537:349
+	at nf.value (c:\Users\<user>\AppData\Local\Programs\Antigravity IDE\resources\app\extensions\agy\vscode\extension.js:49062:583)
+	at D._deliver (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:2904)
+	at D._deliverQueue (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:2995)
+	at D.fire (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:3331)
+	at ISe.$onMessage (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:149:116199)
+	at Qp._doInvokeHandler (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:135605)
+	at Qp._invokeHandler (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:135349)
+	at Qp._receiveRequest (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:134114)
+	at Qp._receiveOneMessage (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:133115)
+	at nf.value (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:131038)
+	at D._deliver (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:2904)
+	at D.fire (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:3224)
+	at Pl.fire (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:10941)
+	at nf.value (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:411:10017)
+	at D._deliver (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:2904)
+	at D.fire (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:27:3224)
+	at Pl.fire (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:32:10941)
+	at MessagePortMain.<anonymous> (file:///c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/api/node/extensionHostProcess.js:411:8165)
+	at MessagePortMain.emit (node:events:519:28)
+	at MessagePortMain._internalPort.emit (node:electron/js2c/utility_init:2:2949)
+[createInstance] hoe depends on UNKNOWN service agentSessions.: Error: [createInstance] hoe depends on UNKNOWN service agentSessions.
+    at Ggr._throwIfStrict (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:5510)
+    at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1818)
+    at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
+    at new eai (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:6264:9884)
+    at new q4n (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:6264:18976)
+    at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:2181)
+    at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
+    at new tai (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:6264:22190)
+    at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:2181)
+    at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
+PASS preview, deploy/preview, reconcile, retry guard, package, BSP, transport, create, logs, refresh, history and offline diagnostics report.
+PASS scripted native command handlers: add/delete, error, BSP, request/task, full and unchanged simulation.
+PASS activation, four providers, two applications, command registration, history and wizard dismissal. trusted=true
+[main 2026-12-15T01:16:47.120Z] Extension host with pid 4988 exited with code: 0, signal: unknown.
+Exit code:   0
+exit=0

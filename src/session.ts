@@ -1,0 +1,333 @@
+import { request } from "node:https";
+import { readFileSync } from "node:fs";
+import { check } from "./build";
+import {
+  TRANSPORT_CHECK,
+  TRANSPORT_CHECK_TYPE,
+  TRANSPORT_CREATE,
+  TRANSPORT_CREATE_TYPE,
+} from "./cts";
+export type Profile = {
+  id: string;
+  name: string;
+  url: string;
+  client: string;
+  user: string;
+  sid: string;
+  timeout: number;
+  ca: string;
+};
+export function validate(p: Profile) {
+  const u = new URL(p.url);
+  check(
+    u.protocol === "https:" &&
+      u.origin === p.url &&
+      /^\d{3}$/.test(p.client) &&
+      p.user &&
+      !p.user.includes(":") &&
+      p.timeout >= 1000 &&
+      p.timeout <= 120000,
+    "Use HTTPS origin without trailing slash, three-digit client and timeout 1000–120000 ms",
+  );
+}
+export const discovery = "/sap/bc/adt/discovery",
+  metadata = "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/$metadata";
+export type Reply = {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+};
+export const MAX_BYTES = 16 * 1024 * 1024;
+const MAX_COOKIES = 32;
+const MAX_ERROR = 64 * 1024;
+export const WRITE_PREFIX = "/sap/bc/adt/filestore/ui5-bsp/objects/";
+const ACCEPT_XML = "application/xml, application/atomsvc+xml";
+function statusError(code: number | undefined) {
+  return Error(
+    code === 401
+      ? "Authentication failed or expired"
+      : code === 403
+        ? "Missing authorization"
+        : code === 404
+          ? "Unsupported service"
+          : "Unexpected HTTP " + code,
+  );
+}
+export class SapSession {
+  private cookies = new Map<string, string>();
+  private token = "";
+  constructor(
+    private p: Profile,
+    private password: string,
+  ) {
+    validate(p);
+  }
+  /** Text GET: rejects every status other than 200. */
+  async get(path: string) {
+    const r = await this.read(path, ACCEPT_XML);
+    if (r.status !== 200) throw statusError(r.status);
+    return r.body.toString("utf8");
+  }
+  /**
+   * Raw-byte GET. Resolves 200 and 404 so callers can tell absence from
+   * failure; every other status rejects. Bytes are never decoded.
+   */
+  /** `timeout` overrides the profile's total request limit (ms) for one GET. */
+  async read(path: string, accept = "*/*", timeout?: number): Promise<Reply> {
+    const r = await this.exchange(
+      "GET",
+      path,
+      accept,
+      undefined,
+      undefined,
+      timeout,
+    );
+    if (r.status !== 200 && r.status !== 404) throw statusError(r.status);
+    return r;
+  }
+  /**
+   * Single guarded write. Only POST and PUT below the UI5 filestore object
+   * collection are possible; DELETE and every other path are refused here.
+   * Resolves with the raw reply (any status) so the caller can verify and
+   * record the outcome; a CSRF "Required" answer is retried once.
+   */
+  async write(
+    method: "POST" | "PUT",
+    path: string,
+    body: Buffer,
+    ifMatch?: string,
+  ): Promise<Reply> {
+    check(
+      ifMatch === undefined || /^[\x21-\x7e]+$/.test(ifMatch),
+      "Write blocked",
+    );
+    check(
+      (method === "POST" || method === "PUT") &&
+        path.startsWith(WRITE_PREFIX) &&
+        new URL(path, this.p.url).pathname.startsWith(WRITE_PREFIX) &&
+        !/[#\s\\]|\.\.|%2e/i.test(path),
+      "Write blocked",
+    );
+    if (!this.token) await this.read(discovery);
+    let r = await this.exchange(method, path, "*/*", body, ifMatch);
+    if (
+      r.status === 403 &&
+      /^required$/i.test(r.headers["x-csrf-token"] ?? "")
+    ) {
+      this.token = "";
+      await this.read(discovery);
+      r = await this.exchange(method, path, "*/*", body, ifMatch);
+    }
+    return r;
+  }
+  /**
+   * The ADT transport check: a POST that only reads which transport requests
+   * may record a change. Path and content type are fixed here.
+   */
+  transportCheck(body: Buffer): Promise<Reply> {
+    return this.cts(
+      TRANSPORT_CHECK,
+      "application/vnd.sap.as+xml; dataname=com.sap.adt.transport.service.checkData",
+      TRANSPORT_CHECK_TYPE,
+      body,
+    );
+  }
+  /**
+   * Creates a workbench transport request (with a task for the user) for a
+   * package. Only called after the user confirmed it; never releases anything.
+   */
+  createTransport(body: Buffer): Promise<Reply> {
+    return this.cts(
+      TRANSPORT_CREATE,
+      "text/plain",
+      TRANSPORT_CREATE_TYPE,
+      body,
+    );
+  }
+  private async cts(path: string, accept: string, type: string, body: Buffer) {
+    const send = () =>
+      this.exchange(
+        "POST",
+        path,
+        accept,
+        body,
+        undefined,
+        this.p.timeout,
+        type,
+      );
+    if (!this.token) await this.read(discovery);
+    let r = await send();
+    if (
+      r.status === 403 &&
+      /^required$/i.test(r.headers["x-csrf-token"] ?? "")
+    ) {
+      this.token = "";
+      await this.read(discovery);
+      r = await send();
+    }
+    return r;
+  }
+  private exchange(
+    method: "GET" | "POST" | "PUT",
+    path: string,
+    accept: string,
+    payload?: Buffer,
+    ifMatch?: string,
+    timeout = this.p.timeout,
+    type = "application/octet-stream",
+  ) {
+    const u = new URL(path, this.p.url);
+    check(u.origin === this.p.url, "Blocked origin");
+    u.searchParams.set("sap-client", this.p.client);
+    return new Promise<Reply>((resolve, reject) => {
+      const req = request(
+        u,
+        {
+          method,
+          auth: this.p.user + ":" + this.password,
+          rejectUnauthorized: true,
+          ca: this.p.ca ? readFileSync(this.p.ca) : undefined,
+          headers: {
+            Accept: accept,
+            "X-CSRF-Token": this.token || "Fetch",
+            ...(payload
+              ? {
+                  "Content-Type": type,
+                  "Content-Length": String(payload.length),
+                }
+              : {}),
+            ...(ifMatch ? { "If-Match": ifMatch } : {}),
+            Cookie: [...this.cookies.values()].join("; "),
+          },
+        },
+        (res) => {
+          const status = res.statusCode ?? 0;
+          res.on("error", () => reject(Error("Incomplete response")));
+          const limit = status >= 200 && status < 300 ? MAX_BYTES : MAX_ERROR;
+          for (const c of res.headers["set-cookie"] ?? []) {
+            const pair = c.split(";")[0];
+            const name = pair.split("=")[0];
+            if (/;\s*max-age=0/i.test(c)) this.cookies.delete(name);
+            else if (this.cookies.has(name) || this.cookies.size < MAX_COOKIES)
+              this.cookies.set(name, pair);
+          }
+          const token = res.headers["x-csrf-token"];
+          if (typeof token === "string" && token.toLowerCase() !== "required")
+            this.token = token;
+          const headers: Record<string, string> = {};
+          for (const k of [
+            "content-type",
+            "etag",
+            "last-modified",
+            "location",
+            "x-csrf-token",
+          ]) {
+            const value = res.headers[k];
+            if (typeof value === "string") headers[k] = value;
+          }
+          // Never expose a live token value; only the "Required" signal.
+          if (!/^required$/i.test(headers["x-csrf-token"] ?? ""))
+            delete headers["x-csrf-token"];
+          const chunks: Buffer[] = [];
+          let size = 0;
+          res
+            .on("data", (chunk: Buffer) => {
+              size += chunk.length;
+              if (size > limit) req.destroy(Error("Size"));
+              else chunks.push(chunk);
+            })
+            .on("end", () =>
+              resolve({ status, headers, body: Buffer.concat(chunks) }),
+            );
+        },
+      );
+      const timer = setTimeout(() => req.destroy(Error("Timeout")), timeout);
+      if (payload) req.write(payload);
+      req
+        .on("close", () => clearTimeout(timer))
+        .on("error", (e) =>
+          reject(
+            Error(
+              e.message === "Timeout"
+                ? "Network timeout"
+                : e.message === "Size"
+                  ? "Response too large"
+                  : /cert|tls|ssl/i.test(e.message)
+                    ? "Check TLS and corporate CA"
+                    : "Check SAP host and connectivity",
+            ),
+          ),
+        );
+      req.end();
+    });
+  }
+  async probe() {
+    const lines: string[] = [];
+    for (const path of [discovery, metadata]) {
+      try {
+        const xml = await this.get(path);
+        check(
+          (path === discovery
+            ? /<(?:\w+:)?service\b/i
+            : /<(?:\w+:)?Edmx\b/
+          ).test(xml),
+          "Unexpected document",
+        );
+        lines.push(
+          path +
+            " OK " +
+            ["filestore-ui5-bsp", "transportrequests", "Repositories", "search"]
+              .filter((x) => xml.includes(x))
+              .join(" "),
+        );
+      } catch (e) {
+        lines.push(path + " " + message(e));
+      }
+    }
+    return lines;
+  }
+  async lookup(name: string) {
+    check(/^[A-Z0-9_/]+$/.test(name), "Invalid BSP name");
+    const xml = await this.get(
+      "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/Repositories('" +
+        encodeURIComponent(name) +
+        "')",
+    );
+    check(/<(?:\w+:)?entry\b/.test(xml), "Unexpected document");
+  }
+  async transports() {
+    const xml = await this.get(
+      "/sap/bc/adt/cts/transportrequests?user=" +
+        encodeURIComponent(this.p.user) +
+        "&targets=true",
+    );
+    return [
+      ...new Set(
+        [...xml.matchAll(/<tm:request\s[^<>]*?tm:number="([A-Z0-9]+)"/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    ];
+  }
+  async search(prefix: string) {
+    check(/^[A-Z0-9_$/]+$/.test(prefix), "Invalid prefix");
+    const xml = await this.get(
+      "/sap/bc/adt/repository/informationsystem/search?operation=quickSearch&objectType=DEVC%2FK&useSearchProvider=X&maxResults=50&query=" +
+        encodeURIComponent(prefix) +
+        "*",
+    );
+    return [
+      ...xml.matchAll(
+        /<[^<>]*?objectReference\s[^<>]*?\bname="([A-Z0-9_$/]+)"/g,
+      ),
+    ].map((m) => m[1]);
+  }
+}
+export function message(e: unknown) {
+  const s = e instanceof Error ? e.message : "";
+  return /^(Authentication failed or expired|Missing authorization|Unsupported service|Unexpected HTTP \d+|Check TLS and corporate CA|Network timeout|Check SAP host and connectivity|Unexpected document|Response too large|Remote file missing|Too many objects|Listing changed during inventory|Filestore service not advertised|Paged listing not supported|Invalid BSP name)$/.test(
+    s,
+  )
+    ? s
+    : "Operation failed. Check profile, project, UI5 tooling and permissions.";
+}

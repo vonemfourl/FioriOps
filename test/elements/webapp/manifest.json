@@ -1,0 +1,11 @@
+{
+  "sap.app": { "type": "application", "id": "demo.elements" },
+  "sap.ui5": {
+    "routing": {
+      "targets": {
+        "List": { "type": "Component", "name": "sap.fe.templates.ListReport" }
+      }
+    },
+    "dependencies": { "libs": { "sap.m": {} } }
+  }
+}

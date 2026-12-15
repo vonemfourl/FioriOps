@@ -1,0 +1,3 @@
+Installing extensions...
+Extension 'fiori-deploy-manager-0.1.0.vsix' was successfully installed.
+internal-tools.fiori-deploy-manager@0.1.0

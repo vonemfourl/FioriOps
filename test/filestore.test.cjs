@@ -1,0 +1,354 @@
+const { test } = require("node:test"),
+  a = require("node:assert/strict"),
+  https = require("node:https"),
+  fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+const { SapSession } = require("../out/session");
+const fsx = require("../out/filestore");
+const {
+  diagnose,
+  fidelity,
+  parseDiscovery,
+  scrub,
+} = require("../out/diagnostics");
+const { hash } = require("../out/build");
+
+const BIN = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x0d, 0x0a, 0x80]);
+const remote = {
+  "Component.js": Buffer.from("sap.ui.define([],function(){});\n"),
+  "manifest.json": Buffer.from('{\r\n"a":1\r\n}'),
+  "img/logo.png": BIN,
+  "controller/Main.controller.js": Buffer.from("remote edit"),
+  "Component-preload.js": Buffer.from("preload"),
+  ["__proto__"]: Buffer.from("odd name"),
+};
+const local = new Map([
+  ["Component.js", remote["Component.js"]],
+  ["manifest.json", Buffer.from('{\n"a":1\n}')],
+  ["img/logo.png", BIN],
+  ["controller/Main.controller.js", Buffer.from("local edit")],
+  ["view/New.view.xml", Buffer.from("<View/>")],
+]);
+const entry = (title, term) =>
+  `<atom:entry><atom:title>${title}</atom:title><atom:category term="${term}"/></atom:entry>`;
+function feed(dir) {
+  const kids = new Map();
+  for (const f of Object.keys(remote)) {
+    const parts = f.split("/");
+    for (let i = 1; i <= parts.length; i++) {
+      const p = parts.slice(0, i).join("/"),
+        parent = parts.slice(0, i - 1).join("/");
+      if (parent === dir) kids.set(p, i === parts.length ? "file" : "folder");
+    }
+  }
+  return (
+    '<atom:feed xmlns:atom="http://www.w3.org/2005/Atom">' +
+    [...kids].map(([p, t]) => entry("ZAPP/" + p, t)).join("") +
+    "</atom:feed>"
+  );
+}
+const DISCOVERY = `<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:adtcomp="http://www.sap.com/adt/compatibility">
+<app:workspace><atom:title>Filestore</atom:title>
+<app:collection href="/sap/bc/adt/filestore/ui5-bsp/objects"><atom:title>UI5 BSP</atom:title>
+<atom:category term="filestore-ui5-bsp" scheme="http://www.sap.com/adt/categories/filestore"/>
+<app:accept>application/octet-stream</app:accept>
+<adtcomp:templateLinks><adtcomp:templateLink rel="x" template="/sap/bc/adt/filestore/ui5-bsp/objects/{name}/content"/></adtcomp:templateLinks>
+</app:collection>
+<app:collection href="/sap/bc/adt/cts/transports"><atom:title>Transports</atom:title><atom:category term="transports"/></app:collection>
+<app:collection href="/sap/bc/adt/oo/classes"><atom:title>Classes</atom:title><atom:category term="classes"/></app:collection>
+</app:workspace></app:service>`;
+
+async function server(t) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-fs-")),
+    ca = path.join(d, "cert"),
+    key = path.join(d, "key");
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  require("node:child_process").execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      ca,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const seen = [];
+  const s = https.createServer(
+    { cert: fs.readFileSync(ca), key: fs.readFileSync(key) },
+    (q, r) => {
+      seen.push(q.method + " " + q.url);
+      const u = new URL(q.url, "https://x");
+      if (u.pathname === "/sap/bc/adt/discovery") return r.end(DISCOVERY);
+      if (u.pathname.endsWith("$metadata"))
+        return r.end(
+          '<edmx:Edmx><EntitySet Name="Repositories"/><FunctionImport Name="Calc"/></edmx:Edmx>',
+        );
+      const m =
+        /^\/sap\/bc\/adt\/filestore\/ui5-bsp\/objects\/([^/]+)\/content$/.exec(
+          u.pathname,
+        );
+      if (!m) return r.writeHead(404).end();
+      const full = decodeURIComponent(m[1]);
+      if (full === "ZLOGIN")
+        return r.end(
+          "<atom:feed>" + entry("ZLOGIN/a.js", "file") + "</atom:feed>",
+        );
+      if (full === "ZLOGIN/a.js")
+        return r
+          .writeHead(200, { "content-type": "text/html" })
+          .end("<html>logon</html>");
+      if (full === "ZHOSTILE")
+        return r.end(
+          "<atom:feed>" + entry("ZOTHER/x.js", "file") + "</atom:feed>",
+        );
+      if (full !== "ZAPP" && !full.startsWith("ZAPP/"))
+        return r.writeHead(404).end();
+      const rel = full.slice(5);
+      if (Object.hasOwn(remote, rel))
+        return r
+          .writeHead(200, {
+            "content-type": "application/octet-stream",
+            etag: '"1"',
+          })
+          .end(remote[rel]);
+      r.end(feed(rel));
+    },
+  );
+  await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const pass = require("node:crypto").randomUUID();
+  const profile = {
+    url: "https://127.0.0.1:" + s.address().port,
+    user: "dev",
+    ca,
+    client: "100",
+    timeout: 3000,
+  };
+  return { session: new SapSession(profile, pass), seen, pass, profile };
+}
+
+test("content URLs encode the full path once and reject traversal", () => {
+  a.equal(
+    fsx.contentUrl("ZAPP", "controller/Main.controller.js"),
+    "/sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fcontroller%2FMain.controller.js/content",
+  );
+  a.equal(
+    fsx.contentUrl("ZAPP"),
+    "/sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+  );
+  a.throws(() => fsx.contentUrl("ZAPP", "../x"));
+  a.throws(() => fsx.bspName("zapp"));
+  a.throws(() => fsx.bspName("ZAPP/../X"));
+  a.equal(fsx.bspName("/NS/ZAPP"), "/NS/ZAPP");
+});
+test("listing parser rejects foreign and unsafe titles", () => {
+  a.throws(() =>
+    fsx.parseListing("<feed>" + entry("ZOTHER/a", "file") + "</feed>", "ZAPP"),
+  );
+  a.throws(() =>
+    fsx.parseListing("<feed>" + entry("ZAPP/../a", "file") + "</feed>", "ZAPP"),
+  );
+  a.throws(() => fsx.parseListing("<html/>", "ZAPP"));
+  a.deepEqual(
+    fsx.parseListing(
+      "<feed>" + entry("ZAPP/a&amp;b.js", "file") + "</feed>",
+      "ZAPP",
+    ),
+    [{ path: "a&b.js", type: "file" }],
+  );
+});
+test("fidelity classes", () => {
+  const x = Buffer.from("a\nb");
+  a.equal(fidelity(x, x), "identical");
+  a.equal(fidelity(x, Buffer.from("a\r\nb")), "line-endings");
+  a.equal(
+    fidelity(x, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), x])),
+    "bom",
+  );
+  a.equal(fidelity(x, Buffer.from("z")), "different");
+  a.equal(fidelity(x, undefined), "remote-missing");
+});
+test("discovery parser keeps href, term, accept and templates", () => {
+  const c = parseDiscovery(DISCOVERY);
+  a.equal(c.length, 3);
+  a.equal(c[0].term, "filestore-ui5-bsp");
+  a.deepEqual(c[0].accept, ["application/octet-stream"]);
+  a.match(c[0].templates[0], /\{name\}\/content$/);
+});
+test("loopback inventory: recursive listing, raw binary bytes, absence and hostile feed", async (t) => {
+  const { session, seen } = await server(t);
+  const inv = await fsx.inventory(session, "ZAPP", true);
+  a.equal(inv.exists, true);
+  a.deepEqual(Object.keys(inv.index).sort(), Object.keys(remote).sort());
+  a.equal(inv.index["img/logo.png"], hash(BIN));
+  a.deepEqual(inv.folders, ["controller", "img"]);
+  a.ok(seen.some((x) => x.includes("objects/ZAPP%2Fcontroller/content")));
+  a.deepEqual(await fsx.inventory(session, "ZNONE", true), {
+    exists: false,
+    index: {},
+    folders: [],
+  });
+  await a.rejects(fsx.inventory(session, "ZNONE", false), /not advertised/);
+  await a.rejects(
+    fsx.inventory(session, "ZHOSTILE", true),
+    /Unexpected document/,
+  );
+  await a.rejects(fsx.inventory(session, "ZLOGIN", true), /Unexpected/);
+  a.ok(seen.every((x) => x.startsWith("GET ")));
+});
+test("diagnostic report: collections, entity sets, fidelity tally and no secrets", async (t) => {
+  const { session, seen, pass, profile } = await server(t);
+  const r = await diagnose(session, { bsp: "ZAPP", local });
+  a.equal(r.discovery.total, 3);
+  a.deepEqual(
+    r.discovery.relevant.map((c) => c.term),
+    ["filestore-ui5-bsp", "transports"],
+  );
+  a.deepEqual(r.repositoryService.entitySets, ["Repositories"]);
+  a.equal(r.bsp.fileCount, 6);
+  a.deepEqual(r.bsp.fidelity, {
+    identical: 2,
+    "line-endings": 1,
+    different: 1,
+    "local-missing": 2,
+    "remote-missing": 1,
+  });
+  a.equal(r.bsp.sampleHeaders.etag, true);
+  const text = JSON.stringify(r);
+  for (const secret of [
+    pass,
+    profile.url,
+    "127.0.0.1",
+    "remote edit",
+    "local edit",
+  ])
+    a.ok(!text.includes(secret), secret);
+  a.ok(seen.every((x) => x.startsWith("GET ")));
+  const missing = await diagnose(session, { bsp: "ZNONE" });
+  a.equal(missing.bsp.exists, false);
+});
+
+test("index keeps a __proto__ file and hostile listings are rejected", () => {
+  const feedOf = (...e) => "<feed>" + e.join("") + "</feed>";
+  a.throws(() => fsx.parseListing("<feed>" + entry("ZAPP/a", "file"), "ZAPP"));
+  a.throws(() =>
+    fsx.parseListing(
+      feedOf(entry("ZAPP/a", "file"), '<link rel="next" href="x"/>'),
+      "ZAPP",
+    ),
+  );
+  a.throws(() =>
+    fsx.parseListing('<!DOCTYPE x [<!ENTITY y "z">]><feed/>', "ZAPP"),
+  );
+  const start = Date.now();
+  a.throws(() => fsx.parseListing("<entry ".repeat(400000), "ZAPP"));
+  a.throws(() => parseDiscovery("<collection " + "a".repeat(1000000) + ">"));
+  a.throws(() =>
+    fsx.parseListing("<feed><entry " + "x".repeat(8000) + "=", "ZAPP"),
+  );
+  a.ok(Date.now() - start < 2000, "linear parsing");
+});
+test("scrub removes host strings and truncates", () => {
+  const r = scrub(
+    { href: "https://sap.example:44300/sap/bc/adt/x", t: ["y".repeat(1000)] },
+    ["https://sap.example:44300", "sap.example:44300", "sap.example"],
+  );
+  a.equal(r.href, "<redacted>/sap/bc/adt/x");
+  a.ok(r.t[0].length < 400);
+});
+test("write guard: only POST/PUT under the filestore, conditional PUT needs a real ETag", async () => {
+  const s = new SapSession(
+    { url: "https://127.0.0.1:1", user: "u", client: "100", timeout: 1000 },
+    "p",
+  );
+  await a.rejects(
+    s.write("DELETE", fsx.contentUrl("ZAPP", "a.js"), Buffer.from("x")),
+    /Write blocked/,
+  );
+  await a.rejects(
+    s.write("POST", "/sap/bc/adt/cts/transports", Buffer.from("x")),
+    /Write blocked/,
+  );
+  await a.rejects(
+    s.write(
+      "PUT",
+      "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/Repositories('ZAPP')",
+      Buffer.from("x"),
+    ),
+    /Write blocked/,
+  );
+  await a.rejects(
+    s.write(
+      "PUT",
+      fsx.contentUrl("ZAPP", "a.js"),
+      Buffer.from("x"),
+      "bad\nvalue",
+    ),
+    /Write blocked/,
+  );
+  const calls = [];
+  const w = {
+    write: async (...x) => (
+      calls.push(x),
+      { status: 201, headers: {}, body: Buffer.alloc(0) }
+    ),
+  };
+  await a.rejects(
+    fsx.updateFile(w, "ZAPP", "a.js", Buffer.from("x"), { pkg: "$TMP" }, "*"),
+    /ETag/,
+  );
+  await a.rejects(
+    fsx.updateFile(w, "ZAPP", "a.js", Buffer.from("x"), { pkg: "$TMP" }),
+    /ETag/,
+  );
+  await a.rejects(
+    fsx.createFile(w, "ZAPP", "a.js", Buffer.alloc(0), { pkg: "$TMP" }),
+    /Empty/,
+  );
+  await fsx.createFile(w, "ZAPP", "c/a.js", Buffer.from("x"), {
+    pkg: "$TMP",
+    request: "DEVK900001",
+  });
+  await fsx.updateFile(
+    w,
+    "ZAPP",
+    "c/a.js",
+    Buffer.from("y"),
+    { pkg: "$TMP" },
+    'W/"abc"',
+  );
+  a.equal(calls[0][0], "POST");
+  a.match(
+    calls[0][1],
+    /objects\/ZAPP%2Fc\/content\?type=file&isBinary=false&name=a\.js&devclass=%24TMP&charset=UTF-8&corrNr=DEVK900001$/,
+  );
+  a.equal(calls[1][0], "PUT");
+  a.match(
+    calls[1][1],
+    /objects\/ZAPP%2Fc%2Fa\.js\/content\?isBinary=false&charset=UTF-8$/,
+  );
+  a.equal(calls[1][3], 'W/"abc"');
+  a.equal(calls.length, 2);
+});
+
+test("stored mode from the ETag: timestamp = text, GUID = binary", () => {
+  a.equal(fsx.storedAsBinary("20261215093131"), false);
+  a.equal(fsx.storedAsBinary("0200002497011FE1BE86BC5935BEB34F"), true);
+  a.equal(fsx.storedAsBinary('W/"abc"'), undefined);
+});

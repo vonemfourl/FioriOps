@@ -1,0 +1,39 @@
+# Changes
+
+## 0.2.0 • internal evaluation
+
+- Run SAP Diagnostics writes a sanitized JSON report (GET only). It covers ADT discovery collections, ABAP_REPOSITORY_SRV entity sets, and optionally a recursive filestore listing of a named BSP with SHA-256 per file and a byte-fidelity comparison against a local project. Test SAP Connection keeps the quick probe.
+- Raw-byte session reads (16 MiB cap) that tell 404 absence apart from failure. Read-only filestore inventory client.
+- Host tests cover all 17 commands and run against an installed VS Code-compatible editor through CODE_BIN. The runner never downloads an editor. Verified on Antigravity IDE (VS Code 1.107.0 base) on Windows 11.
+- Windows: the link-rejection test uses a directory junction, because file symlinks need elevation.
+- Filestore write primitives (create application, folder, file; conditional update with a mandatory real ETag). All uploads are byte-exact (`isBinary=true`). SapSession.write refuses every method except POST/PUT, every path outside the UI5 filestore objects, and malformed If-Match values. There is no delete.
+- **Stored like the standard deployers**:
+  - Text files are created in text mode, so SE80 lists them and their folders as page fragments and opens them in SAP. Binary files are created as MIME objects; the rule is the same content rule as ui5-nwabap-deployer.
+  - Updates keep the mode SAP fixed at creation, read from the ETag. Changing it fails with EU 275.
+  - Comparisons and readback verification ignore LF/CRLF, because SAP stores text with CRLF. All of this was verified on the reference system.
+- **Eclipse-like first deployment**: with no earlier deployment from this workspace, Incremental compares directly with the files on SAP and uploads only the ones that differ.
+- **Transportable packages**:
+  - Live deployment to any package with a transport request. An existing BSP keeps its package (read from SAP). A new BSP can go into `$TMP`, a package used before, a typed package or one found with Search packages on SAP.
+  - Transport requests come from SAP's transport check (`/sap/bc/adt/cts/transportchecks`, read-only). You can pick one of your modifiable requests or type a number. A BSP already locked in a request must use that request.
+  - The request is sent as `corrNr` on every upload. **Create new transport request…** creates one after confirmation (`/sap/bc/adt/cts/transports`, as in SAP's own tooling); verified on the reference system. Every rule is checked before the first write. Transports are never released.
+  - Preview needs no request.
+- **Clearer UI**:
+  - Every state shows its next step, and Preview ends with a "Deploy N files" button that reuses the same system, package and BSP.
+  - Application rows show their status and carry inline Preview and Deploy buttons.
+  - "Changes to Deploy" groups files into Upload, Conflicts, Kept on SAP and Unchanged; clicking a file opens it.
+  - View buttons have icons, and empty views explain what to do.
+  - The mode picker explains each option. Messages are in plain words, and simulation-only commands are hidden from the palette.
+- **Package guard**: before a live deployment, the BSP's real package is read from the ADT repository quick search (GET). Existing applications outside `$TMP` are refused before any write. The package picker explains that transportable packages are not supported yet, instead of showing an empty list.
+- **Import BSP Application from SAP**: searchable application list from the ADT filestore root (name and description; OData Repositories queries return 501 on the target), read-only download into a new folder, Windows-safe names, generated ui5.yaml and package.json, and the imported state seeded as the deployment baseline. Verified live: imported ZDEMO_APP (14 files), then Preview and an Incremental deployment of one edited view sent 2 files (view and preload), Verified.
+- The application list GET has its own 120 s limit, because the feed is about 1.3 MB and takes about 23 s on the target.
+- Clear message when @ui5/cli is missing from a project. The target picker no longer labels SAP systems "read only".
+- **Live SAP deployment to $TMP** through the deployment wizard. FilestoreRepository uses the existing planner, journal and verification engine. The RepositoryAdapter is now async and reads back per file.
+- **fdm.config.json** `exclude` and `preloadExclude` (preload-only exclusion through a temporary ui5.yaml copy, verified after the build).
+- Live acceptance on ZDEMO_APP: reconcile (0 writes), add one module (2), two controllers and one view (4), unchanged (0), preload-only exclusion (1), remote drift blocked (0), interruption recovered with a retry of only the remaining files. See evidence/v0.2/sap-incremental.json.
+- Application roots are sorted. Unordered roots could select a different application between runs.
+- First approved SAP writes: disposable BSP ZDEMO_APP in $TMP, deployed file by file with byte-identical readback. Conditional PUT and stale-ETag rejection were verified. See SAP-API-FEASIBILITY.
+- SAP-API-FEASIBILITY records the per-file filestore and CTS candidates from SAP and community sources. Writes remain disabled.
+
+## 0.1.0 • internal evaluation
+
+First source snapshot and UI5 preload pipeline. Added 17 commands, four views, secure profile handling, read-only diagnostics, simulated package/BSP/Workbench selection, incremental planning, journal and regression fixtures. SAP modifications remain disabled.

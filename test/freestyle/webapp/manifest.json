@@ -1,0 +1,4 @@
+{
+  "sap.app": { "type": "application", "id": "demo.freestyle" },
+  "sap.ui5": { "dependencies": { "libs": { "sap.m": {} } } }
+}

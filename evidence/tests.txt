@@ -1,0 +1,30 @@
+
+> fiori-deploy-manager@0.1.0 test
+> npm run build && node --test --test-reporter=spec test/*.test.cjs
+
+
+> fiori-deploy-manager@0.1.0 build
+> tsc
+
+✔ SHA-256 and traversal rejection (1.622871ms)
+✔ baseline isolation (0.319482ms)
+✔ real UI5 Elements build (1086.577366ms)
+✔ 200 originals, binary, four-file delta, add, deletion, no changes and stale preview (7061.936936ms)
+✔ bad UI5 configuration stops preparation and symlinks blocked (299.826887ms)
+✔ missing baseline and third-party conflict block writes (0.426544ms)
+✔ transport task, release, mismatch and lock checks (0.331591ms)
+✔ partial failure, write-ahead journal and readback retry (0.635569ms)
+✔ lost acknowledgment reconciled by digest (0.234173ms)
+✔ config-only change forces preload, unchanged file drift blocks execution (0.267493ms)
+✔ failed ambiguous readback remains uncertain (0.180652ms)
+✔ final acknowledgment lost: reconcile matching state without repeating write (0.303819ms)
+✔ sensitive exception suppressed and insecure URL rejected (0.989594ms)
+✔ loopback TLS authentication, cookies, token, discovery, packages, denial and timeout (1129.613983ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9715.531443

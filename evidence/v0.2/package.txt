@@ -1,0 +1,2 @@
+ DONE  Packaged: C:\Users\<user>\Work\FioriDeployManager\project\fiori-deploy-manager-0.2.0.vsix (32 files, 50.65 KB)
+210b399c7bd5dab28e3975aa449555750f350ad5f0cc0ace7bff5a7840b14f64 *fiori-deploy-manager-0.2.0.vsix

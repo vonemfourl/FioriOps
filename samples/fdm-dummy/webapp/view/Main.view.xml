@@ -1,0 +1,7 @@
+<mvc:View controllerName="fdm.dummy.controller.Main" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
+  <Page title="{i18n>appTitle}">
+    <Text text="{i18n>greeting}"/>
+    <Text text="Incremental update"/>
+    <Text text="Recovery test"/>
+  </Page>
+</mvc:View>

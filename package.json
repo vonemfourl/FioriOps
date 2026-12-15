@@ -1,0 +1,282 @@
+{
+  "name": "fiori-deploy-manager",
+  "version": "0.2.0",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.96.0",
+    "@ui5/cli": "4.1.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
+  },
+  "displayName": "SAP Fiori Deploy Manager",
+  "description": "Source deployment previews, read-only SAP filestore diagnostics and simulated incremental deployments.",
+  "publisher": "internal-tools",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "prettier --check src test/*.cjs && tsc --noEmit",
+    "test": "npm run build && node --test --test-reporter=spec test/*.test.cjs",
+    "host": "node test/run.cjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "fdm.deploy",
+        "title": "Deploy…",
+        "category": "Fiori Deploy",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "fdm.preview",
+        "title": "Preview Deployment",
+        "category": "Fiori Deploy",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "fdm.full",
+        "title": "Deploy All Files (Full)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.incremental",
+        "title": "Deploy Changed Files (Incremental)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.add",
+        "title": "Add SAP Connection",
+        "category": "Fiori Deploy",
+        "icon": "$(add)"
+      },
+      {
+        "command": "fdm.test",
+        "title": "Test SAP Connection",
+        "category": "Fiori Deploy",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "fdm.manage",
+        "title": "Manage SAP Connections",
+        "category": "Fiori Deploy",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "fdm.package",
+        "title": "Select SAP Package (Simulation)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.bsp",
+        "title": "Select BSP Application (Simulation)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.create",
+        "title": "Create Transport (Simulation)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.transport",
+        "title": "Select Transport (Simulation)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.history",
+        "title": "Show Deployment History as JSON",
+        "category": "Fiori Deploy",
+        "icon": "$(json)"
+      },
+      {
+        "command": "fdm.retry",
+        "title": "Retry Interrupted Deployment",
+        "category": "Fiori Deploy",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "fdm.reconcile",
+        "title": "Use SAP Version as Baseline (No Upload)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.diagnostics",
+        "title": "Run SAP Diagnostics (Read-Only)",
+        "category": "Fiori Deploy"
+      },
+      {
+        "command": "fdm.import",
+        "title": "Import BSP Application from SAP",
+        "category": "Fiori Deploy",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "fdm.logs",
+        "title": "Show Fiori Deploy Log",
+        "category": "Fiori Deploy",
+        "icon": "$(output)"
+      },
+      {
+        "command": "fdm.refresh",
+        "title": "Refresh",
+        "category": "Fiori Deploy",
+        "icon": "$(refresh)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "fdm",
+          "title": "Fiori Deploy",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "fdm": [
+        {
+          "id": "fdm0",
+          "name": "Applications"
+        },
+        {
+          "id": "fdm1",
+          "name": "SAP Connections"
+        },
+        {
+          "id": "fdm2",
+          "name": "Changes to Deploy"
+        },
+        {
+          "id": "fdm3",
+          "name": "History"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "fdm.import",
+          "when": "view == fdm0",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fdm.deploy",
+          "when": "view == fdm0",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fdm.refresh",
+          "when": "view == fdm0",
+          "group": "navigation@3"
+        },
+        {
+          "command": "fdm.add",
+          "when": "view == fdm1",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fdm.manage",
+          "when": "view == fdm1",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fdm.preview",
+          "when": "view == fdm2",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fdm.logs",
+          "when": "view == fdm2",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fdm.logs",
+          "when": "view == fdm3",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fdm.history",
+          "when": "view == fdm3",
+          "group": "2_more"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fdm.preview",
+          "when": "view == fdm0 && viewItem == app",
+          "group": "inline@1"
+        },
+        {
+          "command": "fdm.deploy",
+          "when": "view == fdm0 && viewItem == app",
+          "group": "inline@2"
+        },
+        {
+          "command": "fdm.retry",
+          "when": "view == fdm0 && viewItem == app",
+          "group": "1_more@1"
+        },
+        {
+          "command": "fdm.reconcile",
+          "when": "view == fdm0 && viewItem == app",
+          "group": "1_more@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "fdm.package",
+          "when": "false"
+        },
+        {
+          "command": "fdm.bsp",
+          "when": "false"
+        },
+        {
+          "command": "fdm.create",
+          "when": "false"
+        },
+        {
+          "command": "fdm.transport",
+          "when": "false"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "fdm0",
+        "contents": "No Fiori application in this workspace yet. Fiori Deploy looks for folders that contain webapp/manifest.json.\n[Import BSP Application from SAP](command:fdm.import)\n[Open Folder](command:vscode.openFolder)"
+      },
+      {
+        "view": "fdm1",
+        "contents": "Connect to an SAP system to preview, deploy and import BSP applications. Your password is kept in VS Code secret storage.\n[Add SAP Connection](command:fdm.add)"
+      },
+      {
+        "view": "fdm2",
+        "contents": "Preview an application to see exactly which files would be uploaded. Nothing is sent to SAP until you confirm.\n[Preview Deployment](command:fdm.preview)"
+      },
+      {
+        "view": "fdm3",
+        "contents": "No deployments yet."
+      }
+    ]
+  },
+  "overrides": {
+    "tar": "8.1.8",
+    "minimatch": "11.0.13",
+    "glob": "15.0.3",
+    "css-what": "8.1.0",
+    "sigstore": "5.0.2",
+    "pacote": "22.0.2"
+  }
+}

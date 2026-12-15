@@ -1,0 +1,162 @@
+const { test } = require("node:test"),
+  a = require("node:assert/strict");
+const { parseCheck, checkBody } = require("../out/cts");
+
+// Shapes captured from one release (user names and texts replaced).
+const wrap = (data) =>
+  `<?xml version="1.0" encoding="utf-8"?><asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA>${data}</DATA></asx:values></asx:abap>`;
+const hdr = (n, text = "t") =>
+  `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>CL5</TARSYSTEM><AS4USER>u</AS4USER><AS4DATE>2026-11-17</AS4DATE><AS4TIME>01:49:15</AS4TIME><AS4TEXT>${text}</AS4TEXT><CLIENT>100</CLIENT><REPOID/></REQ_HEADER>`;
+
+test("local package needs no request", () => {
+  const r = parseCheck(
+    wrap(
+      "<PGMID>R3TR</PGMID><OBJECT>WAPA</OBJECT><DEVCLASS>$TMP</DEVCLASS><DLVUNIT>LOCAL</DLVUNIT><RESULT>S</RESULT><RECORDING/><MESSAGES/><REQUESTS/><LOCKS/>",
+    ),
+    "$TMP",
+  );
+  a.deepEqual(r, { local: true, requests: [] });
+});
+
+test("transportable package lists modifiable requests", () => {
+  const r = parseCheck(
+    wrap(
+      `<DEVCLASS>Z001</DEVCLASS><KORRFLAG>X</KORRFLAG><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING>X</RECORDING><MESSAGES/><REQUESTS><CTS_REQUEST>${hdr("DEVK903016", "Test UI5")}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST><CTS_REQUEST>${hdr("DEVK902999", "A &amp; B")}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST></REQUESTS><LOCKS/>`,
+    ),
+    "Z001",
+  );
+  a.equal(r.local, false);
+  a.equal(r.locked, undefined);
+  a.deepEqual(
+    r.requests.map((x) => [x.number, x.text, x.target]),
+    [
+      ["DEVK903016", "Test UI5", "CL5"],
+      ["DEVK902999", "A & B", "CL5"],
+    ],
+  );
+});
+
+test("existing BSP locked in a request: that request, never its task", () => {
+  const r = parseCheck(
+    wrap(
+      `<DEVCLASS>ZSK</DEVCLASS><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING/><MESSAGES/><REQUESTS/><LOCKS><CTS_OBJECT_LOCK><OBJECT_KEY><PGMID>R3TR</PGMID></OBJECT_KEY><LOCK_HOLDER>${hdr("DEVK903051")}<REQ_ATTRS/><TASK_HEADERS><CTS_TASK_HEADER><TRKORR>DEVK903052</TRKORR><TRFUNCTION>S</TRFUNCTION></CTS_TASK_HEADER></TASK_HEADERS></LOCK_HOLDER></CTS_OBJECT_LOCK></LOCKS>`,
+    ),
+    "ZSK",
+  );
+  a.equal(r.locked.number, "DEVK903051");
+  a.deepEqual(
+    r.requests.map((x) => x.number),
+    ["DEVK903051"],
+  );
+});
+
+test("unknown package: SAP answers S with an empty DEVCLASS", () => {
+  a.throws(
+    () =>
+      parseCheck(
+        wrap(
+          "<DEVCLASS/><DLVUNIT/><RESULT>S</RESULT><RECORDING>X</RECORDING><MESSAGES/><REQUESTS/><LOCKS/><TADIRDEVC>ZNOPE</TADIRDEVC>",
+        ),
+        "ZNOPE",
+      ),
+    /Package ZNOPE was not found on SAP/,
+  );
+});
+
+test("error result shows SAP's message", () => {
+  a.throws(
+    () =>
+      parseCheck(
+        wrap(
+          "<DEVCLASS>ZX</DEVCLASS><RESULT>E</RESULT><MESSAGES><CTS_MESSAGE><SEVERITY>E</SEVERITY><TEXT>No authorization</TEXT></CTS_MESSAGE></MESSAGES>",
+        ),
+        "ZX",
+      ),
+    /Transport check failed for package ZX: No authorization/,
+  );
+});
+
+test("request body: validated names, no injection", () => {
+  const b = checkBody("ZDEMO", "ZAPP").toString();
+  a.match(b, /<DEVCLASS>ZDEMO<\/DEVCLASS>/);
+  a.match(b, /objects\/ZAPP\/\$create/);
+  a.throws(() => checkBody("Z<X>", "ZAPP"), /Invalid package name/);
+  a.throws(() => checkBody("ZDEMO", "Z<A>"), /Invalid BSP name/);
+});
+
+test("hostile answers: deep nesting refused, SAP text cleaned and bounded", () => {
+  a.throws(
+    () => parseCheck(wrap("<a>".repeat(100) + "</a>".repeat(100)), "ZX"),
+    /Unexpected transport check answer/,
+  );
+  const r = parseCheck(
+    wrap(
+      `<DEVCLASS>ZX</DEVCLASS><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING>X</RECORDING><REQUESTS><CTS_REQUEST>${hdr("ABCK123456", "[click](https://evil.example)\nnext" + "x".repeat(5000))}</CTS_REQUEST></REQUESTS><LOCKS/>`,
+    ),
+    "ZX",
+  );
+  a.ok(!/[\[\]\n]/.test(r.requests[0].text));
+  a.ok(r.requests[0].text.length <= 120);
+});
+
+test("a $ package is local only when SAP says so", () => {
+  a.throws(
+    () =>
+      parseCheck(
+        wrap(
+          "<DEVCLASS>$ZX</DEVCLASS><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING/><REQUESTS/><LOCKS/>",
+        ),
+        "$ZX",
+      ),
+    /Unexpected transport check answer/,
+  );
+});
+
+const { createBody, parseCreated, createTransport } = require("../out/cts");
+test("create request: body like SAP tooling, number parsed, bad input refused", async () => {
+  const b = createBody("ZDEMO", "ZAPP", "ZAPP: UI <changes> & fixes").toString();
+  a.match(b, /<OPERATION>I<\/OPERATION><DEVCLASS>ZDEMO<\/DEVCLASS>/);
+  a.match(
+    b,
+    /<REQUEST_TEXT>ZAPP: UI &lt;changes&gt; &amp; fixes<\/REQUEST_TEXT>/,
+  );
+  a.match(
+    b,
+    /<REF>\/sap\/bc\/adt\/filestore\/ui5-bsp\/objects\/ZAPP\/\$create<\/REF>/,
+  );
+  a.throws(() => createBody("$TMP", "ZAPP", "x"), /is local/);
+  a.throws(
+    () => createBody("ZDEMO", "ZAPP", ""),
+    /Invalid transport request description/,
+  );
+  a.throws(
+    () => createBody("ZDEMO", "ZAPP", "x".repeat(61)),
+    /Invalid transport request description/,
+  );
+  a.throws(
+    () => createBody("ZDEMO", "ZAPP", "a\nb"),
+    /Invalid transport request description/,
+  );
+  a.equal(parseCreated("/com.sap.cts/object_record/D01K900123"), "D01K900123");
+  a.throws(() => parseCreated("<html>error</html>"), /not created/);
+  const fake = (status, body) => ({
+    createTransport: async () => ({
+      status,
+      headers: {},
+      body: Buffer.from(body),
+    }),
+  });
+  a.equal(
+    await createTransport(
+      fake(200, "/com.sap.cts/object_record/D01K900124"),
+      "ZDEMO",
+      "ZAPP",
+      "t",
+    ),
+    "D01K900124",
+  );
+  await a.rejects(
+    createTransport(fake(403, ""), "ZDEMO", "ZAPP", "t"),
+    /not created: HTTP 403/,
+  );
+});

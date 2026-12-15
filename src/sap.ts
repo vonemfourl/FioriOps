@@ -1,0 +1,137 @@
+// RepositoryAdapter for a BSP application in the ADT UI5 filestore.
+// Behaviour verified on the target (see SAP-API-FEASIBILITY):
+// - byte-exact uploads (isBinary=true), exact SHA-256 readback;
+// - PUT requires If-Match; a stale ETag is rejected with 412.
+// Every put re-reads the remote file and compares its digest with the
+// planned expectation before writing, and the write carries the ETag of
+// that same read, so a concurrent change fails instead of being lost.
+import { check, digest } from "./build";
+import type { Index, RepositoryAdapter, Target } from "./core";
+import * as fsx from "./filestore";
+import { REQUEST_RE, TransportChecker, transportCheck } from "./cts";
+
+export class FilestoreRepository implements RepositoryAdapter {
+  private folders?: Set<string>;
+  private exists?: boolean;
+  constructor(
+    private s: fsx.ByteWriter & TransportChecker,
+    readonly bsp: string,
+    private at: fsx.Placement,
+    /** Description used only when the application has to be created. */
+    private description = "",
+    /** Preview and baseline adoption: reads only, no transport request. */
+    private readOnly = false,
+  ) {
+    fsx.bspName(bsp);
+  }
+  async validate(t: Target) {
+    check(t.bsp === this.bsp, "Target BSP mismatch");
+    check(t.pkg === this.at.pkg, "Package mismatch");
+    check(
+      (t.request ?? "") === (this.at.request ?? ""),
+      "Transport request mismatch",
+    );
+    // The chosen package must be the BSP's real package on SAP, so an
+    // application is never changed under the wrong package or transport.
+    const actual = await fsx.bspPackage(this.s, this.bsp);
+    check(
+      actual === undefined || actual === t.pkg,
+      "BSP " +
+        this.bsp +
+        " belongs to package " +
+        actual +
+        ", not " +
+        t.pkg +
+        ". Choose package " +
+        actual +
+        ".",
+    );
+    // SAP's transport check decides whether a request is needed and which
+    // ones may record the change. Nothing is written before it agrees.
+    const c = await transportCheck(this.s, t.pkg, this.bsp);
+    if (this.readOnly && !t.request) return;
+    if (c.local) {
+      check(
+        !t.request,
+        "Package " + t.pkg + " is local: no transport request is used.",
+      );
+      return;
+    }
+    check(
+      REQUEST_RE.test(t.request),
+      "Transport request required for package " + t.pkg + ".",
+    );
+    if (c.locked)
+      check(
+        c.locked.number === t.request,
+        "BSP " +
+          this.bsp +
+          " is locked in transport request " +
+          c.locked.number +
+          ". Use that request.",
+      );
+    else
+      check(
+        c.requests.some((r) => r.number === t.request),
+        "Transport request " +
+          t.request +
+          " cannot record changes in package " +
+          t.pkg +
+          ". Choose one of your modifiable requests for this package.",
+      );
+  }
+  async inventory(): Promise<Index> {
+    const inv = await fsx.inventory(this.s, this.bsp, true);
+    this.exists = inv.exists;
+    this.folders = new Set(inv.folders);
+    return inv.index;
+  }
+  async digest(name: string) {
+    const r = await this.s.read(
+      fsx.contentUrl(this.bsp, name),
+      "application/octet-stream",
+    );
+    return r.status === 404 ? undefined : digest(r.body);
+  }
+  async put(name: string, bytes: Buffer, expected: string | undefined) {
+    check(!this.readOnly, "Preview only: nothing is uploaded");
+    if (this.exists === undefined) await this.inventory();
+    if (!this.exists) {
+      check(this.description.trim(), "BSP description required");
+      await fsx.createApp(this.s, this.bsp, this.description, this.at);
+      this.exists = true;
+      this.folders = new Set();
+    }
+    const current = await this.s.read(
+      fsx.contentUrl(this.bsp, name),
+      "application/octet-stream",
+    );
+    if (expected === undefined) {
+      check(current.status === 404, "Remote conflict");
+      await this.ensureFolders(name);
+      await fsx.createFile(this.s, this.bsp, name, bytes, this.at);
+      return;
+    }
+    check(
+      current.status === 200 && digest(current.body) === expected,
+      "Remote conflict",
+    );
+    await fsx.updateFile(
+      this.s,
+      this.bsp,
+      name,
+      bytes,
+      this.at,
+      current.headers.etag ?? "",
+    );
+  }
+  private async ensureFolders(name: string) {
+    const parts = name.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const folder = parts.slice(0, i).join("/");
+      if (this.folders!.has(folder)) continue;
+      await fsx.createFolder(this.s, this.bsp, folder, this.at);
+      this.folders!.add(folder);
+    }
+  }
+}
