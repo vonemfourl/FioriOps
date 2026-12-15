@@ -236,7 +236,7 @@ All keys are optional. A file without them behaves as before.
 
 - `bsp`: the BSP application name. Up to 15 letters, digits and underscores, optionally after a `/NAMESPACE/` prefix. Proposed as the BSP name.
 - `package`: the ABAP package, for example `"ZFIORI_PKG"` or `"$TMP"`. Proposed for a new BSP. An existing BSP keeps the package it has on SAP, whatever the file says.
-- `description`: 1 to 60 characters. Proposed as the description when the BSP is created.
+- `description`: 1 to 60 characters on one line, without control characters. Proposed as the description when the BSP is created.
 - `client`: three digits in quotes, for example `"100"`. Saved connections with this client are listed first.
 - `language`: a two-letter language key such as `"EN"`. It is checked and accepted, but nothing uses it yet: the sign-in and the requests to SAP do not send a language.
 
@@ -267,11 +267,13 @@ From strongest to weakest:
 
 A remembered choice wins over the file only as long as the file still says what it said when you made that choice. When `bsp`, `package`, `description` or `client` in the file was changed afterwards (for example by a colleague) and now differs from your remembered choice, the remembered choice is not reused silently: the next run from a row button or from **Deploy N files** shows "fdm.config.json now names another bsp than the one used last (ZOLD · $TMP). Choose the target again." and asks again from the system list on, once. On a live system the BSP name box then holds the file's name and says "fdm.config.json now names ZNEW; last used here: ZOLD". Whatever you answer is remembered, and the question is not repeated until the file changes again.
 
+**Continue Deployment** and **Retry Interrupted Deployment** from a row are the exception: they continue the unfinished run, so they keep the target of that run even when the file was changed in the meantime, without asking for a target and without that message. The confirmation then has the line described below. The next run from another row button asks as described above.
+
 If you deliberately keep a target other than the one in the file, every summary and confirmation says so in a line such as "fdm.config.json names bsp ZFIORI_TRAVEL, package ZFIORI_PKG, not this target." The same line appears when an existing BSP is in another package than the file names. The target that is deployed to is always the one shown in the confirmation.
 
 Changing any value in the file changes the build fingerprint, like every change to this file, so the next run uploads Component-preload.js again.
 
-The proposals are covered by unit tests and by Simulation. They have not been run against a live SAP system.
+The rules behind the proposals are unit-tested, and the dialog was tried in Simulation. The connection list and the live prompts rest on the unit-tested rules only; they have not been run against a live SAP system.
 
 ## File policy
 
