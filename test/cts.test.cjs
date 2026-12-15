@@ -152,11 +152,31 @@ test("create request: body like SAP tooling, number parsed, bad input refused", 
       "ZDEMO",
       "ZAPP",
       "t",
+      true,
     ),
     "D01K900124",
   );
   await a.rejects(
-    createTransport(fake(403, ""), "ZDEMO", "ZAPP", "t"),
+    createTransport(fake(403, ""), "ZDEMO", "ZAPP", "t", true),
     /not created: HTTP 403/,
   );
+});
+
+test("release gate: no transport request is created in this build", async () => {
+  let calls = 0;
+  const sap = {
+    createTransport: async () => {
+      calls++;
+      return {
+        status: 200,
+        headers: {},
+        body: Buffer.from("/com.sap.cts/object_record/D01K900124"),
+      };
+    },
+  };
+  await a.rejects(createTransport(sap, "ZDEMO", "ZAPP", "t"), {
+    message:
+      /^Transportable deployment is switched off in this build: package ZDEMO /,
+  });
+  a.equal(calls, 0);
 });

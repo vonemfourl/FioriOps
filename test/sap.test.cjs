@@ -305,6 +305,8 @@ test("transportable package: every write carries the transport request", async (
     "ZAPP",
     { pkg: "ZDEMO", request: "D01K900002" },
     "Test app",
+    false,
+    true,
   );
   await repo.validate(t);
   const f1 = files(app);
@@ -349,7 +351,7 @@ test("transportable package: every write carries the transport request", async (
 test("transport rules are checked before any write", async () => {
   const sap = fakeSap();
   const make = (pkg, request) =>
-    new FilestoreRepository(sap, "ZAPP", { pkg, request }, "x");
+    new FilestoreRepository(sap, "ZAPP", { pkg, request }, "x", false, true);
   // No request for a transportable package.
   await a.rejects(
     make("ZDEMO").validate({ ...target, pkg: "ZDEMO", request: "" }),
@@ -455,6 +457,112 @@ test("preview in a transportable package needs no request and can never write", 
   await repo.inventory();
   await a.rejects(
     repo.put("Component.js", Buffer.from("c"), undefined),
+    /Preview only/,
+  );
+  a.equal(sap.params.length, 0);
+});
+
+// Release gate (spec 002): the shipped default, no opt-in argument.
+// Matched on the message itself, as the SHOWN allowlist in extension.ts does.
+const GATED = {
+  message:
+    /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/,
+};
+test("release gate: the shipped constant is off and no setting overrides it", () => {
+  a.equal(require("../out/cts").TRANSPORT_DEPLOY, false);
+  const { contributes } = require("../package.json");
+  a.equal(contributes.configuration, undefined);
+  // The refusal is on the allowlist of messages shown to the user.
+  a.ok(
+    require("node:fs")
+      .readFileSync(
+        require("node:path").join(__dirname, "../src/extension.ts"),
+        "utf8",
+      )
+      .includes("|Transportable deployment is switched off|"),
+  );
+});
+test("release gate: a transportable target is refused with zero writes", async () => {
+  const sap = fakeSap();
+  const t = { ...target, pkg: "ZDEMO", request: "D01K900002" };
+  const repo = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "ZDEMO", request: "D01K900002" },
+    "Test app",
+  );
+  await a.rejects(repo.validate(t), GATED);
+  const f1 = files(app);
+  const journal = j();
+  await a.rejects(
+    deploy(
+      repo,
+      t,
+      f1,
+      plan(f1, "b", await repo.inventory(), undefined, true),
+      journal,
+      async () => {},
+    ),
+    GATED,
+  );
+  a.deepEqual(journal.completed, []);
+  // Without a request the gate answers too, not "Transport request required".
+  await a.rejects(
+    new FilestoreRepository(sap, "ZAPP", { pkg: "ZDEMO" }, "x").validate({
+      ...target,
+      pkg: "ZDEMO",
+    }),
+    GATED,
+  );
+  // A write attempted without validate() is refused as well.
+  await a.rejects(repo.put("Component.js", Buffer.from("c"), undefined), GATED);
+  // An existing application in a transportable package (locked in a request).
+  sap.pkg = "ZDEMO";
+  sap.lockedIn = "D01K900002";
+  await a.rejects(repo.validate(t), GATED);
+  a.deepEqual(sap.log, []);
+  a.equal(sap.params.length, 0);
+  a.equal(sap.files.size, 0);
+});
+test("release gate: $TMP deployment still works", async () => {
+  const sap = fakeSap();
+  const repo = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "$TMP" },
+    "Test app",
+  );
+  await repo.validate(target);
+  const f1 = files(app);
+  const journal = j();
+  await deploy(
+    repo,
+    target,
+    f1,
+    plan(f1, "b", await repo.inventory(), undefined, true),
+    journal,
+    async () => {},
+  );
+  a.equal(journal.result, "Verified");
+  for (const [n, b] of f1) a.equal(hash(sap.files.get(n).bytes), hash(b));
+});
+test("release gate: preview and baseline adoption of a transportable target still work", async () => {
+  const sap = fakeSap();
+  const t = { ...target, pkg: "ZDEMO", request: "" };
+  const repo = new FilestoreRepository(sap, "ZAPP", { pkg: "ZDEMO" }, "x", true);
+  await repo.validate(t);
+  a.deepEqual(await repo.inventory(), {});
+  // Also with a remembered request.
+  const withRequest = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "ZDEMO", request: "D01K900002" },
+    "x",
+    true,
+  );
+  await withRequest.validate({ ...t, request: "D01K900002" });
+  await a.rejects(
+    withRequest.put("Component.js", Buffer.from("c"), undefined),
     /Preview only/,
   );
   a.equal(sap.params.length, 0);

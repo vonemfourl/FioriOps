@@ -29,6 +29,15 @@ const MAX_REQUESTS = 500;
 const MAX_DEPTH = 64;
 const MAX_FIELD = 256;
 export const MAX_CHECK_BYTES = 1024 * 1024;
+// Release gate. Transport creation, selection and CTS recording have not been
+// exercised on a real system, so this build refuses every change that needs a
+// transport request. Only the build made for the live transport test sets
+// this to true (SAP-UAT-GUIDE, section D); it is deliberately not a setting.
+export const TRANSPORT_DEPLOY: boolean = false;
+export const gated = (pkg: string) =>
+  "Transportable deployment is switched off in this build: package " +
+  pkg +
+  " needs a transport request, and that path has not been validated on a live system yet. Deployment to $TMP and Preview still work.";
 
 /** SAP text shown in the UI: one line, no link syntax, bounded. */
 export function clean(text: string, max = 120) {
@@ -214,7 +223,9 @@ export async function createTransport(
   pkg: string,
   bsp: string,
   text: string,
+  allow = TRANSPORT_DEPLOY,
 ) {
+  check(allow, gated(pkg));
   const r = await s.createTransport(createBody(pkg, bsp, text));
   check(
     r.status === 200 || r.status === 201,
