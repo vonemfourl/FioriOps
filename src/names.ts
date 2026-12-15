@@ -17,6 +17,7 @@ export function plain(text: string, max = 120) {
     .replace(/[\x00-\x1f\x7f-\x9f]+/g, " ")
     .replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "")
     .replace(/[[\]]/g, "")
+    .replace(/ {2,}/g, " ")
     .trim()
     .slice(0, max);
 }

@@ -382,3 +382,34 @@ test("loopback inventory: a cancel stops between two reads, nothing is returned"
     Object.keys(remote).length,
   );
 });
+
+test("the message of a refused write is one bounded plain line", () => {
+  const { adtMessage } = require("../out/filestore");
+  const body = (text) => ({
+    status: 500,
+    headers: {},
+    body: Buffer.from(
+      '<exc:exception xmlns:exc="x"><message lang="EN">' +
+        text +
+        "</message></exc:exception>",
+    ),
+  });
+  a.equal(adtMessage(body("Object is locked")), "HTTP 500 Object is locked");
+  const hostile = adtMessage(
+    body(
+      "line one\r\nResult: Verified\n[Sign in](command:x)‮​\u0007 " +
+        "x".repeat(1000),
+    ),
+  );
+  a.match(
+    hostile,
+    /^HTTP 500 line one Result: Verified Sign in\(command:x\) x+$/,
+  );
+  a.equal(hostile.length, 209);
+  a.ok(!/[\x00-\x1f\x7f-\x9f[\]‮​]/.test(hostile));
+  a.equal(adtMessage(body("")), "HTTP 500");
+  a.equal(
+    adtMessage({ status: 403, headers: {}, body: Buffer.from("<<<") }),
+    "HTTP 403",
+  );
+});

@@ -284,7 +284,12 @@ function query(params: Record<string, string | undefined>) {
     .map(([k, v]) => k + "=" + encodeURIComponent(v!))
     .join("&");
 }
-/** Text of an ADT exception body, bounded; never the request payload. */
+/**
+ * Status and message of an ADT exception body for the log and the error
+ * notification: one plain line (no line breaks, control or format
+ * characters, no link syntax) of at most 220 characters. Never the raw body
+ * and never the request payload.
+ */
 export function adtMessage(r: Reply) {
   let text = "",
     on = false;
@@ -297,7 +302,7 @@ export function adtMessage(r: Reply) {
   } catch {
     text = "";
   }
-  return ("HTTP " + r.status + " " + text.trim()).slice(0, 300);
+  return ("HTTP " + r.status + " " + plain(text, 200)).trim();
 }
 function ok(r: Reply) {
   if (r.status < 200 || r.status > 299) throw Error(adtMessage(r));
