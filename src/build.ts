@@ -6,7 +6,14 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { Script } from "node:vm";
-import { CONFIG_FILE, loadConfig, matcher, ui5Pattern } from "./config";
+import {
+  CONFIG_FILE,
+  DeployConfig,
+  Source,
+  loadConfig,
+  matcher,
+  ui5Pattern,
+} from "./config";
 export const hash = (b: string | Buffer) =>
   createHash("sha256").update(b).digest("hex");
 export const preload = "Component-preload.js";
@@ -98,6 +105,92 @@ export async function snapshot(root: string) {
   );
   return { files, id, config, skipped };
 }
+const appId = (files: Files) => {
+  let id: unknown;
+  try {
+    id = JSON.parse(files.get("manifest.json")?.toString() || "{}")["sap.app"]
+      ?.id;
+  } catch {}
+  return typeof id === "string" && /^[\w.-]+$/.test(id) ? id : undefined;
+};
+/** Every regular file below dir that `keep` lets through; links stop the run. */
+async function walk(
+  dir: string,
+  what: string,
+  keep: (name: string, rel: string, folder: boolean) => boolean,
+  files: Files,
+  prefix = "",
+) {
+  check((await fs.lstat(dir)).isDirectory(), "Linked " + what + " directory");
+  for (const name of (await fs.readdir(dir)).sort()) {
+    const p = path.join(dir, name),
+      n = prefix + name;
+    safe(n);
+    const st = await fs.lstat(p);
+    check(!st.isSymbolicLink(), "Linked " + what + " file");
+    if (!keep(name, n, st.isDirectory())) continue;
+    if (st.isDirectory()) await walk(p, what, keep, files, n + "/");
+    else {
+      check(st.isFile(), "Invalid " + what + " type");
+      files.set(n, await fs.readFile(p));
+    }
+  }
+}
+/** Build inputs in "dist" mode: every file under webapp/, unfiltered. */
+async function sources(root: string) {
+  const files: Files = new Map();
+  await walk(path.join(root, "webapp"), "source", () => true, files);
+  const id = appId(files);
+  check(id, "Invalid manifest");
+  return { files, id };
+}
+// Debug copies written by the UI5 build: X-dbg.js, X-dbg.controller.js.
+const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
+const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
+/**
+ * Files to deploy from a UI5 build output folder ("dist" mode), under the
+ * same rules as snapshot(): unsafe paths and links stop the run; dot names
+ * and secret-type files are never staged; the user's exclude patterns apply.
+ */
+export async function stage(dest: string, config: DeployConfig) {
+  const all: Files = new Map(),
+    raw: string[] = [];
+  await walk(
+    dest,
+    "build output",
+    (name, n, folder) => {
+      if (name.startsWith(".") || SECRET.test(name)) return false;
+      if (folder || /\.d\.ts$/i.test(name)) return folder;
+      if (/\.ts$/i.test(name)) raw.push(n);
+      return (
+        (config.includeSourceMaps === true || !/\.map$/i.test(name)) &&
+        (config.includeDebugSources !== false || !DEBUG.test(name))
+      );
+    },
+    all,
+  );
+  // Checked before the exclude patterns, so they cannot hide such files.
+  check(
+    !raw.length,
+    "Build output contains TypeScript sources: " + raw.slice(0, 5).join(", "),
+  );
+  const excluded = matcher(config.exclude);
+  const out = (n: string) => {
+    const parts = n.split("/");
+    return parts.some((_, i) => {
+      const d = parts.slice(0, i + 1).join("/");
+      return excluded(d) || (i < parts.length - 1 && excluded(d + "/"));
+    });
+  };
+  const files: Files = new Map(),
+    skipped: string[] = [];
+  for (const [n, b] of all) out(n) ? skipped.push(n) : files.set(n, b);
+  check(
+    ["manifest.json", "Component.js", preload].every((n) => files.has(n)),
+    "Build output is missing manifest.json, Component.js or " + preload,
+  );
+  return { files, skipped };
+}
 async function nodeBinary() {
   if (!process.versions.electron) return process.execPath;
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
@@ -115,9 +208,23 @@ async function nodeBinary() {
   }
   throw Error("Install Node on PATH");
 }
-export async function prepare(root: string) {
+/**
+ * Stages the files to deploy. `source` is the caller's choice and applies
+ * when fdm.config.json does not set one. "webapp": the source files plus the
+ * built preload. "dist": the output of the project's own UI5 build.
+ */
+export async function prepare(root: string, source: Source = "webapp") {
   check((await fs.lstat(root)).isDirectory(), "Invalid project");
-  const { files, id, config, skipped } = await snapshot(root);
+  const config = await loadConfig(root);
+  const from = config.source ?? source;
+  check(from === "webapp" || from === "dist", "Invalid deployment source");
+  const dist = from === "dist";
+  const read = async (): Promise<{
+    files: Files;
+    id: string;
+    skipped?: string[];
+  }> => (dist ? sources(root) : snapshot(root));
+  const { files, id, skipped = [] } = await read();
   const req = createRequire(path.resolve(root, "package.json"));
   let pkg: string;
   try {
@@ -138,6 +245,7 @@ export async function prepare(root: string) {
       ...[
         "ui5.yaml",
         "ui5-local.yaml",
+        ...(dist ? ["tsconfig.json"] : []),
         CONFIG_FILE,
         "package.json",
         "package-lock.json",
@@ -146,7 +254,7 @@ export async function prepare(root: string) {
         "pnpm-lock.yaml",
       ].map((n) => path.join(root, n)),
     ];
-    const values = [version];
+    const values = dist ? [version, from] : [version];
     for (const k of keys) {
       try {
         await regular(k);
@@ -167,7 +275,7 @@ export async function prepare(root: string) {
     check(
       build === (await inputs()) &&
         JSON.stringify(digests(files)) ===
-          JSON.stringify(digests((await snapshot(root)).files)),
+          JSON.stringify(digests((await read()).files)),
       "Sources or tooling changed. Preview again.",
     );
   const dir = await fs.mkdtemp(path.join(tmpdir(), "fiori-"));
@@ -192,18 +300,23 @@ export async function prepare(root: string) {
         timeout: 180000,
         env: { ...process.env, UI5_CLI_NO_LOCAL: "1" },
       });
+      const built = dist ? await stage(dest, config) : undefined;
+      check(
+        !built || appId(built.files) === id,
+        "Build output has another application id",
+      );
       const file = path.join(dest, preload);
       await regular(file);
-      const data = await fs.readFile(file);
+      const data = built?.files.get(preload) ?? (await fs.readFile(file));
       new Script(data.toString());
       check(
         data.includes(id.replaceAll(".", "/") + "/Component"),
         "Invalid preload",
       );
       const keptOut = matcher(config.preloadExclude);
-      const leaked = [...files.keys()]
+      const leaked = [...(built ?? { files }).files.keys()]
         .filter((n) => keptOut(n))
-        .concat(skipped.filter((n) => !n.endsWith("/")))
+        .concat((built?.skipped ?? skipped).filter((n) => !n.endsWith("/")))
         .filter((n) => /\.(js|xml|json|properties)$/.test(n))
         .filter((n) => bundled(data, ns + "/" + n));
       check(
@@ -211,9 +324,18 @@ export async function prepare(root: string) {
         "Preload exclusion not applied: " + leaked.slice(0, 5).join(", "),
       );
       await verify();
-      return { files: new Map(files).set(preload, data), build, verify };
+      return {
+        files: built?.files ?? new Map(files).set(preload, data),
+        build,
+        verify,
+        source: from,
+      };
     } catch (e) {
-      if (e instanceof Error && /^Preload exclusion/.test(e.message)) throw e;
+      if (
+        e instanceof Error &&
+        /^(Preload exclusion|Build output)/.test(e.message)
+      )
+        throw e;
       throw Error(
         "Preload build or source validation failed. Check local UI5 CLI, namespace and configuration.",
       );
