@@ -30,6 +30,8 @@ export class FilestoreRepository implements RepositoryAdapter {
     private readOnly = false,
     /** Release gate: writes that need a transport request are allowed. */
     private transportable = TRANSPORT_DEPLOY,
+    /** Release gate: reads in progress at once during an inventory. */
+    private readLimit = fsx.READ_LIMIT,
   ) {
     fsx.bspName(bsp);
   }
@@ -91,7 +93,13 @@ export class FilestoreRepository implements RepositoryAdapter {
       );
   }
   async inventory(isCancelled?: IsCancelled): Promise<Index> {
-    const inv = await fsx.inventory(this.s, this.bsp, true, isCancelled);
+    const inv = await fsx.inventory(
+      this.s,
+      this.bsp,
+      true,
+      isCancelled,
+      this.readLimit,
+    );
     this.exists = inv.exists;
     this.folders = new Set(inv.folders);
     return inv.index;

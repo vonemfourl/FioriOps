@@ -39,6 +39,8 @@ require("node:child_process").execFileSync(
   ],
   { stdio: "ignore" },
 );
+// The tested limit, passed explicitly: the shipped limit for live reads is 1.
+const LIMIT = fsx.PARALLEL_READ_LIMIT;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const TOKEN = "tok-1",
   COOKIE = "SAP_SESSIONID_T01_100=abc";
@@ -247,7 +249,7 @@ test("mapLimit: input order, bound, first error stops new starts, in-flight work
   );
   a.equal(max, 6);
   a.deepEqual(await fsx.mapLimit([], 6, work()), []);
-  a.equal(fsx.READ_LIMIT, 6);
+  a.equal(LIMIT, 6);
 
   started.length = 0;
   await a.rejects(fsx.mapLimit(items, 6, work(2)), /^Error: boom 2$/);
@@ -278,6 +280,41 @@ test("mapLimit: input order, bound, first error stops new starts, in-flight work
     Cancelled,
   );
   a.equal(started.length, 9);
+
+  // A predicate that throws is a failure like any other: awaited, reported.
+  started.length = 0;
+  await a.rejects(
+    fsx.mapLimit(items, 6, work(), () => {
+      if (started.length >= 3) throw Error("predicate");
+      return false;
+    }),
+    /^Error: predicate$/,
+  );
+  a.equal(active, 0);
+  a.equal(started.length, 3);
+  for (const limit of [0, -1, 1.5, NaN, Infinity])
+    await a.rejects(fsx.mapLimit(items, limit, work()), /Invalid read limit/);
+  a.equal(started.length, 3);
+});
+
+test("release gate: live reads ship one at a time and no setting overrides it (mock)", async (t) => {
+  a.equal(fsx.READ_LIMIT, 1);
+  a.equal(require("../package.json").contributes.configuration, undefined);
+  const app = tree(30);
+  const m = await sap(t, app, { delay: () => 3 });
+  // Nothing passed: inventory, repository and import use the shipped limit.
+  const inv = await fsx.inventory(m.session(), "ZAPP", true);
+  a.equal(Object.keys(inv.index).length, 30);
+  const repo = new FilestoreRepository(m.session(), "ZAPP", { pkg: "$TMP" });
+  a.deepEqual(await repo.inventory(), inv.index);
+  const dir = fs.mkdtempSync(path.resolve("test/tmp-par-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  a.equal(
+    (await importBsp(m.session(), "ZAPP", true, path.join(dir, "a"))).files,
+    30,
+  );
+  a.equal(m.max, 1);
+  a.ok(m.log.every((e) => e.alone && e.method === "GET"));
 });
 
 test("listing: a tree over the object limit stops after a few listings", async () => {
@@ -306,24 +343,24 @@ test("listing: a tree over the object limit stops after a few listings", async (
       };
     },
   };
-  for (const limit of [fsx.READ_LIMIT, 1]) {
+  for (const limit of [LIMIT, 1]) {
     reads = 0;
     await a.rejects(fsx.list(reader, "ZAPP", true, undefined, limit), {
       message: "Too many objects",
     });
     // 3000 folders, then 500 files each: over 5000 with the fifth listing.
-    a.ok(reads >= 6 && reads < 6 + fsx.READ_LIMIT, String(reads));
+    a.ok(reads >= 6 && reads < 6 + LIMIT, String(reads));
   }
 });
 
 test("inventory: at most 6 reads in progress, and only after the first request is answered (mock)", async (t) => {
   const app = tree(60);
   const m = await sap(t, app, { delay: (rel, n) => (n ? 15 : 60) });
-  const inv = await fsx.inventory(m.session(), "ZAPP", true);
+  const inv = await fsx.inventory(m.session(), "ZAPP", true, undefined, LIMIT);
   a.equal(Object.keys(inv.index).length, 60);
   for (const [rel, text] of Object.entries(app))
     a.equal(inv.index[rel], digest(Buffer.from(text)));
-  a.equal(m.max, fsx.READ_LIMIT);
+  a.equal(m.max, LIMIT);
   // 1 root + 7 folders + 60 files, each exactly once.
   a.equal(m.log.length, 68);
   a.equal(new Set(m.log.map((e) => e.path)).size, 68);
@@ -345,10 +382,12 @@ test("inventory: at most 6 reads in progress, and only after the first request i
   for (let i = 0; i < 20; i++) wide["d" + i + "/s/f.js"] = "x" + i;
   const w = await sap(t, wide, { delay: () => 15 });
   a.equal(
-    Object.keys((await fsx.inventory(w.session(), "ZAPP", true)).index).length,
+    Object.keys(
+      (await fsx.inventory(w.session(), "ZAPP", true, undefined, LIMIT)).index,
+    ).length,
     20,
   );
-  a.equal(w.max, fsx.READ_LIMIT);
+  a.equal(w.max, LIMIT);
   a.equal(w.log.length, 61);
 });
 
@@ -377,8 +416,14 @@ test("inventory and plan are identical to the sequential read for the same remot
     m.max = 0;
     m.answered.length = 0;
     m.log.length = 0;
-    const parallel = await fsx.inventory(m.session(), "ZAPP", true);
-    a.ok(m.max > 1 && m.max <= fsx.READ_LIMIT);
+    const parallel = await fsx.inventory(
+      m.session(),
+      "ZAPP",
+      true,
+      undefined,
+      LIMIT,
+    );
+    a.ok(m.max > 1 && m.max <= LIMIT);
     a.equal(view(parallel), view(sequential));
     a.equal(
       JSON.stringify(plan(local, "b", parallel.index, base)),
@@ -418,7 +463,7 @@ test("an error in one read stops the inventory with the usual message and starts
       }
     },
   };
-  await a.rejects(fsx.inventory(reader, "ZAPP", true), {
+  await a.rejects(fsx.inventory(reader, "ZAPP", true, undefined, LIMIT), {
     message: "Unexpected HTTP 500",
   });
   // Nothing started after the failure, and the reads on their way were
@@ -442,12 +487,15 @@ test("an error in one read stops the inventory with the usual message and starts
     delay: () => 20,
     status: (rel, n) => (n >= 20 ? 401 : 0),
   });
-  await a.rejects(fsx.inventory(expired.session(), "ZAPP", true), {
-    message: "Authentication failed or expired",
-  });
+  await a.rejects(
+    fsx.inventory(expired.session(), "ZAPP", true, undefined, LIMIT),
+    {
+      message: "Authentication failed or expired",
+    },
+  );
   a.equal(expired.active, 0);
   const count = expired.log.length;
-  a.ok(count >= 21 && count <= 20 + fsx.READ_LIMIT);
+  a.ok(count >= 21 && count <= 20 + LIMIT);
   a.ok(expired.log.every((e) => e.path.startsWith("ZAPP")));
   a.equal(new Set(expired.log.map((e) => e.path)).size, count);
   await sleep(60);
@@ -462,7 +510,7 @@ test("cancel during a parallel inventory: no read starts afterwards, none is lef
     let started = 0;
     const reader = { read: (...x) => (started++, s.read(...x)) };
     await a.rejects(
-      fsx.inventory(reader, "ZAPP", true, () => started >= at),
+      fsx.inventory(reader, "ZAPP", true, () => started >= at, LIMIT),
       Cancelled,
     );
     a.equal(started, at);
@@ -491,6 +539,7 @@ test("import: parallel reads, progress counts 1 to N while files finish out of o
     true,
     path.join(dir, "a"),
     (done, total) => calls.push([done, total]),
+    LIMIT,
   );
   a.deepEqual(
     calls,
@@ -507,7 +556,7 @@ test("import: parallel reads, progress counts 1 to N while files finish out of o
       fs.readFileSync(path.join(dir, "a", "webapp", ...rel.split("/")), "utf8"),
       text,
     );
-  a.equal(m.max, fsx.READ_LIMIT);
+  a.equal(m.max, LIMIT);
   a.equal(m.log[1].alone, true);
   a.deepEqual(fileReads(m).sort(), names);
   a.notDeepEqual(
@@ -537,9 +586,19 @@ test("import: parallel reads, progress counts 1 to N while files finish out of o
     delay: (rel) => (rel === names[8] ? 1 : 40),
     status: (rel) => (rel === names[8] ? 500 : 0),
   });
-  await a.rejects(importBsp(bad.session(), "ZAPP", true, path.join(dir, "c")), {
-    message: "Unexpected HTTP 500",
-  });
+  await a.rejects(
+    importBsp(
+      bad.session(),
+      "ZAPP",
+      true,
+      path.join(dir, "c"),
+      undefined,
+      LIMIT,
+    ),
+    {
+      message: "Unexpected HTTP 500",
+    },
+  );
   a.equal(bad.active, 0);
   a.ok(fileReads(bad).length < 20);
 });
@@ -563,7 +622,15 @@ test("deployment: reads run in parallel, every write is alone and is read back i
     new Map(Object.entries(o).map(([k, v]) => [k, Buffer.from(v)]));
   const m = await sap(t, {}, { delay: (rel, n, method) => 3 + random() });
   const repo = () =>
-    new FilestoreRepository(m.session(), "ZAPP", { pkg: "$TMP" }, "Test app");
+    new FilestoreRepository(
+      m.session(),
+      "ZAPP",
+      { pkg: "$TMP" },
+      "Test app",
+      false,
+      undefined,
+      LIMIT,
+    );
   /** Every write alone, each file write followed by the GET of that file. */
   const checkWrites = (p) => {
     a.equal(m.overlaps, 0);
@@ -616,7 +683,7 @@ test("deployment: reads run in parallel, every write is alone and is read back i
           ),
     );
   // The final verification read the new files several at a time.
-  a.ok(m.max > 1 && m.max <= fsx.READ_LIMIT);
+  a.ok(m.max > 1 && m.max <= LIMIT);
 
   // Existing application: conditional updates and new files.
   m.log.length = 0;
@@ -635,6 +702,6 @@ test("deployment: reads run in parallel, every write is alone and is read back i
   const w2 = checkWrites(p2);
   a.ok(w2.some((e) => e.method === "PUT"));
   a.ok(w2.some((e) => e.method === "POST"));
-  a.ok(m.max > 1 && m.max <= fsx.READ_LIMIT);
+  a.ok(m.max > 1 && m.max <= LIMIT);
   for (const [rel, bytes] of f2) a.deepEqual(m.files.get(rel).bytes, bytes);
 });

@@ -86,8 +86,14 @@ export function parseListing(xml: string, bsp: string): Node[] {
   check(feed === 1 && closed && !entry, "Unexpected document");
   return nodes;
 }
-/** Read requests (listings and file reads) in progress at once, at most. */
-export const READ_LIMIT = 6;
+/** Read requests (listings and file reads) in progress at once, as tested. */
+export const PARALLEL_READ_LIMIT = 6;
+// Release gate. Several reads at once on one session have only been run
+// against mocks, so live reads go one at a time, as in the recorded runs.
+// Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
+// ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
+// a setting.
+export const READ_LIMIT: number = 1;
 /**
  * Bounded parallel map with results in input order. A cancel is honoured
  * before each start. After the first failure or cancel nothing new starts;
@@ -99,22 +105,19 @@ export async function mapLimit<T, R>(
   fn: (item: T) => Promise<R>,
   isCancelled: IsCancelled = () => false,
 ): Promise<R[]> {
+  check(Number.isInteger(limit) && limit >= 1, "Invalid read limit");
   const out: R[] = new Array(items.length);
   let next = 0,
     failed: { e: unknown } | undefined;
   const worker = async () => {
-    while (!failed && next < items.length) {
-      if (isCancelled()) {
-        failed = { e: new Cancelled() };
-        return;
-      }
-      const i = next++;
+    while (!failed && next < items.length)
       try {
+        if (isCancelled()) throw new Cancelled();
+        const i = next++;
         out[i] = await fn(items[i]);
       } catch (e) {
         failed ??= { e };
       }
-    }
   };
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, worker),
