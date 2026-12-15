@@ -11,8 +11,8 @@
     "prettier": "3.10.3",
     "typescript": "5.9.3"
   },
-  "displayName": "SAP Fiori Deploy Manager",
-  "description": "Deploy SAP Fiori and SAPUI5 apps from VS Code to an SAP ABAP system (BSP application), file by file through the ADT UI5 filestore: preview, upload only changed files, compare with SAP, import. In this version live deployment is limited to local objects ($TMP).",
+  "displayName": "FioriOps",
+  "description": "Build. Sync. Deploy. Intelligent source-based deployment and transport management for SAP Fiori, from VS Code to an SAP ABAP system. In this version live deployment is limited to local objects ($TMP); transport support is built but switched off.",
   "publisher": "internal-tools",
   "license": "SEE LICENSE IN LICENSE",
   "icon": "icon.png",
@@ -58,105 +58,105 @@
       {
         "command": "fdm.deploy",
         "title": "Deploy…",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(cloud-upload)"
       },
       {
         "command": "fdm.preview",
         "title": "Preview Deployment",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(eye)"
       },
       {
         "command": "fdm.full",
         "title": "Deploy All Files (Full)",
-        "category": "Fiori Deploy"
+        "category": "FioriOps"
       },
       {
         "command": "fdm.incremental",
         "title": "Deploy Changed Files (Incremental)",
-        "category": "Fiori Deploy"
+        "category": "FioriOps"
       },
       {
         "command": "fdm.add",
         "title": "Add SAP Connection",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(add)"
       },
       {
         "command": "fdm.test",
         "title": "Test SAP Connection",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(debug-disconnect)"
       },
       {
         "command": "fdm.manage",
         "title": "Manage SAP Connections",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(gear)"
       },
       {
         "command": "fdm.history",
         "title": "Show Deployment History as JSON",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(json)"
       },
       {
         "command": "fdm.retry",
         "title": "Retry Interrupted Deployment",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(debug-restart)"
       },
       {
         "command": "fdm.reconcile",
         "title": "Use SAP Version as Baseline (No Upload)",
-        "category": "Fiori Deploy"
+        "category": "FioriOps"
       },
       {
         "command": "fdm.diagnostics",
         "title": "Run SAP Diagnostics (Read-Only)",
-        "category": "Fiori Deploy"
+        "category": "FioriOps"
       },
       {
         "command": "fdm.import",
         "title": "Import BSP Application from SAP",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(cloud-download)"
       },
       {
         "command": "fdm.diff",
         "title": "Compare with SAP",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(diff)"
       },
       {
         "command": "fdm.open",
         "title": "Open Local File",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(go-to-file)"
       },
       {
         "command": "fdm.pullFile",
         "title": "Pull File from SAP",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(cloud-download)"
       },
       {
         "command": "fdm.pullConflicts",
         "title": "Pull All Conflicting Files from SAP",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(cloud-download)"
       },
       {
         "command": "fdm.logs",
-        "title": "Show Fiori Deploy Log",
-        "category": "Fiori Deploy",
+        "title": "Show FioriOps Log",
+        "category": "FioriOps",
         "icon": "$(output)"
       },
       {
         "command": "fdm.refresh",
         "title": "Refresh",
-        "category": "Fiori Deploy",
+        "category": "FioriOps",
         "icon": "$(refresh)"
       }
     ],
@@ -164,7 +164,7 @@
       "activitybar": [
         {
           "id": "fdm",
-          "title": "Fiori Deploy",
+          "title": "FioriOps",
           "icon": "icon.svg"
         }
       ]
@@ -321,7 +321,7 @@
     "viewsWelcome": [
       {
         "view": "fdm0",
-        "contents": "No Fiori application in this workspace yet. Fiori Deploy looks for folders that contain webapp/manifest.json.\n[Import BSP Application from SAP](command:fdm.import)\n[Open Folder](command:vscode.openFolder)"
+        "contents": "No Fiori application in this workspace yet. FioriOps looks for folders that contain webapp/manifest.json.\n[Import BSP Application from SAP](command:fdm.import)\n[Open Folder](command:vscode.openFolder)"
       },
       {
         "view": "fdm1",

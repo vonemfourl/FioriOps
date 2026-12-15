@@ -4,8 +4,8 @@
  "steps": [
   {
    "click": {
-    "locator": "getByRole('tab', { name: 'Fiori Deploy' })",
-    "selector": "internal:role=tab[name=\"Fiori Deploy\"i]",
+    "locator": "getByRole('tab', { name: 'FioriOps' })",
+    "selector": "internal:role=tab[name=\"FioriOps\"i]",
     "fingerprint": {
      "tag": "li",
      "role": "tab",
@@ -320,7 +320,7 @@
      "alt": "",
      "text": "",
      "label": "",
-     "neighbours": "Fiori Deploy Applications travel-appup to date \u00b7 ZTRAVEL_APP on simulation SAP Connections Connect to an SAP system to preview, deploy and import BSP applications. Your password is kept in VS Code sec",
+     "neighbours": "FioriOps Applications travel-appup to date \u00b7 ZTRAVEL_APP on simulation SAP Connections Connect to an SAP system to preview, deploy and import BSP applications. Your password is kept in VS Code sec",
      "xpath": "/html/body[1]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/div[3]/div[1]/div[1]/div[2]/div[1]/div[1]/div[1]/div[1]/div[2]/div[1]/ul[1]/li[1]",
      "idXpath": "//*[@id=\"workbench.parts.activitybar\"]/div[1]/div[2]/div[1]/ul[1]/li[1]",
      "isButton": false,
@@ -424,8 +424,8 @@
   },
   {
    "click": {
-    "locator": "getByRole('tab', { name: 'Fiori Deploy' })",
-    "selector": "internal:role=tab[name=\"Fiori Deploy\"i]",
+    "locator": "getByRole('tab', { name: 'FioriOps' })",
+    "selector": "internal:role=tab[name=\"FioriOps\"i]",
     "fingerprint": {
      "tag": "li",
      "role": "tab",

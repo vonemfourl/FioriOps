@@ -243,7 +243,7 @@ export async function projects() {
   );
 }
 export function activate(ctx: v.ExtensionContext) {
-  const output = w.createOutputChannel("Fiori Deploy");
+  const output = w.createOutputChannel("FioriOps");
   ctx.subscriptions.push(output);
   const views = ["Applications", "Connections", "Changes", "History"].map(
     (_, i) => {
@@ -1550,7 +1550,7 @@ export function activate(ctx: v.ExtensionContext) {
       (bundle.left.length
         ? "\n" +
           plural(bundle.left.length, "file") +
-          " left out by name, never uploaded (project files, node_modules, key or .env files; names in the Fiori Deploy output)"
+          " left out by name, never uploaded (project files, node_modules, key or .env files; names in the FioriOps output)"
         : "") +
       (direct
         ? "\nCompared directly with the files on SAP (" +
@@ -2160,8 +2160,8 @@ export function activate(ctx: v.ExtensionContext) {
         if (!v.workspace.isTrusted || (busy && action !== openLocal)) {
           void w.showWarningMessage(
             v.workspace.isTrusted
-              ? "Another Fiori Deploy operation is still running."
-              : "Fiori Deploy needs a trusted workspace.",
+              ? "Another FioriOps operation is still running."
+              : "FioriOps needs a trusted workspace.",
           );
           return;
         }
@@ -2186,8 +2186,8 @@ export function activate(ctx: v.ExtensionContext) {
         if (!v.workspace.isTrusted || busy) {
           void w.showWarningMessage(
             busy
-              ? "Another Fiori Deploy operation is still running."
-              : "Fiori Deploy needs a trusted workspace.",
+              ? "Another FioriOps operation is still running."
+              : "FioriOps needs a trusted workspace.",
           );
           return;
         }

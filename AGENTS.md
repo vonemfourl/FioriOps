@@ -1,4 +1,4 @@
-# Fiori Deploy Manager
+# FioriOps
 
 VS Code extension that deploys SAP Fiori / SAPUI5 apps to an SAP ABAP system, file by file, through the ADT UI5 filestore.
 

@@ -1,4 +1,6 @@
-# Fiori Deploy Manager
+# FioriOps
+
+**Build. Sync. Deploy.** Intelligent source-based deployment and transport management for SAP Fiori.
 
 Deploy SAP Fiori and SAPUI5 applications from VS Code to an SAP ABAP system. The application is stored as a BSP application in the SAPUI5 ABAP repository, file by file, through the ADT UI5 filestore: you see which files would be uploaded before anything is written, and an incremental deployment uploads only the files that differ.
 
@@ -26,12 +28,12 @@ This extension is an independent project. It is not affiliated with, sponsored b
 ### First run, without an SAP system
 
 1. Install the extension.
-2. Open your UI5 project folder, trust the workspace and run `npm install` in it. Open **Fiori Deploy** (this extension's views) in the Activity Bar. The **Applications** view lists every folder that contains `webapp/manifest.json`.
-3. Run **Fiori Deploy: Deploy All Files (Full)** from the Command Palette. Choose your application, **Simulation**, the source files, package `$TMP`, a new BSP application, a name such as `ZDEMO` and a description. The confirmation gives the target and the number of files; the files themselves are listed in **Changes to Deploy**. Continuing changes only practice data in the workspace. Nothing is sent to SAP. If the build fails, see [Troubleshooting](TROUBLESHOOTING.md). The steps are described in [Try it in Simulation](USER-GUIDE.md#try-it-in-simulation).
+2. Open your UI5 project folder, trust the workspace and run `npm install` in it. Open **FioriOps** (this extension's views) in the Activity Bar. The **Applications** view lists every folder that contains `webapp/manifest.json`.
+3. Run **FioriOps: Deploy All Files (Full)** from the Command Palette. Choose your application, **Simulation**, the source files, package `$TMP`, a new BSP application, a name such as `ZDEMO` and a description. The confirmation gives the target and the number of files; the files themselves are listed in **Changes to Deploy**. Continuing changes only practice data in the workspace. Nothing is sent to SAP. If the build fails, see [Troubleshooting](TROUBLESHOOTING.md). The steps are described in [Try it in Simulation](USER-GUIDE.md#try-it-in-simulation).
 
 ### Against an SAP system
 
-4. Run **Fiori Deploy: Add SAP Connection** and enter:
+4. Run **FioriOps: Add SAP Connection** and enter:
    - a display name;
    - the HTTPS address of the system, without a path or trailing slash, for example `https://sap.example.com:44300`;
    - the three-digit SAP client;
@@ -40,15 +42,15 @@ This extension is an independent project. It is not affiliated with, sponsored b
    - a timeout in milliseconds (default 15000);
    - optionally the path of a CA certificate file (PEM), if your system's certificate is not trusted by default;
    - your password.
-5. Run **Fiori Deploy: Test SAP Connection**. It only reads. If it fails, the message names the cause; see [Troubleshooting](TROUBLESHOOTING.md).
-6. Run **Fiori Deploy: Preview Deployment** from the Command Palette and choose the application, the connection and source files or build files. (The buttons on the application row reuse the last target, which after step 3 is Simulation.) Enter the name of an existing BSP application, or a new name in your customer namespace (for example starting with Z) with package `$TMP` and a description to create one.
+5. Run **FioriOps: Test SAP Connection**. It only reads. If it fails, the message names the cause; see [Troubleshooting](TROUBLESHOOTING.md).
+6. Run **FioriOps: Preview Deployment** from the Command Palette and choose the application, the connection and source files or build files. (The buttons on the application row reuse the last target, which after step 3 is Simulation.) Enter the name of an existing BSP application, or a new name in your customer namespace (for example starting with Z) with package `$TMP` and a description to create one.
 7. Check **Changes to Deploy**, then choose the deploy action offered there and confirm.
 
 Later, **Deploy Changed Files (Incremental)** uploads only the files that differ. The steps are described in [Live SAP deployment](USER-GUIDE.md#live-sap-deployment).
 
 ## Features
 
-There are no screenshots yet. The **Fiori Deploy** icon in the Activity Bar opens four views: **Applications** (your UI5 projects, with Preview and Deploy buttons), **SAP Connections**, **Changes to Deploy** (the files of the last preview: to upload, conflicts, kept on SAP, unchanged) and **History**.
+There are no screenshots yet. The **FioriOps** icon in the Activity Bar opens four views: **Applications** (your UI5 projects, with Preview and Deploy buttons), **SAP Connections**, **Changes to Deploy** (the files of the last preview: to upload, conflicts, kept on SAP, unchanged) and **History**.
 
 - **Preview before you deploy.** Preview Deployment builds the application, reads the files on SAP and lists what would be uploaded, what conflicts, what is kept on SAP and what is unchanged. Nothing is written to SAP until you confirm. A preview reads the files and asks SAP's transport check which rules apply to the package (one POST request that changes nothing). Files on SAP are read one after another, so the preview of a large application takes a while.
 - **Deploy only what changed.** Deploy Changed Files (Incremental) uploads the files whose content differs, and Component-preload.js last. Deploy All Files (Full) uploads every file. Line-ending differences are ignored, because SAP stores text with CRLF.
@@ -81,7 +83,7 @@ No other SAP release has been tested, and no compatibility with a specific SAP r
 
 ## Commands
 
-The commands in this table are in the Command Palette under **Fiori Deploy**; four more are buttons in the views (below the table).
+The commands in this table are in the Command Palette under **FioriOps**; four more are buttons in the views (below the table).
 
 | Command                                 | What it does                                                                                       |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -97,7 +99,7 @@ The commands in this table are in the Command Palette under **Fiori Deploy**; fo
 | Test SAP Connection                     | Read-only check of the connection                                                                  |
 | Run SAP Diagnostics (Read-Only)         | Writes a JSON report about the system's services                                                   |
 | Show Deployment History as JSON         | Prints the recorded runs to the output                                                             |
-| Show Fiori Deploy Log                   | Opens the output channel                                                                           |
+| Show FioriOps Log                       | Opens the output channel                                                                           |
 | Refresh                                 | Reloads the views                                                                                  |
 
 **Compare with SAP** and **Open Local File** are buttons on the file rows of **Changes to Deploy**. **Pull File from SAP** is a button on the rows under Conflicts and Kept on SAP, and **Pull All Conflicting Files from SAP** on the Conflicts group; they are not in the Command Palette.
@@ -107,7 +109,7 @@ The commands in this table are in the Command Palette under **Fiori Deploy**; fo
 - **Password:** only in VS Code's secret storage. It is never written to `fdm.config.json`, to the workspace or global state, to the history or to the log.
 - **Connection details** (display name, address, client, SID, user name, timeout, CA file path): in VS Code's global state on your machine.
 - **Deployment history** (up to 100 runs per workspace) and Simulation data: in the VS Code workspace state. The history holds the system address, client, SAP user name, BSP application, package, the local project path, file paths, and the Git branch and commit when available. No password.
-- **Log (Fiori Deploy output):** connection name, client, BSP application, package, file names, local folder paths, HTTP statuses and, for a refused request, SAP's message as one line. After **Show Deployment History as JSON** it also holds the history, with the system address and SAP user name. No password, cookie or file content.
+- **Log (FioriOps output):** connection name, client, BSP application, package, file names, local folder paths, HTTP statuses and, for a refused request, SAP's message as one line. After **Show Deployment History as JSON** it also holds the history, with the system address and SAP user name. No password, cookie or file content.
 - **Diagnostics reports:** in the extension's storage folder on your machine.
 - **File content read from SAP for a comparison:** in memory only.
 - **Files pulled from SAP:** written to `webapp/` in your project, only after you confirm the paths.

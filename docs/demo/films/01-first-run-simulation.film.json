@@ -4,8 +4,8 @@
  "steps": [
   {
    "click": {
-    "locator": "getByRole('tab', { name: 'Fiori Deploy' })",
-    "selector": "internal:role=tab[name=\"Fiori Deploy\"i]",
+    "locator": "getByRole('tab', { name: 'FioriOps' })",
+    "selector": "internal:role=tab[name=\"FioriOps\"i]",
     "fingerprint": {
      "tag": "li",
      "role": "tab",
