@@ -1,1 +1,1 @@
-{"id":"009-pull-file-from-sap","spec":"specs/009-pull-file-from-sap/spec.md","stage":"build","round":1,"risk":"medium","surfaces":["ui","filesystem"],"reviewers":["code"],"branch":"factory/009-pull-file-from-sap","base":"claude/eager-fermi-n7qh4l"}
+{"id":"009-pull-file-from-sap","spec":"specs/009-pull-file-from-sap/spec.md","stage":"merged","round":1,"risk":"medium","surfaces":["ui","filesystem"],"reviewers":["code"],"branch":"factory/009-pull-file-from-sap","base":"claude/eager-fermi-n7qh4l"}
