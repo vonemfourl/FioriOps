@@ -1,1 +1,1 @@
-{"id":"003-sap-diff-viewer","spec":"specs/003-sap-diff-viewer/spec.md","stage":"build","round":1,"risk":"medium","surfaces":["ui"],"reviewers":["code"],"branch":"factory/003-sap-diff-viewer","base":"claude/eager-fermi-n7qh4l"}
+{"id":"003-sap-diff-viewer","spec":"specs/003-sap-diff-viewer/spec.md","stage":"build","round":2,"risk":"medium","surfaces":["ui"],"reviewers":["code"],"branch":"factory/003-sap-diff-viewer","base":"claude/eager-fermi-n7qh4l"}
