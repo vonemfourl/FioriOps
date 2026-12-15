@@ -1,51 +1,44 @@
-ESCALATE
+APPROVE
 
 ## Summary
-- What the owner asked for works: the deployment dialog asks for source files or build files, remembers the answer per application, and names it in the confirmation, preview and history. Source-files mode stages what it did before.
-- Round 2 gate is PASS (70 of 70; I reran `npm test` on `b8ebcca` with the same result) and the code review is PASS with no findings. No dependency, no SAP write path, no confirmation and no secret handling changed.
-- One criterion is not met: a standard TypeScript project cannot be deployed "with one configuration setting and no other project change" (SC-001, User Story 1). `ui5-tooling-transpile` keeps the `.ts` sources in the build output by default, and this build stops on any `.ts` file with no way to allow it.
-- No TypeScript project was built in any test, and the README, user guide and changelog say build files are "for TypeScript projects".
-- The owner has to choose how `.ts` files in the build output are handled (the open question on FR-006). Everything else is ready to merge.
+- Round 3 implements all four points of `feedback-1.md`: TypeScript files in the build output are left out and counted instead of stopping the run, the reserved names are skipped at the top level of the build output only, and the documents and spec no longer present TypeScript projects as proven.
+- Round 3 gate is PASS (70 of 70; I reran `npm test` on `afa507e` with the same result), the UI smoke is PASS on the round-3 VSIX, and the code review is PASS with no findings.
+- `feedback-1.md` was decided by the orchestrating session, not by the owner. The change to FR-006 and SC-001 still needs the owner's confirmation when the working branch is reviewed.
+- Nothing a human must always see is in the change: no dependency, no SAP write path or guard, no confirmation, no deletion, no secret handling changed, and the documents claim no live SAP result.
+- Still unrun: `npm run host`, and any real TypeScript project.
 
 ## Why
-The spec's first user story and SC-001 are about TypeScript projects, and the evidence for them is a JavaScript fixture. I checked the published `ui5-tooling-transpile` 3.14.1: its `omitTSFromBuildResult` option is off unless the project sets it (`lib/task.js:196`), so a default TypeScript project leaves its `.ts` files in the output and this build refuses it with "Build output contains TypeScript sources". Intake decided "no opt-out" for FR-006 without that fact, so this is a product decision and not something another review round settles.
+My round-2 escalation was about one unmet criterion: a default TypeScript project was refused, and the spec asked for a TypeScript sample. The feedback chose to leave `.ts` files out without stopping and reworded SC-001 and FR-006, and the build now matches that wording with tests. The choice only narrows what is uploaded and can be reversed, so the merge into `claude/eager-fermi-n7qh4l` does not have to wait for the owner, who reviews that branch before main.
 
 ## Acceptance criteria
+Judged against the spec as reworded in round 3 (`specs/014-dist-build-mode/spec.md`), which follows `feedback-1.md`.
+
 User Story 1
-1. Preview of a TypeScript project is made from the build result: not met as written. Met for a JavaScript fixture (test "dist mode stages the UI5 build output, with debug copies, without maps"); no TypeScript project was built, and a default one would stop.
-2. No TypeScript source in the upload list: met in the sense that none is ever staged (`.ts` stops the run, `.d.ts` is dropped; tests "dist mode stops on TypeScript sources left in the build output" and "stage(): …").
+1. Preview is made from the build result: met with a JavaScript fixture whose build output differs from its sources (test "dist mode stages the UI5 build output, with debug copies, without maps"). No TypeScript project was built; the documents say so.
+2. No TypeScript source in the upload list: met. `stage()` drops `.ts`, `.d.ts`, `.tsx`, `.mts` and `.cts` and returns them in `omitted` (`src/build.ts:159-198`). I read and reran the test "dist mode leaves TypeScript files in the build output out and reports them": a real build, then a simulated deployment in which no TypeScript file is sent.
 3. Unchanged second incremental run writes nothing: met, test "dist mode: first deployment, unchanged second run plans zero uploads…".
 4. Preload exclusions apply: met, test "dist mode never stages secrets…".
 
 User Story 4 (the owner's request)
-1. The dialog asks, with a few words per option: met. Round-1 UI smoke on `e0799e3` saw the question and both options; the pick is at `src/extension.ts:881-901`.
-2. Row buttons reuse the choice and the confirmation names it: met by reading, not by a run. The selection with `source` is saved only for deploying commands (`:1012-1021`), the row buttons and **Deploy N files** go through `reuse` (`:853-859`, `:1364`), and the confirmation shows `summary`, which carries the "Source:" line (`:1282`, `:1402-1412`).
-3. The configuration sets the source, no question: met by reading (`config?.source ??` at `:883`); the engine part has a test.
-4. Switching shows uploads and kept files, nothing uploaded without confirmation: met. Test "switching the source for one target shows the differences and deletes nothing"; the forced preview is `sourceSwitched()` (tested) wired at `:1112-1115` (read only).
+1. The dialog asks, with a few words per option: met. The round-3 smoke shows "What should be deployed from travel-app?" with both options and their explanations.
+2. Row buttons reuse the choice and the confirmation names it: met by reading, as in round 2 (`src/extension.ts:853-859`, `:1012-1021`, `:1282`, `:1368`); the round-3 smoke shows the first row ending in "· build files".
+3. The configuration sets the source, no question: met by reading (`src/extension.ts:883`); the engine part has a test.
+4. Switching shows uploads and kept files, nothing without confirmation: met, test "switching the source for one target shows the differences and deletes nothing"; the forced preview is `sourceSwitched()` (tested), wired in `run()` (read only).
 
 User Story 2
-1. to 3. Met: all 55 earlier tests pass unmodified, tests "webapp mode is unchanged…" and "an invalid source stops before any build".
+1. to 3. Met: all tests from before this job pass unmodified; tests "webapp mode is unchanged…" and "an invalid source stops before any build". `snapshot()` is not touched in round 3.
 
 User Story 3
 1. to 3. Met: test "dist mode: includeDebugSources and includeSourceMaps".
 
-Edge cases and SC-005: met, each stop has a test (listed in build.md). SC-001: not met, see above. FR-013: met, `package.json` is unchanged and only `src/extension.ts` imports `vscode`.
+Requirements changed by the feedback:
+- FR-006 (TypeScript files never staged, count in the preview summary and the log): met. The count line is added to `summary` at `src/extension.ts:1284-1288`; that summary goes to the output log on every run and is the detail of the confirmation. The line itself has no automated test and was not seen in the smoke, whose project has no TypeScript files.
+- Feedback point 3 (reserved names at the top level only): met, `n === name && SKIPPED.includes(name)` in `stage()`; tests "stage(): …" and "dist mode never stages secrets…" (`vendor/dist/inner.js` is deployed, `test/` and `localService/` are not).
+- SC-001 as reworded: met by the fixture. FR-013: met, `package.json` is unchanged.
 
-Evidence limits in the final round:
-- There is no `ui-smoke.md` in `round-2/`. The only UI run is the round-1 smoke, which predates the round-2 changes to `run()` (pinned source, retry reference) and covered the question and one build-files preview.
-- `test/host.cjs` was changed (three applications, one more scripted answer) and has never been run.
-
-## For the human
-Decide how TypeScript sources in the build output are handled, then send the job back or merge it:
-
-1. Merge as it is, and document that TypeScript projects must set `omitTSFromBuildResult: true` for `ui5-tooling-transpile` in `ui5.yaml`. SC-001 then needs rewording ("one more project setting").
-2. Leave `.ts` files out of the upload without stopping, as `.d.ts` files are today. This changes FR-006 from "stop" to "never staged".
-3. Add the explicit opt-out that FR-006 mentions.
-
-Whichever you choose, a TypeScript fixture would prove it. It needs `ui5-tooling-transpile` as a development dependency of the test fixture (not a runtime dependency of the extension); say whether that is acceptable.
-
-Two smaller points to confirm while you are there:
-- Build files skip folders named `dist`, `node_modules` and `coverage` at any depth, as well as the `test/` and `localService/` you asked for. A build that bundles npm modules can write a path such as `thirdparty/<package>/dist/x.js`; that file is left out without a message and the app would fail at run time. Source-files mode has the same rule.
-- Run `npm run host` once on a desktop before release.
-
-Files: `src/build.ts` (`stage()`, lines 150-195, and `SKIPPED` at line 63), `USER-GUIDE.md` lines 39 and 59, `specs/014-dist-build-mode/spec.md` (FR-006, SC-001), `factory/jobs/014-dist-build-mode/round-2/review-code.md`.
+For the owner when reviewing the branch, none of it blocking:
+- Confirm or reverse the orchestrator's choice for FR-006. With it, a default `ui5-tooling-transpile` project should deploy, but no such project has been built or deployed, in Simulation or live.
+- In build files, a folder named `test`, `node_modules`, `dist` or `coverage` below the top level is now uploaded. That is what lets bundled dependencies through; it also uploads a nested `test/` folder if the build writes one. The user guide says so.
+- `test/host.cjs` was changed in round 1 and has never been run. Run `npm run host` once on a desktop before release.
+- `preloadExclude` with a folder pattern does not cover files in subfolders, and the run then stops with "Preload exclusion not applied". It affects source files too and is outside this job; it deserves its own job.
+- Minor, from the reviews: `SECRET` also drops names such as `model.env.js`; a `-dbg.js.map` is staged with debug sources off and maps on; the row tooltip shows the saved choice, not the configuration; a forced preview after Full continues as incremental.
