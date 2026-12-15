@@ -839,12 +839,8 @@ test("description: what is not displayed is refused, in both project files", asy
     "2029", // paragraph separator
     "061C", // Arabic letter mark
     "200B", // zero width space
-    "200C",
-    "200D",
     "2060", // word joiner
-    "00AD", // soft hyphen
     "FEFF",
-    "FE0F", // variation selector
     "D800", // half of a surrogate pair
     "DC00",
   ];
@@ -874,6 +870,9 @@ test("description: what is not displayed is refused, in both project files", asy
     "出張経費の承認",
     "طلبات الشراء",
     "Orders 📦",
+    "می\u200cخواهم", // zero width non-joiner, ordinary in Persian
+    "Team 👩\u200d💻 ❤\ufe0f", // joiner and variation selector
+    "Trans\u00adport", // soft hyphen
     "x".repeat(60),
     " padded ",
     "3rd party: orders & returns, 100% <new>",

@@ -180,13 +180,15 @@ export const RULES = {
   bsp: (x: string) => void bspName(x.toUpperCase()),
   package: (x: string) => void packageName(x.toUpperCase()),
   // A typed description cannot hold control or direction characters. Nor
-  // what FORMAT names (not displayed) or half of a surrogate pair.
+  // what FORMAT names (not displayed) or half of a surrogate pair. The joiners,
+  // the soft hyphen and the variation selectors stay: Persian text and emoji
+  // sequences are written with them.
   description: (x: string) =>
     check(
       !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(
         bspDescription(x),
       ) &&
-        !FORMAT.test(x) &&
+        !FORMAT.test(x.replace(/[\u00ad\u200c\u200d\ufe00-\ufe0f]/g, "")) &&
         !/\p{Cs}/u.test(x),
       "",
     ),

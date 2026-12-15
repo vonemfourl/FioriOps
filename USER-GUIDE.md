@@ -245,7 +245,7 @@ All keys are optional. A file without them behaves as before.
 
 - `bsp`: the BSP application name. Up to 15 letters, digits and underscores, optionally after a `/NAMESPACE/` prefix. Proposed as the BSP name.
 - `package`: the ABAP package, for example `"ZFIORI_PKG"` or `"$TMP"`. Proposed for a new BSP. An existing BSP keeps the package it has on SAP, whatever the file says.
-- `description`: 1 to 60 characters on one line, without control or direction characters and without characters that are not displayed (zero-width characters, soft hyphen, line and paragraph separators). Proposed as the description when the BSP is created.
+- `description`: 1 to 60 characters on one line, without control or direction characters and without zero-width spaces, word joiners or line and paragraph separators (the joiners used in Persian text and in emoji, the soft hyphen and variation selectors are allowed). Proposed as the description when the BSP is created.
 - `client`: three digits in quotes, for example `"100"`. Saved connections with this client are listed first.
 - `language`: a two-letter language key such as `"EN"`. It is checked and accepted, but nothing uses it yet: the sign-in and the requests to SAP do not send a language.
 
