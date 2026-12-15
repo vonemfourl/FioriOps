@@ -27,17 +27,45 @@ serve() { # a new server and a new copy of the sample project: every run starts 
   pid=$!; sleep 6
 }
 trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true' EXIT
+# The inline clip for the README: 960 pixels wide, 8 frames a second, no sound, last frame held 2 s.
+gif() {
+  ffmpeg -loglevel error -y -i "$1" -filter_complex \
+    "tpad=stop_mode=clone:stop_duration=2,fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" \
+    "${1%.mp4}.gif"
+}
 for c in "${clips[@]}"; do
-  id=$($T new "FDM demo $c" --session fdm-demo | grep -o 'its id is [a-z0-9]*' | awk '{print $4}')
+  # REUSE="<film>=<video id> ..." cuts the feature clips from a take that exists, without shooting.
+  id=$(for r in ${REUSE:-}; do [ "${r%%=*}" = "$c" ] && echo "${r#*=}"; done || true)
   V=$HOME/.product-demo/videos/$id
-  sed "s#__WS__#$WS#g; s#127.0.0.1:8392#127.0.0.1:$PORT#g" "$R/docs/demo/films/$c.film.json" >"$V/film.json"
-  cp "$R/docs/demo/films/look.json" "$V/look.json"
-  serve; $T rehearse "$id" | tail -1
-  serve; $T shoot "$id" | tail -1
-  $T cut "$id" --out "$R/docs/demo/$c.mp4" | tail -1
-  # The inline clip for the README: 960 pixels wide, 8 frames a second, no sound.
-  ffmpeg -loglevel error -y -i "$R/docs/demo/$c.mp4" -filter_complex \
-    "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" \
-    "$R/docs/demo/$c.gif"
-  ls -la "$R/docs/demo/$c.mp4" "$R/docs/demo/$c.gif"
+  if [ -z "$id" ]; then
+    id=$($T new "FDM demo $c" --session fdm-demo | grep -o 'its id is [a-z0-9]*' | awk '{print $4}')
+    V=$HOME/.product-demo/videos/$id
+    sed "s#__WS__#$WS#g; s#127.0.0.1:8392#127.0.0.1:$PORT#g" "$R/docs/demo/films/$c.film.json" >"$V/film.json"
+    cp "$R/docs/demo/films/look.json" "$V/look.json"
+    serve; $T rehearse "$id" | tail -1
+    serve; $T shoot "$id" | tail -1
+    # The whole walkthrough, as video only.
+    $T cut "$id" --out "$R/docs/demo/$c.mp4" | tail -1
+  fi
+  # One short clip per feature, cut from the same take (films/clips.json).
+  cp "$V/film.json" "$V/film.whole.json"
+  for n in $(node -e 'for (const k of require(process.argv[1])[process.argv[2]] ?? []) console.log(k.name)' "$R/docs/demo/films/clips.json" "$c"); do
+    node -e '
+      const [, clips, film, c, n] = process.argv, fs = require("fs");
+      const k = require(clips)[c].find((x) => x.name === n), f = JSON.parse(fs.readFileSync(film.replace(".json", ".whole.json")));
+      const sp = Object.entries(k.speed ?? {}).map(([r, by]) => [...r.split("-").map(Number), by]);
+      f.steps.forEach((s, i) => {
+        delete s.cut; delete s.speed;
+        if (i + 1 < k.steps[0] || i + 1 > k.steps[1]) s.cut = true;
+        else for (const [a, b, by] of sp) if (i + 1 >= a && i + 1 <= b && !s.highlight) s.speed = by;
+      });
+      const whole = JSON.parse(fs.readFileSync(film.replace(".json", ".whole.json")));
+      f.steps.forEach((s, i) => { if (!s.cut && !s.speed && whole.steps[i].speed) s.speed = whole.steps[i].speed; });
+      fs.writeFileSync(film, JSON.stringify(f, null, 1));
+    ' "$R/docs/demo/films/clips.json" "$V/film.json" "$c" "$n"
+    $T cut "$id" --out "$R/docs/demo/$n.mp4" | tail -1
+    gif "$R/docs/demo/$n.mp4"
+    ls -la "$R/docs/demo/$n.mp4" "$R/docs/demo/$n.gif"
+  done
+  mv "$V/film.whole.json" "$V/film.json"
 done

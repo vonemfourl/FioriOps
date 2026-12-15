@@ -1,0 +1,10 @@
+{
+  "01-first-run-simulation": [
+    { "name": "preview-before-you-deploy", "steps": [1, 12], "speed": { "3-10": 2 } },
+    { "name": "deploy-and-verify", "steps": [13, 15] }
+  ],
+  "02-deploy-only-what-changed": [
+    { "name": "only-what-changed", "steps": [15, 24], "speed": { "15-23": 2 } },
+    { "name": "compare-with-sap", "steps": [25, 26] }
+  ]
+}

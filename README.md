@@ -12,15 +12,33 @@ This extension is an independent project. It is not affiliated with, sponsored b
 
 ## See it in action
 
-Both clips were recorded in Simulation with a sample project. No SAP system is shown.
+One short clip per feature, recorded in Simulation with a sample project. No SAP system is shown.
 
-![First run in Simulation: the preview lists the files, one confirmation, deployed and verified](docs/demo/01-first-run-simulation.gif)
+### Preview before you deploy
 
-_First run in Simulation: choose the target, check the list of files, confirm, deployed and verified._
+![Choose the target and the app, then check the list of files before anything is written](docs/demo/preview-before-you-deploy.gif)
 
-![After editing one file, the preview lists only the files that differ; compare with the copy on SAP, then deploy](docs/demo/02-deploy-only-what-changed.gif)
+_Choose the target, the package and the application, then check the list of files. Nothing has been sent yet._
 
-_Deploy only what changed (Simulation): edit one file, preview the two files that differ, compare with the copy on SAP, deploy._
+### Deploy and verify
+
+![One confirmation, then every file is written and read back: deployed and verified](docs/demo/deploy-and-verify.gif)
+
+_One confirmation, then each file is written and read back: deployed and verified._
+
+### Deploy only what changed
+
+![After editing one file, the preview lists only the two files that differ](docs/demo/only-what-changed.gif)
+
+_Edit one file after a deployment: the preview lists the 2 files that differ, the other 10 stay untouched._
+
+### Compare with the copy on SAP
+
+![A side-by-side comparison of the local file with its copy on the simulated SAP system](docs/demo/compare-with-sap.gif)
+
+_Open any changed file next to its copy on the system before you deploy it (here the simulated system)._
+
+The clips are cut from two longer walkthroughs; those are in the repository under `docs/demo` as video files.
 
 ## Why use it, and when not to
 
