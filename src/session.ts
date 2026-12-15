@@ -7,6 +7,8 @@ import {
   TRANSPORT_CREATE,
   TRANSPORT_CREATE_TYPE,
 } from "./cts";
+import { PACKAGE_RE } from "./filestore";
+import { tokens } from "./xml";
 export type Profile = {
   id: string;
   name: string;
@@ -352,12 +354,26 @@ export class SapSession {
         encodeURIComponent(prefix) +
         "*",
     );
-    return [
-      ...xml.matchAll(
-        /<[^<>]*?objectReference\s[^<>]*?\bname="([A-Z0-9_$/]+)"/g,
-      ),
-    ].map((m) => m[1]);
+    return parseSearch(xml);
   }
+}
+export const MAX_SEARCH_BYTES = 1024 * 1024;
+/**
+ * Package names of a quick search answer, read with the linear tokenizer.
+ * Anything that is not a package name is left out; an answer over 1 MiB or
+ * one that is not well-formed rejects.
+ */
+export function parseSearch(xml: string) {
+  check(xml.length <= MAX_SEARCH_BYTES, "Response too large");
+  const found: string[] = [];
+  for (const t of tokens(xml))
+    if (
+      t.kind === "open" &&
+      t.name === "objectReference" &&
+      PACKAGE_RE.test(t.attrs.name ?? "")
+    )
+      found.push(t.attrs.name);
+  return found;
 }
 export function message(e: unknown) {
   const s = e instanceof Error ? e.message : "";
