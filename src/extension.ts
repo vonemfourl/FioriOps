@@ -6,20 +6,26 @@ import { promisify } from "node:util";
 import { prepare, check, isText, snapshot, Files, Cancelled } from "./build";
 import {
   CONFIG_FILE,
+  DEPLOY_FILE,
   DeployConfig,
+  Detected,
   Shared,
   Source,
-  byClient,
+  byTarget,
   deviations,
+  expects,
   hint,
   leading,
   loadConfig,
+  matched,
+  propose,
   reuses,
   seenAfter,
   settle,
   sourceSwitched,
   stale,
 } from "./config";
+import { logged, readTarget } from "./ui5deploy";
 import { launchOptions } from "./launch";
 import { diagnose as report } from "./diagnostics";
 import {
@@ -708,8 +714,10 @@ export function activate(ctx: v.ExtensionContext) {
     root: string,
     known?: string,
     config?: DeployConfig,
+    detected: Detected = {},
   ) {
-    // The name used last on this system, or the one fdm.config.json names.
+    // The name used last on this system, or the one fdm.config.json names,
+    // or else the one of ui5-deploy.yaml.
     // The file counts as seen only by the choice of that name on this system.
     const remembered = state.get<string>("bsp" + p.id + root);
     const sel = state.get<Selection>("sel" + root);
@@ -720,6 +728,7 @@ export function activate(ctx: v.ExtensionContext) {
         sel?.profile === p.id && sel.bsp === remembered
           ? sel.seen?.bsp
           : undefined,
+      detected: detected.bsp,
     });
     const name = (
       known ??
@@ -745,7 +754,7 @@ export function activate(ctx: v.ExtensionContext) {
     s: SapSession,
     p: Profile,
     bsp: string,
-    proposed?: string,
+    proposed: { value?: string; from: string },
   ) {
     const ENTER = "$(edit) Enter package name…";
     const SEARCH = "$(search) Search packages on SAP…";
@@ -763,8 +772,9 @@ export function activate(ctx: v.ExtensionContext) {
                 description: "local objects, never transported",
               },
             ],
-            proposed,
+            proposed.value,
             (label) => ({ label, description: "" }),
+            proposed.from,
           ),
           { label: ENTER, alwaysShow: true },
           { label: SEARCH, alwaysShow: true },
@@ -810,6 +820,9 @@ export function activate(ctx: v.ExtensionContext) {
     bsp: string,
     previous: string | undefined,
     silent: boolean,
+    // From ui5-deploy.yaml: marks a listed request or fills the number box.
+    // It never answers the question.
+    proposed?: string,
   ) {
     const c = await w.withProgress(
       {
@@ -841,7 +854,8 @@ export function activate(ctx: v.ExtensionContext) {
           ...[...c.requests]
             .sort(
               (a, b) =>
-                Number(b.number === previous) - Number(a.number === previous),
+                Number(b.number === previous) - Number(a.number === previous) ||
+                Number(b.number === proposed) - Number(a.number === proposed),
             )
             .map((r) => ({
               label: r.number,
@@ -850,6 +864,7 @@ export function activate(ctx: v.ExtensionContext) {
                 r.owner,
                 r.target ? "target " + r.target : "",
                 r.number === previous ? "used last time" : "",
+                r.number === proposed ? "from " + DEPLOY_FILE : "",
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -900,7 +915,13 @@ export function activate(ctx: v.ExtensionContext) {
     }
     const n =
       choice === ENTER
-        ? (await input("Transport request number, for example D01K900123"))
+        ? (
+            await input(
+              "Transport request number, for example D01K900123" +
+                hint(settle({ detected: proposed })),
+              proposed,
+            )
+          )
             .trim()
             .toUpperCase()
         : choice;
@@ -915,8 +936,9 @@ export function activate(ctx: v.ExtensionContext) {
     reuse: Selection | undefined,
     needsRequest: boolean,
     config: DeployConfig,
+    detected: Detected,
   ) {
-    const app = await chooseLiveBsp(s, p, root, reuse?.bsp, config);
+    const app = await chooseLiveBsp(s, p, root, reuse?.bsp, config, detected);
     const bsp = app.label;
     // An existing BSP keeps its package; only a new one is placed by the user.
     const actual = app.exists ? await bspPackage(s, bsp) : undefined;
@@ -924,7 +946,12 @@ export function activate(ctx: v.ExtensionContext) {
     const pkg =
       actual ??
       ((reuse?.bsp === bsp && reuse.pkg) || undefined) ??
-      (await choosePackage(s, p, bsp, config.package));
+      (await choosePackage(
+        s,
+        p,
+        bsp,
+        propose(config.package, detected.package),
+      ));
     // Preview and baseline adoption write nothing, so they need no request;
     // the request is chosen when deploying.
     const request = needsRequest
@@ -936,6 +963,7 @@ export function activate(ctx: v.ExtensionContext) {
           (reuse?.pkg === pkg && reuse.request) ||
             g.get<string>("req" + p.id + pkg),
           Boolean(reuse),
+          detected.transport,
         )
       : "";
     return { bsp, pkg, request, exists: app.exists };
@@ -1005,22 +1033,24 @@ export function activate(ctx: v.ExtensionContext) {
         : await pick("Choose the application", roots);
     // Read before any SAP request, so an invalid file stops the run here.
     const config = await loadConfig(root);
-    // Connections of the client fdm.config.json names come first.
-    const systems = byClient(
+    // ui5-deploy.yaml only adds proposals where fdm.config.json names nothing
+    // and nothing is remembered: it is not part of `config`, so it never
+    // makes a remembered choice stale and never changes the target of a run
+    // that asks nothing. A file that cannot be used costs one log line.
+    const deployFile = await readTarget(root);
+    const detected = deployFile.found ?? {};
+    // Connections at the address ui5-deploy.yaml names come first, then the
+    // ones of the client: the one fdm.config.json names, or else the YAML's.
+    const client = config.client ?? detected.client;
+    const systems = byTarget(
       profiles().sort(
         (a, b) =>
           Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
       ),
-      config.client,
+      client,
+      detected.url,
     );
-    const expected =
-      config.client === undefined ||
-      systems.some((x) => x.client === config.client)
-        ? undefined
-        : CONFIG_FILE +
-          " expects client " +
-          config.client +
-          "; no saved connection has it";
+    const expected = expects(systems, config.client, detected);
     // Row buttons and "Deploy" after a preview reuse the last choices for this
     // application; the confirmation dialog still shows all of them.
     const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
@@ -1045,6 +1075,10 @@ export function activate(ctx: v.ExtensionContext) {
         )
       : [];
     const reuse = reuses(op === "retry", changed) ? known : undefined;
+    // A run that reuses the remembered target does not ask for one, so the
+    // line that names the proposals is left out there.
+    for (const note of logged(deployFile.notes, !reuse))
+      output.appendLine(note);
     if (known && !reuse)
       void w.showInformationMessage(
         CONFIG_FILE +
@@ -1064,10 +1098,7 @@ export function activate(ctx: v.ExtensionContext) {
               ...systems.map((p) => ({
                 label: p.name + " " + p.client,
                 description: new URL(p.url).host + " · " + p.user,
-                detail:
-                  p.client === config.client
-                    ? "client " + p.client + " from " + CONFIG_FILE
-                    : undefined,
+                detail: matched(p, config.client, detected),
                 id: p.id,
               })),
               {
@@ -1118,17 +1149,25 @@ export function activate(ctx: v.ExtensionContext) {
           reuse,
           !["preview", "reconcile"].includes(op),
           config,
+          detected,
         )
       : undefined;
+    const pkgFile = propose(config.package, detected.package),
+      bspFile = propose(config.bsp, detected.bsp);
     const pkg =
       chosen?.pkg ??
       reuse?.pkg ??
       required(
         await w.showQuickPick(
-          leading(packages, config.package, (label) => ({
-            label,
-            description: "",
-          })),
+          leading(
+            packages,
+            pkgFile.value,
+            (label) => ({
+              label,
+              description: "",
+            }),
+            pkgFile.from,
+          ),
           { title: "Simulation · package", matchOnDescription: true },
         ),
       ).label;
@@ -1154,7 +1193,9 @@ export function activate(ctx: v.ExtensionContext) {
           [
             ...leading(
               catalog().filter((x) => x.pkg === pkg),
-              config.bsp,
+              bspFile.value,
+              undefined,
+              bspFile.from,
             ),
             {
               label: "New BSP",
@@ -1162,9 +1203,11 @@ export function activate(ctx: v.ExtensionContext) {
               pkg,
               // The name the next box proposes, unless it is listed above.
               detail:
-                config.bsp &&
-                !catalog().some((x) => x.label === config.bsp && x.pkg === pkg)
-                  ? config.bsp + " from " + CONFIG_FILE
+                bspFile.value &&
+                !catalog().some(
+                  (x) => x.label === bspFile.value && x.pkg === pkg,
+                )
+                  ? bspFile.value + " from " + bspFile.from
                   : undefined,
             },
           ],
@@ -1179,8 +1222,8 @@ export function activate(ctx: v.ExtensionContext) {
             reuse?.bsp ??
             (await input(
               "New BSP name (Z…, up to 15 characters)" +
-                hint(settle({ file: config.bsp })),
-              config.bsp,
+                hint(settle({ file: config.bsp, detected: detected.bsp })),
+              bspFile.value,
             ))
           ).toUpperCase()
         : existing.label;
@@ -1196,8 +1239,13 @@ export function activate(ctx: v.ExtensionContext) {
           "Description for the new BSP " +
             bsp +
             " (max 60 characters)" +
-            hint(settle({ file: config.description })),
-          config.description,
+            hint(
+              settle({
+                file: config.description,
+                detected: detected.description,
+              }),
+            ),
+          config.description ?? detected.description,
         ))
       : existing.description;
     await state.update("sel" + root, {

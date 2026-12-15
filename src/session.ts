@@ -21,11 +21,14 @@ export type Profile = {
   ca: string;
 };
 export const CLIENT_RE = /^\d{3}$/;
+/** True for an HTTPS origin without trailing slash; throws for no URL. */
+export function httpsOrigin(url: string) {
+  const u = new URL(url);
+  return u.protocol === "https:" && u.origin === url;
+}
 export function validate(p: Profile) {
-  const u = new URL(p.url);
   check(
-    u.protocol === "https:" &&
-      u.origin === p.url &&
+    httpsOrigin(p.url) &&
       CLIENT_RE.test(p.client) &&
       p.user &&
       !p.user.includes(":") &&

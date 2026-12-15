@@ -245,7 +245,7 @@ All keys are optional. A file without them behaves as before.
 
 - `bsp`: the BSP application name. Up to 15 letters, digits and underscores, optionally after a `/NAMESPACE/` prefix. Proposed as the BSP name.
 - `package`: the ABAP package, for example `"ZFIORI_PKG"` or `"$TMP"`. Proposed for a new BSP. An existing BSP keeps the package it has on SAP, whatever the file says.
-- `description`: 1 to 60 characters on one line, without control characters. Proposed as the description when the BSP is created.
+- `description`: 1 to 60 characters on one line, without control or direction characters and without zero-width spaces, word joiners or line and paragraph separators (the joiners used in Persian text and in emoji, the soft hyphen and variation selectors are allowed). Proposed as the description when the BSP is created.
 - `client`: three digits in quotes, for example `"100"`. Saved connections with this client are listed first.
 - `language`: a two-letter language key such as `"EN"`. It is checked and accepted, but nothing uses it yet: the sign-in and the requests to SAP do not send a language.
 
@@ -283,6 +283,60 @@ If you deliberately keep a target other than the one in the file, every summary 
 Changing any value in the file changes the build fingerprint, like every change to this file, so the next run uploads Component-preload.js again.
 
 The rules behind the proposals are unit-tested, and the dialog was tried in Simulation. The connection list and the live prompts rest on the unit-tested rules only; they have not been run against a live SAP system.
+
+## Target detected from ui5-deploy.yaml
+
+A project created with the SAP Fiori generator usually holds a `ui5-deploy.yaml` next to `ui5.yaml`, with a `deploy-to-abap` task that names the target. When a preview or a deployment starts, the extension reads that file and proposes its values, so that you do not type them again. Nothing has to be set up, and the file is never changed.
+
+```yaml
+builder:
+  customTasks:
+    - name: deploy-to-abap
+      afterTask: generateCachebusterInfo
+      configuration:
+        target:
+          url: https://sap.example.com:44300
+          client: "200"
+        app:
+          name: ZTRAVEL_APP
+          description: Travel approvals
+          package: ZFIORI
+          transport: DEVK900123
+```
+
+### What is read
+
+Six values of the first `deploy-to-abap` task under `builder.customTasks`, and nothing else:
+
+- `configuration.app.name`: proposed as the BSP application name. The box says "Proposed by ui5-deploy.yaml".
+- `configuration.app.package`: the first entry of the package list for a new BSP, marked "from ui5-deploy.yaml".
+- `configuration.app.description`: proposed as the description of a new BSP.
+- `configuration.target.url` and `configuration.target.client`: saved connections with exactly this address and this client are listed first under **Deploy to which system?**, marked "address and client 200 from ui5-deploy.yaml"; then the other connections of that client. If no saved connection matches, the list is as before and the box says "ui5-deploy.yaml names sap.example.com:44300 client 200; no saved connection matches it". No connection is created or changed: add one with **Add SAP Connection**.
+- `configuration.app.transport`: used only where the dialog already asks for a transport request. A request with this number in the list SAP offers is marked "from ui5-deploy.yaml" and listed after the one used last time, and the box behind **Enter transport request number…** holds the number. It never answers the question, and it does not switch on deployment to transportable packages, which is switched off in this version.
+
+The same proposals appear in Simulation for the package, the BSP name and the description.
+
+Each value is checked with the rules for a typed value: the address must be an HTTPS origin without a path or trailing slash, written as a connection has it (`https://host` or `https://host:port`), with a host of letters, digits, dots and hyphens only; the client three digits; name, package, description and transport request as the dialog accepts them. Name, package and transport request are used in upper case. A value that starts with `env:` (a reference to an environment variable) fails for every key. A value that fails is left out, the others are still proposed, and the FioriOps output names the key, not the content: "ui5-deploy.yaml: invalid configuration.target.client ignored". Write the client in quotes (`"200"`): an unquoted client with a leading zero, such as `001`, is left out, because YAML readers do not agree on what it means.
+
+### What is not read or used
+
+- `credentials`, `username`, `password` (also `env:` references) and `destination`: the reader throws these values away while it reads the file. They are not kept, stored, logged or shown. Sign-in data belongs to the connection.
+- `exclude`, and every other setting of the task or the file. Exclusions are set in `fdm.config.json`.
+- `.nwabaprc` and the deployer section of `package.json`.
+- With several `deploy-to-abap` tasks the first is used, and the output says so.
+
+The file is read by a small reader inside the extension, not by the project's tooling, and nothing from the project is run for it. It understands the YAML the generator writes: nested keys, lists, plain and quoted values on one line, comments, and simple lists in brackets such as `[a, b]`. A file that uses anything else anywhere (anchors and aliases, tags, block text with `|` or `>`, `{ … }`, values over several lines, tab characters, several documents, a key twice) is ignored as a whole, with one line in the output such as "ui5-deploy.yaml ignored: not understood (line 12). Only plain block YAML without anchors, tags or tabs is read." Nothing is guessed from such a file. The same applies to a file larger than 64 KiB, a file that is a link, and a file without a `deploy-to-abap` task. In each case the run continues as if the file were not there.
+
+### Which value is used
+
+`ui5-deploy.yaml` is the weakest source. In the list under [Which value is used](#which-value-is-used) it stands between 3 and 4: below what you type, below the choice remembered for the application, and below `fdm.config.json`, which wins for every value it names (`bsp` over `app.name`, `package`, `description`, `client` over `target.client`).
+
+- A remembered choice is never replaced by it. The row buttons and **Deploy N files** keep using the remembered target without asking, also after `ui5-deploy.yaml` was changed; unlike a changed `fdm.config.json`, a changed `ui5-deploy.yaml` does not make the dialog ask again. Its values appear where the dialog asks and nothing is remembered: on the first run for an application, or for a question you have not answered on that system before.
+- **Continue Deployment** and **Retry Interrupted Deployment** keep the target of the unfinished run.
+- No question, confirmation or check is skipped because of the file. The target that is deployed to is the one shown in the confirmation.
+- The summary line "fdm.config.json names …, not this target" is about `fdm.config.json` only; a target that differs from `ui5-deploy.yaml` is not reported.
+
+The reader and the rules behind the proposals are unit-tested with a file as the generator writes it. It was tried once, in Simulation in a browser-hosted editor (code-server): the package list, the BSP list, the BSP name and the description showed the file's values, and every prompt was still asked. It was not tried in a desktop editor or against a real SAP system. Not exercised there: the connection list ordered by the file's address and client, the transport prompt, a remembered choice and a retry; only the rules behind them are unit-tested. No file written by a real generator run is recorded in the tests.
 
 ## File policy
 

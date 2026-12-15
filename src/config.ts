@@ -22,9 +22,12 @@ import * as path from "node:path";
 import { check } from "./build";
 import { packageName } from "./cts";
 import { bspDescription, bspName } from "./filestore";
+import { FORMAT } from "./names";
 import { CLIENT_RE } from "./session";
 
 export const CONFIG_FILE = "fdm.config.json";
+/** Written by the SAP Fiori generator; read by src/ui5deploy.ts. */
+export const DEPLOY_FILE = "ui5-deploy.yaml";
 const MAX_PATTERNS = 200;
 export const SOURCES = ["webapp", "dist"] as const;
 export type Source = (typeof SOURCES)[number];
@@ -71,7 +74,6 @@ export const NO_CREDENTIALS =
   "Credentials must not be placed in " +
   CONFIG_FILE +
   "; use Add SAP Connection (SecretStorage)";
-const FROM_FILE = "from " + CONFIG_FILE;
 /** Semantic object, hyphen, action: letters, digits and underscores only. */
 export const FLP_INTENT = /^[A-Za-z0-9_]{1,30}-[A-Za-z0-9_]{1,60}$/;
 
@@ -169,6 +171,29 @@ export function matcher(patterns: string[]) {
 export function ui5Pattern(namespace: string, pattern: string) {
   return namespace + "/" + normalize(pattern);
 }
+/**
+ * The rules for the target values of a project file: each one throws for a
+ * value the wizard would not accept when typed. `bsp` and `package` are
+ * judged, and used, in upper case.
+ */
+export const RULES = {
+  bsp: (x: string) => void bspName(x.toUpperCase()),
+  package: (x: string) => void packageName(x.toUpperCase()),
+  // A typed description cannot hold control or direction characters. Nor
+  // what FORMAT names (not displayed) or half of a surrogate pair. The joiners,
+  // the soft hyphen and the variation selectors stay: Persian text and emoji
+  // sequences are written with them.
+  description: (x: string) =>
+    check(
+      !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(
+        bspDescription(x),
+      ) &&
+        !FORMAT.test(x.replace(/[\u00ad\u200c\u200d\ufe00-\ufe0f]/g, "")) &&
+        !/\p{Cs}/u.test(x),
+      "",
+    ),
+  client: (x: string) => check(CLIENT_RE.test(x), ""),
+};
 export async function loadConfig(root: string): Promise<DeployConfig> {
   let text: string;
   try {
@@ -247,32 +272,25 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     config.bsp = named(
       "bsp",
       "Use a BSP application name of up to 15 letters, digits and underscores, for example ZFIORI_TRAVEL.",
-      (x) => bspName(x.toUpperCase()),
+      RULES.bsp,
     ).toUpperCase();
   if (o.package !== undefined)
     config.package = named(
       "package",
       "Use an ABAP package name, for example ZFIORI_PKG or $TMP.",
-      (x) => packageName(x.toUpperCase()),
+      RULES.package,
     ).toUpperCase();
   if (o.description !== undefined)
     config.description = named(
       "description",
       "Use 1 to 60 characters on one line.",
-      // A typed description cannot hold control or direction characters.
-      (x) =>
-        check(
-          !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(
-            bspDescription(x),
-          ),
-          "",
-        ),
+      RULES.description,
     );
   if (o.client !== undefined)
     config.client = named(
       "client",
       'Use three digits in quotes, for example "100".',
-      (x) => check(CLIENT_RE.test(x), ""),
+      RULES.client,
     );
   if (o.language !== undefined)
     config.language = named(
@@ -295,24 +313,41 @@ export function shared(config: DeployConfig): Shared | undefined {
   for (const k of SHARED) if (config[k] !== undefined) s[k] = config[k];
   return Object.keys(s).length ? s : undefined;
 }
+/**
+ * What ui5-deploy.yaml names. Proposals of the lowest rank: they are never
+ * part of DeployConfig or Shared, so they never make a remembered choice
+ * stale and never appear as the file's target in a summary.
+ */
+export type Detected = {
+  /** HTTPS origin of the system, compared with the saved connections. */
+  url?: string;
+  client?: string;
+  bsp?: string;
+  package?: string;
+  description?: string;
+  transport?: string;
+};
 export type Choice = {
   value: string;
-  from: "typed" | "remembered" | "file" | "default";
+  from: "typed" | "remembered" | "file" | "yaml" | "default";
   /** The candidate that lost, when the remembered and the file's differ. */
   other?: string;
 };
 /**
  * One target value by precedence: what the user types or picks now, the
- * choice remembered for this application, the file, the default. A
+ * choice remembered for this application, the file, ui5-deploy.yaml
+ * (`detected`), the default. A
  * remembered choice only wins over the file while the file still says what
  * it said when the choice was made (`seen`): once the file names something
  * else, its value comes first and the remembered one is named next to it.
+ * A detected value has no such rule: it only fills a prompt nothing else fills.
  */
 export function settle(c: {
   typed?: string;
   remembered?: string;
   file?: string;
   seen?: string;
+  detected?: string;
   fallback?: string;
 }): Choice {
   if (c.typed) return { value: c.typed, from: "typed" };
@@ -322,6 +357,7 @@ export function settle(c: {
       : { value: c.remembered, from: "remembered", other: c.file };
   if (c.remembered) return { value: c.remembered, from: "remembered" };
   if (c.file) return { value: c.file, from: "file" };
+  if (c.detected) return { value: c.detected, from: "yaml" };
   return { value: c.fallback ?? "", from: "default" };
 }
 /** Addition to a prompt that says where its proposed value comes from. */
@@ -337,7 +373,9 @@ export function hint(c: Choice) {
       : ". Proposed by " + CONFIG_FILE
     : c.from === "remembered" && c.other
       ? ". Used last time; " + CONFIG_FILE + " names " + c.other
-      : "";
+      : c.from === "yaml"
+        ? ". Proposed by " + DEPLOY_FILE
+        : "";
 }
 /**
  * Keys whose value in the file changed since the remembered choices were made
@@ -397,16 +435,109 @@ export function byClient<T extends { client: string }>(
   ];
 }
 /**
+ * Connections that ui5-deploy.yaml points at first: the ones at its address
+ * (`url`), with `client` when one is named. Then as byClient() orders them.
+ * `client` is the one of fdm.config.json when that names one.
+ */
+export function byTarget<T extends { client: string; url: string }>(
+  list: T[],
+  client?: string,
+  url?: string,
+) {
+  const exact = (x: T) =>
+    url !== undefined &&
+    x.url === url &&
+    (client === undefined || x.client === client);
+  return [
+    ...list.filter(exact),
+    ...byClient(
+      list.filter((x) => !exact(x)),
+      client,
+    ),
+  ];
+}
+/** Why a connection is listed first, for its detail line. */
+export function matched(
+  p: { client: string; url: string },
+  file: string | undefined,
+  detected: Detected,
+) {
+  const client = file ?? detected.client,
+    address = detected.url !== undefined && p.url === detected.url;
+  if (client === undefined)
+    return address ? "address from " + DEPLOY_FILE : undefined;
+  if (p.client !== client) return undefined;
+  if (file !== undefined)
+    return (
+      "client " +
+      client +
+      " from " +
+      CONFIG_FILE +
+      (address ? " · address from " + DEPLOY_FILE : "")
+    );
+  return (
+    (address ? "address and client " : "client ") +
+    client +
+    " from " +
+    DEPLOY_FILE
+  );
+}
+/**
+ * Note for the connection list when no saved connection is the one a project
+ * file names. The client of fdm.config.json (`file`) comes first.
+ */
+export function expects(
+  list: { client: string; url: string }[],
+  file: string | undefined,
+  detected: Detected,
+) {
+  if (file !== undefined)
+    return list.some((x) => x.client === file)
+      ? undefined
+      : CONFIG_FILE +
+          " expects client " +
+          file +
+          "; no saved connection has it";
+  const { url, client } = detected;
+  if (url === undefined && client === undefined) return undefined;
+  if (
+    list.some(
+      (x) =>
+        (url === undefined || x.url === url) &&
+        (client === undefined || x.client === client),
+    )
+  )
+    return undefined;
+  return (
+    DEPLOY_FILE +
+    " names " +
+    [
+      url === undefined ? "" : new URL(url).host,
+      client ? "client " + client : "",
+    ]
+      .filter(Boolean)
+      .join(" ") +
+    "; no saved connection matches it"
+  );
+}
+/** A value to propose and the file it comes from: fdm.config.json first. */
+export function propose(file?: string, detected?: string) {
+  return file !== undefined
+    ? { value: file, from: CONFIG_FILE }
+    : { value: detected, from: DEPLOY_FILE };
+}
+/**
  * Quick pick items with the file's value first and marked. A value that is
- * not listed is added when `add` builds its item.
+ * not listed is added when `add` builds its item. `from` names the file.
  */
 export function leading<T extends { label: string }>(
   items: T[],
   label: string | undefined,
   add?: (label: string) => T,
+  from = CONFIG_FILE,
 ): (T & { detail?: string })[] {
   const hit = items.find((x) => x.label === label) ?? (label && add?.(label));
   return hit
-    ? [{ ...hit, detail: FROM_FILE }, ...items.filter((x) => x !== hit)]
+    ? [{ ...hit, detail: "from " + from }, ...items.filter((x) => x !== hit)]
     : items;
 }
