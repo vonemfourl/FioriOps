@@ -1550,7 +1550,7 @@ export function activate(ctx: v.ExtensionContext) {
       (bundle.left.length
         ? "\n" +
           plural(bundle.left.length, "file") +
-          " left out by name, never uploaded (project or tool configuration, node_modules, key or .env files; names in the Fiori Deploy output)"
+          " left out by name, never uploaded (project files, node_modules, key or .env files; names in the Fiori Deploy output)"
         : "") +
       (direct
         ? "\nCompared directly with the files on SAP (" +
