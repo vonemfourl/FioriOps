@@ -1,0 +1,78 @@
+
+> fiori-deploy-manager@0.2.0 lint
+> prettier --check src test/*.cjs && tsc --noEmit
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> fiori-deploy-manager@0.2.0 test
+> npm run build && node --test --test-reporter=spec test/*.test.cjs
+
+
+> fiori-deploy-manager@0.2.0 build
+> tsc
+
+✔ glob semantics: folder, any depth, single segment (1.289448ms)
+✔ config validation (11.54438ms)
+✔ real UI5 build: deploy exclusion and preload-only exclusion (2390.596689ms)
+✔ SHA-256 and traversal rejection (1.102397ms)
+✔ baseline isolation (0.245912ms)
+✔ real UI5 Elements build (807.534303ms)
+✔ 200 originals, binary, four-file delta, add, deletion, no changes and stale preview (4636.417779ms)
+✔ bad UI5 configuration stops preparation and symlinks blocked (183.35935ms)
+✔ missing baseline and third-party conflict block writes (0.446604ms)
+✔ transport task, release, mismatch and lock checks (0.323105ms)
+✔ partial failure, write-ahead journal and readback retry (0.70318ms)
+✔ lost acknowledgment reconciled by digest (0.275753ms)
+✔ config-only change forces preload, unchanged file drift blocks execution (0.222958ms)
+✔ failed ambiguous readback remains uncertain (0.14172ms)
+✔ final acknowledgment lost: reconcile matching state without repeating write (0.272923ms)
+✔ local package needs no request (1.603461ms)
+✔ transportable package lists modifiable requests (0.467632ms)
+✔ existing BSP locked in a request: that request, never its task (0.177023ms)
+✔ unknown package: SAP answers S with an empty DEVCLASS (0.278637ms)
+✔ error result shows SAP's message (0.218817ms)
+✔ request body: validated names, no injection (0.291811ms)
+✔ hostile answers: deep nesting refused, SAP text cleaned and bounded (0.291219ms)
+✔ a $ package is local only when SAP says so (1.085201ms)
+✔ create request: body like SAP tooling, number parsed, bad input refused (0.717241ms)
+✔ release gate: no transport request is created in this build (0.616911ms)
+✔ content URLs encode the full path once and reject traversal (0.868674ms)
+✔ listing parser rejects foreign and unsafe titles (2.054286ms)
+✔ fidelity classes (0.310571ms)
+✔ discovery parser keeps href, term, accept and templates (0.35741ms)
+✔ loopback inventory: recursive listing, raw binary bytes, absence and hostile feed (197.908161ms)
+✔ diagnostic report: collections, entity sets, fidelity tally and no secrets (185.108503ms)
+✔ index keeps a __proto__ file and hostile listings are rejected (2.83819ms)
+✔ scrub removes host strings and truncates (0.142271ms)
+✔ write guard: only POST/PUT under the filestore, conditional PUT needs a real ETag (1.004177ms)
+✔ stored mode from the ETag: timestamp = text, GUID = binary (0.234686ms)
+✔ import writes byte-exact files, scaffolding and the remote index (16.858824ms)
+✔ import refuses non-empty targets and missing apps, never overwrites (2.632211ms)
+✔ unsafe or colliding remote names are rejected before any write (1.738622ms)
+✔ build output is flagged (3.564162ms)
+✔ application catalogue parser: names, descriptions, hostile input (9.188158ms)
+✔ new BSP: create app, folders parent-first, files, preload last; then exact four-file delta (7.353667ms)
+✔ concurrent remote change between preview and write is refused, nothing overwritten (2.608288ms)
+✔ text files are stored as text (page fragments), binaries byte for byte (3.151317ms)
+✔ files stored as binary by an earlier version still update and verify (0.554519ms)
+✔ transportable package: every write carries the transport request (2.880773ms)
+✔ transport rules are checked before any write (0.648415ms)
+✔ $TMP writes carry no transport request (2.564133ms)
+✔ existing BSP in a transportable package is refused before any write (1.211735ms)
+✔ preview in a transportable package needs no request and can never write (0.4192ms)
+✔ release gate: the shipped constant is off and no setting overrides it (3.847472ms)
+✔ release gate: a transportable target is refused with zero writes (0.949623ms)
+✔ release gate: $TMP deployment still works (1.802147ms)
+✔ release gate: preview and baseline adoption of a transportable target still work (0.302017ms)
+✔ sensitive exception suppressed and insecure URL rejected (0.801496ms)
+✔ loopback TLS authentication, cookies, token, discovery, packages, denial and timeout (1138.374278ms)
+ℹ tests 55
+ℹ suites 0
+ℹ pass 55
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5687.089121
+checks passed
