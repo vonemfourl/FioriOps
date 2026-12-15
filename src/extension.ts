@@ -39,6 +39,7 @@ import {
   transportCheck,
 } from "./cts";
 import { importBsp } from "./importer";
+import { guard, outermost, plain, printable } from "./names";
 import {
   Cache,
   GONE,
@@ -71,13 +72,17 @@ import {
   cancelText,
   simPace,
 } from "./core";
-let w = v.window;
+// Every notification text passes plain(): see guard() in src/names.ts.
+let w = guard(v.window);
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
-/** User-facing text: known messages verbatim, everything else generic. */
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Too many files to pull at once|Too large to pull at once|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
+/**
+ * User-facing text: known messages as one plain line (SHOWN matches by
+ * prefix, so what follows may hold a value), everything else generic.
+ */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
-    ? e.message.slice(0, 300)
+    ? plain(e.message, 300)
     : message(e);
 }
 const cancel = Symbol();
@@ -224,15 +229,18 @@ const kb = (bytes: number) =>
 const plural = (n: number, word: string) =>
   n + " " + word + (n === 1 ? "" : "s");
 export async function projects() {
-  return (
-    await v.workspace.findFiles(
-      "**/webapp/manifest.json",
-      "**/{node_modules,dist,.git,coverage}/**",
+  // A manifest inside another application's webapp/ is not an application.
+  return outermost(
+    (
+      await v.workspace.findFiles(
+        "**/webapp/manifest.json",
+        "**/{node_modules,dist,.git,coverage}/**",
+      )
     )
-  )
-    .filter((u) => u.scheme === "file")
-    .map((u) => dirname(dirname(u.fsPath)))
-    .sort();
+      .filter((u) => u.scheme === "file")
+      .map((u) => dirname(dirname(u.fsPath)))
+      .sort(),
+  );
 }
 export function activate(ctx: v.ExtensionContext) {
   const output = w.createOutputChannel("Fiori Deploy");
@@ -618,16 +626,31 @@ export function activate(ctx: v.ExtensionContext) {
         "\nNothing on SAP is changed. Existing local files are never overwritten.",
     );
     const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
-    const r = await w.withProgress(
-      {
-        location: v.ProgressLocation.Notification,
-        title: "Importing " + bsp,
-      },
-      (progress) =>
-        importBsp(s, bsp, advertised, folder.fsPath, (done, total) =>
-          progress.report({ message: done + "/" + total }),
-        ),
-    );
+    const r = await Promise.resolve(
+      w.withProgress(
+        {
+          location: v.ProgressLocation.Notification,
+          title: "Importing " + bsp,
+          cancellable: true,
+        },
+        (progress, token) =>
+          importBsp(
+            s,
+            bsp,
+            advertised,
+            folder.fsPath,
+            (done, total) => progress.report({ message: done + "/" + total }),
+            undefined,
+            () => token.isCancellationRequested,
+          ),
+      ),
+    ).catch((e) => {
+      if (!(e instanceof Cancelled)) throw e;
+      output.appendLine(
+        "Import of " + bsp + " cancelled. What was written was removed.",
+      );
+      throw cancel;
+    });
     // The imported bytes are exactly the remote state: record them as the
     // baseline so the first Incremental deployment sends only real changes.
     const target = {
@@ -651,6 +674,11 @@ export function activate(ctx: v.ExtensionContext) {
         r.generated.length
           ? "Generated • " + r.generated.join(", ") + " (run npm install)"
           : "No manifest.json with sap.app.id: add ui5.yaml and package.json yourself",
+        r.skipped.length
+          ? "Not imported • " +
+            r.skipped.map((n) => printable(n, 60)).join(", ") +
+            " (settings files of SAP's repository tooling; they stay on SAP)"
+          : "",
         r.built
           ? "Note • The BSP contains build output (-dbg.js files). Its JS files are likely minified; originals are not stored on SAP."
           : "",
@@ -1519,6 +1547,11 @@ export function activate(ctx: v.ExtensionContext) {
           plural(bundle.omitted.length, "TypeScript file") +
           " in the build output left out, never uploaded"
         : "") +
+      (bundle.left.length
+        ? "\n" +
+          plural(bundle.left.length, "file") +
+          " left out by name, never uploaded (project files, node_modules, key or .env files; names in the Fiori Deploy output)"
+        : "") +
       (direct
         ? "\nCompared directly with the files on SAP (" +
           (op === "retry"
@@ -1551,6 +1584,12 @@ export function activate(ctx: v.ExtensionContext) {
           : "") +
         (p.deleted.length
           ? "\n" + p.deleted.map((n) => "  kept on SAP  " + n).join("\n")
+          : "") +
+        (bundle.left.length
+          ? "\n" +
+            bundle.left
+              .map((n) => "  left out by name  " + printable(n))
+              .join("\n")
           : ""),
     );
     counts.set(root, p.upload.length);
@@ -1996,17 +2035,18 @@ export function activate(ctx: v.ExtensionContext) {
     );
     check(
       !dirty,
-      "Save or revert your changes first: webapp/" + dirty?.name.slice(0, 120),
+      "Save or revert your changes first: webapp/" +
+        printable(dirty?.name ?? ""),
     );
     const changed = items.filter((i) => i.changed).map((i) => i.name);
     // Generated, or deleted on SAP: nothing there to pull.
     const left = all ? pv.conflicts.length - names.length : 0;
-    output.appendLine(
-      "\nPull from " + from + " · " + listing(items, items.length),
-    );
+    output.appendLine("\nPull from " + from + " · " + listing(items));
     await confirm(
       "Pull " +
-        (items.length === 1 ? items[0].name : plural(items.length, "file")) +
+        (items.length === 1
+          ? printable(items[0].name)
+          : plural(items.length, "file")) +
         " from " +
         (pv.sim ? "simulated SAP" : "SAP") +
         "?",
@@ -2014,13 +2054,13 @@ export function activate(ctx: v.ExtensionContext) {
         from +
         ". Nothing on SAP is changed.\n\n" +
         listing(items) +
-        (items.length > 20
-          ? "\n\nThe full list is in the Fiori Deploy output."
-          : "") +
         "\n\nEach file is written exactly as it is stored on SAP, line endings included." +
         (changed.length
           ? "\n\nSAP changed again since this preview: " +
-            changed.slice(0, 5).join(", ") +
+            changed
+              .slice(0, 5)
+              .map((n) => printable(n))
+              .join(", ") +
             (changed.length > 5
               ? " and " + (changed.length - 5) + " more"
               : "") +
@@ -2169,9 +2209,7 @@ export function activate(ctx: v.ExtensionContext) {
     ...(ctx.extensionMode === v.ExtensionMode.Test
       ? {
           inject: (ui: Partial<typeof v.window>) => {
-            w = new Proxy({} as typeof v.window, {
-              get: (_, k: keyof typeof v.window) => ui[k] ?? v.window[k],
-            });
+            w = guard(v.window, ui);
           },
           profiles,
           history,

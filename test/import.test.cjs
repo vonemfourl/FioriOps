@@ -175,3 +175,97 @@ test("application catalogue parser: names, descriptions, hostile input", () => {
     /Paged/,
   );
 });
+
+test("a cancelled import stops reading and removes what it wrote (SA-08)", async (t) => {
+  const { Cancelled } = require("../out/build");
+  const dir = await fs.mkdtemp(path.resolve("test/tmp-imp-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const ls = async (d) => (await fs.readdir(d)).sort();
+  // Cancel after the second file: the new folder is gone again.
+  let s = fakeReader("ZAPP", app);
+  let done = 0;
+  await a.rejects(
+    importBsp(
+      s,
+      "ZAPP",
+      true,
+      path.join(dir, "new"),
+      (d) => (done = d),
+      1,
+      () => done >= 2,
+    ),
+    Cancelled,
+  );
+  a.equal(done, 2);
+  a.deepEqual(await ls(dir), []);
+  const reads = s.calls.length;
+  a.ok(reads < 3 + Object.keys(app).length, "no read after the cancel");
+  // An empty folder that was there before stays, empty.
+  await fs.mkdir(path.join(dir, "empty"));
+  done = 0;
+  await a.rejects(
+    importBsp(
+      fakeReader("ZAPP", app),
+      "ZAPP",
+      true,
+      path.join(dir, "empty"),
+      (d) => (done = d),
+      1,
+      () => done >= 1,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(await ls(dir), ["empty"]);
+  a.deepEqual(await ls(path.join(dir, "empty")), []);
+  // Cancel while the folders are listed: nothing is created or read further.
+  s = fakeReader("ZAPP", app);
+  await a.rejects(
+    importBsp(
+      s,
+      "ZAPP",
+      true,
+      path.join(dir, "early"),
+      undefined,
+      1,
+      () => s.calls.length >= 1,
+    ),
+    Cancelled,
+  );
+  a.equal(s.calls.length, 1);
+  a.deepEqual(await ls(dir), ["empty"]);
+  // Cancel after the last file: no scaffolding, nothing left.
+  done = 0;
+  await a.rejects(
+    importBsp(
+      fakeReader("ZAPP", app),
+      "ZAPP",
+      true,
+      path.join(dir, "late"),
+      (d) => (done = d),
+      1,
+      () => done >= Object.keys(app).length,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(await ls(dir), ["empty"]);
+  // A folder with content is refused before the cancel is even asked, and
+  // is never touched.
+  await fs.mkdir(path.join(dir, "mine"));
+  await fs.writeFile(path.join(dir, "mine", "keep.txt"), "mine");
+  await a.rejects(
+    importBsp(
+      fakeReader("ZAPP", app),
+      "ZAPP",
+      true,
+      path.join(dir, "mine"),
+      undefined,
+      1,
+      () => true,
+    ),
+    /not empty/,
+  );
+  a.equal(
+    await fs.readFile(path.join(dir, "mine", "keep.txt"), "utf8"),
+    "mine",
+  );
+});

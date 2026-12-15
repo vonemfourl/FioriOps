@@ -17,7 +17,7 @@ bash factory/checks.sh    # everything the factory gate runs
 ## Layout
 
 - `src/extension.ts` is the only file that imports `vscode`: commands, views, prompts, state.
-- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `pull.ts`, `config.ts`, `launch.ts`, `xml.ts` are the headless engine.
+- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `pull.ts`, `config.ts`, `launch.ts`, `xml.ts`, `names.ts`, `cookies.ts` are the headless engine.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
 - `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
 - `.vscodeignore` is an allowlist: a file ships in the VSIX only when it is named there. `PUBLISHING.md` holds the publishing steps and the open owner decisions.
@@ -32,7 +32,7 @@ The full text is in `.specify/memory/constitution.md`. In short:
 3. Every change on SAP needs an explicit confirmation, a real `If-Match` ETag (never `*`), `corrNr` for transportable packages, and a readback.
 4. Deployments never delete files on SAP, and nothing ever releases a transport request.
 5. Secrets live only in VS Code `SecretStorage`. Never in config files, state or logs.
-6. Error text shown to users comes from the allowlists (`SHOWN` in `src/extension.ts`, `message()` in `src/session.ts`). Add new messages there; never show raw server output.
+6. Error text shown to users comes from the allowlists (`SHOWN` in `src/extension.ts`, `message()` in `src/session.ts`). Add new messages there; never show or log raw server output. A message from SAP passes `plain()` in `src/names.ts` first (one bounded line, no link syntax).
 7. No live SAP behaviour is claimed without evidence in `TEST-RESULTS.md`. Mark anything only covered by mocks as such.
 
 ## Working conventions
@@ -49,4 +49,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - Development runs through Spec Kit specs and a local software factory: `docs/adr/2026-12-15-specs-and-a-local-factory-drive-development.md`
 - A retry without a baseline compares directly with SAP and overwrites files that differ: `docs/adr/2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md`
 - A changed `fdm.config.json` outranks the remembered target once; a retry keeps its target: `docs/adr/2026-12-15-a-changed-project-file-outranks-the-remembered-target-once.md`
+- A message from SAP is shown and logged only as one bounded plain line: `docs/adr/2026-12-15-sap-messages-are-shown-and-logged-as-one-plain-line.md`
 - Older decisions are in `DECISION-LOG.md`.

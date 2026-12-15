@@ -21,7 +21,7 @@ This extension is an independent project. It is not affiliated with, sponsored b
 - **Import a BSP application from SAP** into a new local folder, with a searchable application list. Read-only on SAP. See [the user guide](USER-GUIDE.md#import-a-bsp-application-from-sap).
 - **Share the target in the repository.** `fdm.config.json` can name the BSP application, package, description and client. The deployment dialog proposes these values and lists the matching connections first; every question and every confirmation stays. A file that holds a credential key such as `password` is rejected. The rules are unit-tested and the dialog was tried in Simulation; not yet run against a live system. See [the user guide](USER-GUIDE.md#shared-deployment-target-fdmconfigjson).
 - **Simulation.** A practice target inside the workspace, with simulated packages and transport requests. Nothing is sent to SAP and no connection is needed.
-- **Run SAP Diagnostics (Read-Only).** Writes a JSON report about the ADT and Gateway services the system offers, using GET requests only. The report holds no credentials, cookies or file contents, but it does hold file paths: read it before you share it.
+- **Run SAP Diagnostics (Read-Only).** Writes a JSON report about the ADT and Gateway services the system offers, using GET requests only. The report holds no credentials, cookies or file contents, and the host and user name are removed. It does hold the client, the SID, the names of services and entity sets, and for the BSP every file path with its size and SHA-256, which identifies the content of a small or well-known file: read it before you share it.
 
 There are no screenshots in this version yet.
 
@@ -107,7 +107,7 @@ Delete a connection with **Manage SAP Connections** before you uninstall the ext
 - **Sign-in.** Only SAP user name and password (Basic authentication over HTTPS). Browser sign-in (SSO, SAML), client certificates and OAuth are not supported. A system that answers with a redirect or a sign-in page is reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment."
 - **Proxies.** Outbound proxies have not been tested. VS Code's proxy settings may or may not apply to this extension's connections. A proxy that asks for a sign-in (HTTP 407) is reported as "The proxy requires authentication."
 - **Tested on one SAP system only**, see the table above.
-- **Text-mode storage is not fully evidenced.** Whether a live deployment with text files stored in text mode ends verified, how SE80 displays them, and that an update keeps a file's mode are covered by unit tests against mocks; the recorded live evidence is one probe file.
+- **Text-mode storage is not fully evidenced.** Whether a live deployment with text files stored in text mode ends verified, how SE80 displays them, and that an update keeps a file's mode are not in the verification record: the requests and the mode handling are covered by unit tests against mocks; the SE80 display has not been recorded. The recorded live evidence is one probe file.
 - **No deletion, no rollback, no transport release.** Files removed locally stay on SAP. A cancelled or interrupted deployment leaves the files that were already uploaded; until you continue, the application may run new files with the previous Component-preload.js.
 - **Project layout.** Only applications with `webapp/`, Component.js, manifest.json and ui5.yaml.
 - **No ZIP upload** and no deployment through the OData repository service.

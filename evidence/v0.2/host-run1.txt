@@ -47,7 +47,7 @@ Unable to create workbench contribution 'antigravity.rendererStartupPerf'. {}
 [LAUNCH] Spawning C:\Users\<user>\.gemini\bin\agy.exe (v1.5.24) --hub --hub-port=51385 --app_data_dir=antigravity --add-dir=c:\Users\<user>\Work\FioriDeployManager\project\test
 [LAUNCH POLL 1] Error connecting to http://127.0.0.1:51385/healthz: connect ECONNREFUSED 127.0.0.1:51385
 [LAUNCH] Server at http://127.0.0.1:51385 is READY after 3 attempt(s).
-Antigravity AGY Extension: Subextension activation result: { csrfToken: '<removed>', port: 0 }
+[removed: token and port of a local editor helper process]
 [Jetski] Loading iframe URL: http://127.0.0.1:51385/?extensionView=true&extensionVariant=vs-code&hostVariant=antigravity-ide&hostVersion=1.14.0&ideVersion=1.107.0&remoteKind=none&appName=Antigravity+IDE&useWebSocket=true&hostTheme=dark&enableMicrophone=false&platform=electron&isEnterpriseDisabled=true&hideWelcomePrefix=true&defaultGroupByNone=true&workspaceUri=file%3A%2F%2F%2Fc%253A%2FUsers%2FADMIN%2FWork%2FFioriDeployManager%2Fproject%2Ftest#t=REDACTED
 [createInstance] hoe depends on UNKNOWN service agentSessions.: Error: [createInstance] hoe depends on UNKNOWN service agentSessions.
     at Ggr._throwIfStrict (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:5510)

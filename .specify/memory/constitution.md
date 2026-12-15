@@ -15,7 +15,7 @@ Every change on SAP is confirmed by the user first, carries `corrNr` for transpo
 Default deployments never delete files on SAP. Deletion, where a spec allows it, is a separate, explicit, per-file action. The extension never releases a transport request or task.
 
 ### V. Secrets only in SecretStorage
-Passwords, certificate passphrases, OAuth secrets and session tickets never reach `fdm.config.json`, workspace or global state, history or logs. User-facing errors come from fixed allowlists; raw server output is never shown or logged.
+Passwords, certificate passphrases, OAuth secrets and session tickets never reach `fdm.config.json`, workspace or global state, history or logs. User-facing errors come from fixed allowlists; raw server output is never shown or logged. The message SAP gives for a refused request may be shown or logged only after it is reduced to one bounded line of plain text: no line breaks, no control or format characters, no link syntax.
 
 ### VI. Evidence before claims
 A behaviour on a real SAP system is described as supported only when `TEST-RESULTS.md` holds the evidence and names the SAP release. Behaviour covered only by mocks is labelled that way in the README and the listing, and risky paths stay behind a release gate until proven.
@@ -38,4 +38,4 @@ A behaviour on a real SAP system is described as supported only when `TEST-RESUL
 
 This constitution comes before plans, specs and habits. A change to it needs an ADR and an update to `AGENTS.md`. Reviews check each change against the principles above; a deviation is either removed or justified in the spec.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
+**Version**: 1.0.1 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15

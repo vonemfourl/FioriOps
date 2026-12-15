@@ -3,7 +3,7 @@ const { test } = require("node:test"),
   fs = require("node:fs/promises"),
   path = require("node:path");
 const {
-  globToRegExp,
+  glob,
   matcher,
   loadConfig,
   FORBIDDEN,
@@ -36,9 +36,63 @@ test("glob semantics: folder, any depth, single segment", () => {
     a.ok(m(yes), yes);
   for (const no of ["libs/sub/x.js", "mytest/x.js", "x12.json", "b.js", "md"])
     a.ok(!m(no), no);
-  a.equal(globToRegExp("a.b").test("aXb"), false);
+  a.equal(glob("a.b")("aXb"), false);
   for (const bad of ["../x", "/abs", "a/./b", "a\\b", ""])
-    a.throws(() => globToRegExp(bad), /Invalid pattern/);
+    a.throws(() => glob(bad), /Invalid pattern/);
+});
+test("globs match in bounded time and exactly as the expression they replace (SA-11)", () => {
+  // The translation used before, as the reference for the semantics.
+  const reference = (pattern) => {
+    let p = pattern.endsWith("/") ? pattern + "**" : pattern;
+    if (!p.includes("/")) p = "**/" + p;
+    let out = "";
+    for (let i = 0; i < p.length; i++) {
+      const c = p[i];
+      if (c === "*" && p[i + 1] === "*") {
+        const slash = p[i + 2] === "/";
+        out += slash ? "(?:[^/]*/)*" : ".*";
+        i += slash ? 2 : 1;
+      } else if (c === "*") out += "[^/]*";
+      else if (c === "?") out += "[^/]";
+      else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+    return new RegExp("^" + out + "$");
+  };
+  // A fixed pseudo-random sequence: the same cases on every run.
+  let seed = 12345;
+  const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  const word = (alphabet, max) =>
+    Array.from(
+      { length: 1 + rnd(max) },
+      () => alphabet[rnd(alphabet.length)],
+    ).join("");
+  const parts = ["*", "**", "**/", "?", "a", "b", "/", ".", "a/", "*.js", "+"];
+  let compared = 0;
+  for (let i = 0; i < 3000; i++) {
+    const pattern = word(parts, 6);
+    let re, g;
+    try {
+      g = glob(pattern);
+      re = reference(pattern);
+    } catch {
+      continue;
+    }
+    for (let k = 0; k < 20; k++) {
+      const name = word(["a", "b", "/", ".", "js", "+"], 8);
+      a.equal(g(name), re.test(name), pattern + " on " + name);
+      compared++;
+    }
+  }
+  a.ok(compared > 20000, "compared " + compared);
+  // The patterns of the audit note took 13 and 32 seconds as expressions.
+  const start = process.hrtime.bigint();
+  a.equal(glob("*a*a*a*a*b")("a".repeat(200)), false);
+  a.equal(glob("x/*a*a*a*b")("x/" + "a".repeat(1000)), false);
+  a.equal(glob("**/a/**/a/**/a/**/b")("a/".repeat(500) + "c"), false);
+  a.equal(glob("*".repeat(100) + "b")("a".repeat(5000)), false);
+  a.equal(glob("*".repeat(100) + "b")("a".repeat(5000) + "b"), true);
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  a.ok(ms < 3000, "took " + ms + " ms");
 });
 test("config validation", async (t) => {
   const dir = await fs.mkdtemp(path.resolve("test/tmp-cfg-"));

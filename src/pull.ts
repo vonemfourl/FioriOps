@@ -7,11 +7,25 @@ import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { check, digest, preload } from "./build";
 import type { Base } from "./core";
-import { MAX_TOTAL_BYTES } from "./filestore";
 import { localSafe } from "./importer";
+import {
+  UNSAFE_NAME,
+  fold,
+  printable,
+  refuseToolNames,
+  toolName,
+} from "./names";
+
+/**
+ * Files in one pull: as many as the confirmation shows in full. More are
+ * refused before anything is read.
+ */
+export const MAX_PULL_FILES = 20;
+/** Bytes one pull holds in memory between the reads and the confirmation. */
+export const MAX_PULL_BYTES = 64 * 1024 * 1024;
 
 /** Project-relative name for messages: never an absolute path. */
-const shown = (rel: string) => "webapp/" + rel.slice(0, 120);
+const shown = (rel: string) => "webapp/" + printable(rel);
 const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
 /** OS errors carry absolute paths: a fixed text instead, the error as cause. */
 const wrap = (what: string, rel: string, e: unknown) =>
@@ -22,12 +36,13 @@ const wrap = (what: string, rel: string, e: unknown) =>
 /** Local file of a BSP-relative path: <root>/webapp/<rel>, or it throws. */
 export function localPath(root: string, rel: string) {
   localSafe(rel);
+  check(!toolName(rel), UNSAFE_NAME + ": " + printable(rel));
   const web = path.join(path.resolve(root), "webapp"),
     file = path.join(web, ...rel.split("/"));
   check(
     file.startsWith(web + path.sep) &&
       path.relative(web, file).split(path.sep).join("/") === rel,
-    "Unsafe remote file name: " + rel.slice(0, 120),
+    UNSAFE_NAME + ": " + printable(rel),
   );
   return file;
 }
@@ -42,7 +57,8 @@ export type Local = {
 };
 /**
  * Where a remote file would be written, after every check; reads only.
- * Rejects an unsafe name, a symbolic link or junction at the project folder,
+ * Rejects an unsafe name, a name that local tools read as configuration or
+ * code (src/names.ts), a symbolic link or junction at the project folder,
  * webapp/, any existing folder on the way or the file itself, a folder that
  * is a file, a file that is a folder, and a name that differs from an
  * existing one only in case (the same file on Windows and macOS).
@@ -58,11 +74,9 @@ export async function inspect(root: string, rel: string): Promise<Local> {
     const top = await fs.realpath(dir);
     for (let i = 0; i < parts.length; i++) {
       const at = shown(parts.slice(1, i + 1).join("/")).replace(/\/$/, ""),
-        low = parts[i].toLowerCase();
+        low = fold(parts[i]);
       check(
-        !(await fs.readdir(dir)).some(
-          (n) => n !== parts[i] && n.toLowerCase() === low,
-        ),
+        !(await fs.readdir(dir)).some((n) => n !== parts[i] && fold(n) === low),
         "Local name differs only in case: " + at,
       );
       const next = path.join(dir, parts[i]);
@@ -155,25 +169,29 @@ export type Pullable = {
   conflicts: string[];
   kept: string[];
 };
+const offered = (pv: Pullable, name: string) =>
+  pv.source !== "dist" && name !== preload && Object.hasOwn(pv.index, name);
 /**
  * A file that can be pulled: it was on SAP at the preview, is not generated,
- * and the preview was made from the source files, so the file in webapp/ is
- * the one that is deployed.
+ * the preview was made from the source files, so the file in webapp/ is the
+ * one that is deployed, and its name is not one that local tools read as
+ * configuration or code.
  */
 export const canPull = (pv: Pullable, name: string) =>
-  pv.source !== "dist" && name !== preload && Object.hasOwn(pv.index, name);
+  offered(pv, name) && !toolName(name);
 /**
  * The files a row argument stands for, undefined when there is nothing to
  * pull: a row of another application or an earlier preview, a row outside
  * Conflicts and Kept on SAP, a generated file, or a preview of build files.
- * `all`: every conflict that can be pulled; the names always come from the
- * preview, never from the argument.
+ * `all`: every conflict that is on SAP and not generated; a name among them
+ * that is refused stops that pull as a whole in collect(). The names always
+ * come from the preview, never from the argument.
  */
 export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
   const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
   if (!pv || root !== pv.root) return undefined;
   const names = all
-    ? pv.conflicts.filter((n) => canPull(pv, n))
+    ? pv.conflicts.filter((n) => offered(pv, n))
     : typeof file === "string" &&
         (pv.conflicts.includes(file) || pv.kept.includes(file)) &&
         canPull(pv, file)
@@ -189,9 +207,10 @@ export type Pulled = Local & {
   changed: boolean;
 };
 /**
- * Checks every path, then reads every file from SAP. Writes nothing. One
- * rejected path, one failed read or one file that SAP no longer has rejects
- * the whole pull.
+ * Checks the count and every path, then reads every file from SAP. Writes
+ * nothing. More than MAX_PULL_FILES names, one rejected path, one failed
+ * read, one file that SAP no longer has or more than MAX_PULL_BYTES in total
+ * rejects the whole pull.
  */
 export async function collect(
   root: string,
@@ -199,10 +218,19 @@ export async function collect(
   index: Record<string, string>,
   read: (name: string) => Promise<Buffer | undefined>,
 ): Promise<Pulled[]> {
+  check(
+    names.length <= MAX_PULL_FILES,
+    "Too many files to pull at once: " +
+      names.length +
+      ". At most " +
+      MAX_PULL_FILES +
+      " are pulled together, so that the confirmation shows every path. Pull the files one by one.",
+  );
+  refuseToolNames(names);
   const lower = new Set<string>();
   for (const n of names) {
-    check(!lower.has(n.toLowerCase()), "Case-colliding remote files: " + n);
-    lower.add(n.toLowerCase());
+    check(!lower.has(fold(n)), "Case-colliding remote files: " + printable(n));
+    lower.add(fold(n));
   }
   const locals: Local[] = [];
   for (const n of names) locals.push(await inspect(root, n));
@@ -210,9 +238,9 @@ export async function collect(
   let bytes = 0;
   for (const l of locals) {
     const body = await read(l.name);
-    check(body, "No longer on SAP: " + l.name.slice(0, 120));
+    check(body, "No longer on SAP: " + printable(l.name));
     bytes += body.length;
-    check(bytes <= MAX_TOTAL_BYTES, "Response too large");
+    check(bytes <= MAX_PULL_BYTES, "Too large to pull at once");
     const d = digest(body);
     items.push({
       ...l,
@@ -224,8 +252,8 @@ export async function collect(
   return items;
 }
 
-/** The exact local paths for the confirmation; long lists end "and N more". */
-export function listing(items: Local[], cap = 20) {
+/** Every exact local path for the confirmation; nothing is left out. */
+export function listing(items: Local[]) {
   const part = (rows: Local[], verb: string) =>
     rows.length
       ? [
@@ -234,11 +262,7 @@ export function listing(items: Local[], cap = 20) {
             " will be " +
             verb +
             ":\n" +
-            rows
-              .slice(0, cap)
-              .map((r) => r.file)
-              .join("\n") +
-            (rows.length > cap ? "\nand " + (rows.length - cap) + " more" : ""),
+            rows.map((r) => r.file).join("\n"),
         ]
       : [];
   return [

@@ -1,12 +1,15 @@
 import { request } from "node:https";
 import { readFileSync } from "node:fs";
 import { check } from "./build";
+import { CookieJar } from "./cookies";
 import {
   TRANSPORT_CHECK,
   TRANSPORT_CHECK_TYPE,
   TRANSPORT_CREATE,
   TRANSPORT_CREATE_TYPE,
 } from "./cts";
+import { PACKAGE_RE } from "./filestore";
+import { tokens } from "./xml";
 export type Profile = {
   id: string;
   name: string;
@@ -39,7 +42,6 @@ export type Reply = {
   body: Buffer;
 };
 export const MAX_BYTES = 16 * 1024 * 1024;
-const MAX_COOKIES = 32;
 const MAX_ERROR = 64 * 1024;
 export const WRITE_PREFIX = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 const ACCEPT_XML = "application/xml, application/atomsvc+xml";
@@ -58,13 +60,17 @@ function statusError(code: number | undefined) {
   );
 }
 export class SapSession {
-  private cookies = new Map<string, string>();
+  // Cookies and token live as long as this object: one operation. Every
+  // operation, and so every sign-in after a changed password or a removed
+  // connection, starts with a new session and an empty jar.
+  private cookies: CookieJar;
   private token = "";
   constructor(
     private p: Profile,
     private password: string,
   ) {
     validate(p);
+    this.cookies = new CookieJar(new URL(p.url).hostname);
   }
   /** Text GET: rejects every status other than 200. */
   async get(path: string) {
@@ -211,7 +217,7 @@ export class SapSession {
                 }
               : {}),
             ...(ifMatch ? { "If-Match": ifMatch } : {}),
-            Cookie: [...this.cookies.values()].join("; "),
+            Cookie: this.cookies.header(u.pathname),
           },
         },
         (res) => {
@@ -234,13 +240,10 @@ export class SapSession {
             status < 300 &&
             /^text\/html/i.test(res.headers["content-type"] ?? "");
           const limit = status >= 200 && status < 300 ? MAX_BYTES : MAX_ERROR;
-          for (const c of page ? [] : (res.headers["set-cookie"] ?? [])) {
-            const pair = c.split(";")[0];
-            const name = pair.split("=")[0];
-            if (/;\s*max-age=0/i.test(c)) this.cookies.delete(name);
-            else if (this.cookies.has(name) || this.cookies.size < MAX_COOKIES)
-              this.cookies.set(name, pair);
-          }
+          // In header order, so a reply that sets and deletes a cookie ends
+          // with what its last header says.
+          for (const c of page ? [] : (res.headers["set-cookie"] ?? []))
+            this.cookies.store(c);
           const token = res.headers["x-csrf-token"];
           if (
             !page &&
@@ -322,29 +325,6 @@ export class SapSession {
     }
     return lines;
   }
-  async lookup(name: string) {
-    check(/^[A-Z0-9_/]+$/.test(name), "Invalid BSP name");
-    const xml = await this.get(
-      "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/Repositories('" +
-        encodeURIComponent(name) +
-        "')",
-    );
-    check(/<(?:\w+:)?entry\b/.test(xml), "Unexpected document");
-  }
-  async transports() {
-    const xml = await this.get(
-      "/sap/bc/adt/cts/transportrequests?user=" +
-        encodeURIComponent(this.p.user) +
-        "&targets=true",
-    );
-    return [
-      ...new Set(
-        [...xml.matchAll(/<tm:request\s[^<>]*?tm:number="([A-Z0-9]+)"/g)].map(
-          (m) => m[1],
-        ),
-      ),
-    ];
-  }
   async search(prefix: string) {
     check(/^[A-Z0-9_$/]+$/.test(prefix), "Invalid prefix");
     const xml = await this.get(
@@ -352,12 +332,26 @@ export class SapSession {
         encodeURIComponent(prefix) +
         "*",
     );
-    return [
-      ...xml.matchAll(
-        /<[^<>]*?objectReference\s[^<>]*?\bname="([A-Z0-9_$/]+)"/g,
-      ),
-    ].map((m) => m[1]);
+    return parseSearch(xml);
   }
+}
+export const MAX_SEARCH_BYTES = 1024 * 1024;
+/**
+ * Package names of a quick search answer, read with the linear tokenizer.
+ * Anything that is not a package name is left out; an answer over 1 MiB or
+ * one that is not well-formed rejects.
+ */
+export function parseSearch(xml: string) {
+  check(xml.length <= MAX_SEARCH_BYTES, "Response too large");
+  const found: string[] = [];
+  for (const t of tokens(xml))
+    if (
+      t.kind === "open" &&
+      t.name === "objectReference" &&
+      PACKAGE_RE.test(t.attrs.name ?? "")
+    )
+      found.push(t.attrs.name);
+  return found;
 }
 export function message(e: unknown) {
   const s = e instanceof Error ? e.message : "";

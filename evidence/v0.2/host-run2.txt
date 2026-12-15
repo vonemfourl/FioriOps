@@ -60,7 +60,7 @@ UNRESPONSIVE extension host: received responsive event and cancelling profiling 
     at Ggr._createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:2181)
     at Ggr.createInstance (vscode-file://vscode-app/c:/Users/<user>/AppData/Local/Programs/Antigravity%20IDE/resources/app/out/vs/workbench/workbench.desktop.main.js:5595:1611)
 [LAUNCH] Server at http://127.0.0.1:53022 is READY after 8 attempt(s).
-Antigravity AGY Extension: Subextension activation result: { csrfToken: '<removed>', port: 0 }
+[removed: token and port of a local editor helper process]
 [main 2026-12-15T01:15:15.547Z] [perf] profiling STARTED a7a834d0-71b2-4cef-8e32-d83651ec7e85
 UNRESPONSIVE extension host: starting to profile NOW
 [Jetski] Loading iframe URL: http://127.0.0.1:53022/?extensionView=true&extensionVariant=vs-code&hostVariant=antigravity-ide&hostVersion=1.14.0&ideVersion=1.107.0&remoteKind=none&appName=Antigravity+IDE&useWebSocket=true&hostTheme=dark&enableMicrophone=false&platform=electron&isEnterpriseDisabled=true&hideWelcomePrefix=true&defaultGroupByNone=true&workspaceUri=file%3A%2F%2F%2Fc%253A%2FUsers%2FADMIN%2FWork%2FFioriDeployManager%2Fproject%2Ftest#t=REDACTED

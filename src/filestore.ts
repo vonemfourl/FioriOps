@@ -9,6 +9,7 @@ import { Cancelled, check, digest, isText, safe } from "./build";
 import type { IsCancelled } from "./build";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
+import { FORMAT, UNSAFE_NAME, plain } from "./names";
 
 export const FILESTORE = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 export const FILESTORE_TERM = "filestore-ui5-bsp";
@@ -30,6 +31,8 @@ export type Inventory = {
   folders: string[];
 };
 
+export const PACKAGE_RE =
+  /^(\$[A-Z0-9_]{1,29}|(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,30})$/;
 export function bspName(name: string) {
   check(
     /^(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,15}$/.test(name),
@@ -51,7 +54,8 @@ export function contentUrl(bsp: string, rel = "") {
 }
 /**
  * Parse one complete Atom listing. Rejects unclosed or paged feeds, titles
- * outside the application and unsafe paths.
+ * outside the application, unsafe paths and names with control or format
+ * characters (direction marks, zero-width and other invisible characters).
  */
 export function parseListing(xml: string, bsp: string): Node[] {
   const nodes: Node[] = [];
@@ -83,6 +87,8 @@ export function parseListing(xml: string, bsp: string): Node[] {
       );
       const path = full.slice(prefix.length);
       safe(path);
+      // Such a name would be shown other than it is, in every list.
+      check(!FORMAT.test(path) && !/[\x7f-\x9f]/.test(path), UNSAFE_NAME);
       nodes.push({ path, type: entry.term });
       check(nodes.length <= MAX_NODES, "Too many objects");
       entry = undefined;
@@ -98,6 +104,12 @@ export const PARALLEL_READ_LIMIT = 6;
 // Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
 // ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
 // a setting.
+// Before it is raised (audit note SA-15): every request carries the user
+// name and password, so a password that became invalid during an inventory
+// would be refused up to PARALLEL_READ_LIMIT times at once, and each refusal
+// counts towards SAP's lock threshold (login/fails_to_user_lock). Make the
+// first 401 stop the reads that have not started, or accept and document
+// the count, before this constant changes.
 export const READ_LIMIT: number = 1;
 /**
  * Bounded parallel map with results in input order. A cancel is honoured
@@ -278,7 +290,12 @@ function query(params: Record<string, string | undefined>) {
     .map(([k, v]) => k + "=" + encodeURIComponent(v!))
     .join("&");
 }
-/** Text of an ADT exception body, bounded; never the request payload. */
+/**
+ * Status and message of an ADT exception body for the log and the error
+ * notification: one plain line (no line breaks, control or format
+ * characters, no link syntax) of at most 220 characters. Never the raw body
+ * and never the request payload.
+ */
 export function adtMessage(r: Reply) {
   let text = "",
     on = false;
@@ -291,7 +308,7 @@ export function adtMessage(r: Reply) {
   } catch {
     text = "";
   }
-  return ("HTTP " + r.status + " " + text.trim()).slice(0, 300);
+  return ("HTTP " + r.status + " " + plain(text, 200)).trim();
 }
 function ok(r: Reply) {
   if (r.status < 200 || r.status > 299) throw Error(adtMessage(r));
@@ -435,7 +452,7 @@ export function parseApps(xml: string): AppEntry[] {
         entry.term === "folder" &&
         /^(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,15}$/.test(name)
       )
-        apps.push({ name, description: entry.summary.trim().slice(0, 120) });
+        apps.push({ name, description: plain(entry.summary) });
       check(apps.length <= MAX_APPS, "Too many objects");
       entry = undefined;
     }
@@ -460,6 +477,7 @@ export async function listApps(s: ByteReader) {
 /**
  * Package of an existing BSP from the ADT repository quick search (GET,
  * verified on the target). Undefined when no BSP of that exact name exists.
+ * Anything that is not a package name rejects.
  */
 export async function bspPackage(s: ByteReader, bsp: string) {
   bspName(bsp);
@@ -478,7 +496,11 @@ export async function bspPackage(s: ByteReader, bsp: string) {
       t.attrs.name === bsp &&
       /^WAPA/.test(t.attrs.type ?? "")
     ) {
-      check(t.attrs.packageName, "Cannot verify the BSP package");
+      // The name goes into messages, state and requests: only a real one.
+      check(
+        PACKAGE_RE.test(t.attrs.packageName ?? ""),
+        "Cannot verify the BSP package",
+      );
       found = t.attrs.packageName;
     }
   return found;

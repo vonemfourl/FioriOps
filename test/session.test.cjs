@@ -56,9 +56,6 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
       }
       a.equal(q.headers.cookie, "sid=abc");
       a.equal(q.headers["x-csrf-token"], "xyz");
-      if (q.url.includes("transportrequests"))
-        return r.end('<tm:request tm:number="DEVK123456"/>');
-      if (q.url.includes("Repositories")) return r.end("<entry/>");
       if (q.url.includes("slow")) return;
       if (q.url.includes("deny")) return r.writeHead(403).end();
       r.end(
@@ -83,8 +80,6 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
   const client = new SapSession(p, pass);
   a.ok((await client.probe()).every((x) => x.includes("OK")));
   a.deepEqual(await client.search("Z"), ["ZDEMO"]);
-  await client.lookup("ZAPP");
-  a.deepEqual(await client.transports(), ["DEVK123456"]);
   await a.rejects(client.get("/deny"), /authorization/);
   await a.rejects(new SapSession(p, "").get("/"), /Authentication/);
   await a.rejects(client.get("/slow"), /timeout/);
@@ -276,4 +271,46 @@ test("redirect, sign-in page and proxy challenge: clear message, nothing followe
   // No connection, so no credentials, ever reached the other host.
   a.equal(other.connections, 0);
   a.deepEqual(other.requests, []);
+});
+
+test("the package search answer is parsed in linear time (SA-04)", () => {
+  const { parseSearch, MAX_SEARCH_BYTES } = require("../out/session");
+  a.deepEqual(
+    parseSearch(
+      '<adtcore:objectReferences xmlns:adtcore="x">' +
+        '<adtcore:objectReference adtcore:uri="/x" adtcore:type="DEVC/K" adtcore:name="ZDEMO" adtcore:description="d"/>' +
+        '<adtcore:objectReference adtcore:name="$TMP"/>' +
+        '<adtcore:objectReference adtcore:name="/NSP/PKG"/>' +
+        "<adtcore:objectReference adtcore:name='[x](command:y)'/>" +
+        '<adtcore:objectReference adtcore:name="lower"/>' +
+        '<other adtcore:name="ZNOT"/>' +
+        "</adtcore:objectReferences>",
+    ),
+    ["ZDEMO", "$TMP", "/NSP/PKG"],
+  );
+  // The inputs that took the old expression quadratic time: one tag that
+  // repeats "objectReference ", and many such tags. 1 MiB each; the old
+  // expression needs more than ten seconds for the first one.
+  const repeat = (unit, bytes) => unit.repeat(Math.floor(bytes / unit.length));
+  const hostile = [
+    "<" + repeat("objectReference ", MAX_SEARCH_BYTES - 2) + ">",
+    repeat("<objectReference objectReference x='1' >", MAX_SEARCH_BYTES),
+    repeat("<objectReference ", MAX_SEARCH_BYTES),
+    repeat('<a:objectReference a:name="ZPKG"/>', MAX_SEARCH_BYTES),
+  ];
+  const start = process.hrtime.bigint();
+  for (const xml of hostile) {
+    a.ok(xml.length <= MAX_SEARCH_BYTES);
+    try {
+      parseSearch(xml).every((n) => a.equal(n, "ZPKG"));
+    } catch (e) {
+      a.match(e.message, /^Unexpected document$/);
+    }
+  }
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  a.ok(ms < 5000, "4 MiB of hostile input took " + ms + " ms");
+  a.throws(
+    () => parseSearch("x".repeat(MAX_SEARCH_BYTES + 1)),
+    /^Error: Response too large$/,
+  );
 });

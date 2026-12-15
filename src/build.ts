@@ -14,6 +14,7 @@ import {
   matcher,
   ui5Pattern,
 } from "./config";
+import { projectName } from "./names";
 export const hash = (b: string | Buffer) =>
   createHash("sha256").update(b).digest("hex");
 export const preload = "Component-preload.js";
@@ -66,6 +67,8 @@ export type Files = Map<string, Buffer>;
 export function digests(files: Files) {
   return Object.fromEntries([...files].map(([n, b]) => [n, digest(b)]));
 }
+// Key, certificate and environment files: never deployed, from either source.
+const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 // Folder and file names that are never deployed, from either source.
 const SKIPPED = ["node_modules", "dist", "coverage", "test", "localService"];
 async function regular(p: string) {
@@ -75,7 +78,8 @@ export async function snapshot(root: string) {
   const files: Files = new Map();
   const config = await loadConfig(root);
   const excluded = matcher(config.exclude);
-  const skipped: string[] = [];
+  const skipped: string[] = [],
+    left: string[] = [];
   const web = path.join(root, "webapp");
   async function walk(dir: string, prefix = "") {
     check((await fs.lstat(dir)).isDirectory(), "Linked source directory");
@@ -88,9 +92,15 @@ export async function snapshot(root: string) {
       if (
         name.startsWith(".") ||
         SKIPPED.includes(name) ||
-        /(-dbg\.js|\.map|Component-preload\.js|\.pem|\.key|\.p12)$/i.test(name)
+        /(-dbg\.js|\.map|Component-preload\.js)$/i.test(name)
       )
         continue;
+      // Project files (package.json, ui5*.yaml) and secret-type files. A
+      // *.config.js module or a nested webapp/manifest.json is deployed.
+      if (projectName(n) || SECRET.test(name)) {
+        left.push(st.isDirectory() ? n + "/" : n);
+        continue;
+      }
       if (excluded(n) || (st.isDirectory() && excluded(n + "/"))) {
         skipped.push(st.isDirectory() ? n + "/" : n);
         continue;
@@ -110,7 +120,7 @@ export async function snapshot(root: string) {
     typeof id === "string" && /^[\w.-]+$/.test(id) && files.has("Component.js"),
     "Invalid manifest or missing Component.js",
   );
-  return { files, id, config, skipped };
+  return { files, id, config, skipped, left };
 }
 const appId = (files: Files) => {
   let id: unknown;
@@ -153,28 +163,33 @@ async function sources(root: string) {
 }
 // Debug copies written by the UI5 build: X-dbg.js, X-dbg.controller.js.
 const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
-const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 /**
  * Files to deploy from a UI5 build output folder ("dist" mode), under the
  * same rules as snapshot(): unsafe paths and links stop the run; dot names
- * and secret-type files are never staged; the user's exclude patterns apply.
- * The SKIPPED names are left out at the top level only, because a build that
- * bundles npm modules writes paths such as thirdparty/<package>/dist/x.js.
+ * are never staged; the user's exclude patterns apply. The names of
+ * projectName() (node_modules at every level, package.json, ui5*.yaml) and
+ * secret-type files are never staged either; `left` lists them. The rest of
+ * what an import or a pull refuses (toolName(): *.config.js modules, a
+ * manifest.json in a folder named webapp) is staged, because it can be part
+ * of the application. The other SKIPPED names (test, localService, dist,
+ * coverage) are left out at the top level only, because a build that bundles
+ * npm modules writes paths such as thirdparty/<package>/dist/x.js.
  * TypeScript files are never staged; `omitted` lists them.
  */
 export async function stage(dest: string, config: DeployConfig) {
   const all: Files = new Map(),
-    omitted: string[] = [];
+    omitted: string[] = [],
+    left: string[] = [];
   await walk(
     dest,
     "build output",
     (name, n, folder) => {
-      if (
-        name.startsWith(".") ||
-        (n === name && SKIPPED.includes(name)) ||
-        SECRET.test(name)
-      )
+      if (name.startsWith(".") || (n === name && SKIPPED.includes(name)))
         return false;
+      if (projectName(n) || SECRET.test(name)) {
+        left.push(folder ? n + "/" : n);
+        return false;
+      }
       if (folder) return true;
       if (/\.(ts|tsx|mts|cts)$/i.test(name)) {
         omitted.push(n);
@@ -202,7 +217,7 @@ export async function stage(dest: string, config: DeployConfig) {
     ["manifest.json", "Component.js", preload].every((n) => files.has(n)),
     "Build output is missing manifest.json, Component.js or " + preload,
   );
-  return { files, skipped, omitted };
+  return { files, skipped, omitted, left };
 }
 async function nodeBinary() {
   if (!process.versions.electron) return process.execPath;
@@ -248,8 +263,9 @@ export async function prepare(
     files: Files;
     id: string;
     skipped?: string[];
+    left?: string[];
   }> => (dist ? sources(root) : snapshot(root));
-  const { files, id, skipped = [] } = await read();
+  const { files, id, skipped = [], left = [] } = await read();
   const req = createRequire(path.resolve(root, "package.json"));
   let pkg: string;
   try {
@@ -356,6 +372,8 @@ export async function prepare(
         verify,
         source: from,
         omitted: built?.omitted ?? [],
+        /** Left out by the name rule or as secret-type files. */
+        left: built?.left ?? left,
       };
     } catch (e) {
       if (signal?.aborted) throw new Cancelled();

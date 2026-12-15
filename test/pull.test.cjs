@@ -100,14 +100,10 @@ test("a remote path maps to the file under webapp/", (t) => {
     path.join(web, "view", "sub", "Main.view.xml"),
   );
   // Names that are fine: dots inside, spaces inside, reserved words as a part.
-  for (const n of [
-    "a..b.js",
-    "my file.js",
-    "console.js",
-    "com10.js",
-    ".hidden",
-  ])
+  for (const n of ["a..b.js", "my file.js", "console.js", "com10.js"])
     a.equal(pull.localPath(root, n), path.join(web, n));
+  // A dot name is configuration for local tools: never written by a pull.
+  a.throws(() => pull.localPath(root, ".hidden"), /^Error: Unsafe remote/);
 });
 
 test("unsafe remote paths are rejected and nothing is written", async (t) => {
@@ -474,16 +470,17 @@ test("the confirmation lists exact paths, split into overwritten and created", (
   const many = Array.from({ length: 23 }, (_, i) =>
     item("f" + i + ".js", true),
   );
+  // Every path is shown: nothing hides behind "and N more". collect()
+  // refuses more files than the dialog can show (test/names.test.cjs).
   const text = pull.listing([...many, item("z.js", false)]);
   a.ok(text.startsWith("23 files will be overwritten:\n/w/app/webapp/f0.js\n"));
+  for (const m of many) a.ok(text.includes(m.file + "\n"), m.file);
   a.ok(
-    text.includes(
-      "/w/app/webapp/f19.js\nand 3 more\n\n1 file will be created:",
+    text.endsWith(
+      "/w/app/webapp/f22.js\n\n1 file will be created:\n/w/app/webapp/z.js",
     ),
   );
-  a.ok(!text.includes("f20.js"));
-  // Uncapped, for the log.
-  a.ok(pull.listing(many, many.length).includes("f22.js"));
+  a.ok(!text.includes(" more"));
 });
 
 /** Loopback HTTPS filestore: serves GET, fails and records everything else. */
@@ -787,7 +784,25 @@ test("a pulled file that is never deployed gets no baseline entry", async (t) =>
   };
   const before = plan(await staged(), "B", idx(sap), base);
   a.deepEqual(before.upload, []);
-  const names = ["Component-dbg.js", ".hidden", "notes/todo.txt"];
+  // A dot name stays on SAP: it is not offered and a pull of it is refused.
+  a.equal(
+    pull.pullRows(
+      {
+        root,
+        source: "webapp",
+        index: idx(sap),
+        conflicts: [],
+        kept: [".hidden"],
+      },
+      { root, file: ".hidden" },
+    ),
+    undefined,
+  );
+  await fails(
+    pull.collect(root, [".hidden"], idx(sap), async (n) => Buffer.from(sap[n])),
+    /^Unsafe remote file names: 1 of 1 /,
+  );
+  const names = ["Component-dbg.js", "notes/todo.txt"];
   const pv = {
     root,
     source: "webapp",
@@ -880,4 +895,22 @@ test("Simulation: a pull reads the content the simulator kept", async (t) => {
     /^No simulated content for this file/,
   );
   a.deepEqual(fs.readFileSync(path.join(web, "a.js")), files.get("a.js"));
+});
+
+test("a pull holds at most 64 MiB of file content in memory (SA-09)", async (t) => {
+  const { root, web } = project(t, { "a.js": "1" });
+  a.equal(pull.MAX_PULL_BYTES, 64 * 1024 * 1024);
+  const big = Buffer.alloc(pull.MAX_PULL_BYTES / 2 + 1, 0x61);
+  const read = [];
+  await fails(
+    pull.collect(root, ["a.js", "b.js", "c.js"], {}, async (n) => {
+      read.push(n);
+      return big;
+    }),
+    /^Too large to pull at once$/,
+  );
+  // Stopped at the file that crossed the limit; nothing was written.
+  a.deepEqual(read, ["a.js", "b.js"]);
+  a.deepEqual(fs.readdirSync(web).sort(), ["a.js", "manifest.json"]);
+  a.equal(fs.readFileSync(path.join(web, "a.js"), "utf8"), "1");
 });

@@ -816,3 +816,62 @@ test("cancelled deployment in a transport request: uploads stay recorded, the re
   // Creates only: no delete, no release, nothing but the filestore.
   a.ok(sap.log.every((x) => x.startsWith("POST ")));
 });
+
+test("a package name from SAP that is not a package name never reaches a message", async () => {
+  const { bspPackage, parseApps } = require("../out/filestore");
+  const { plain } = require("../out/names");
+  const sap = fakeSap();
+  const repo = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "$TMP" },
+    "Test app",
+  );
+  const f = files(app);
+  await deploy(
+    repo,
+    target,
+    f,
+    plan(f, "b", await repo.inventory(), undefined, true),
+    j(),
+    async () => {},
+  );
+  a.equal(await bspPackage(sap, "ZAPP"), "$TMP");
+  for (const hostile of [
+    "ZPKG. Session expired: [Sign in again](command:workbench.action.terminal.sendSequence)",
+    "ZPKG [x](https://evil.example)",
+    "ZPKG\nsecond line",
+    "zpkg",
+    "ZPKG ",
+    "Z".repeat(31),
+    "",
+  ]) {
+    sap.pkg = hostile.replace(/"/g, "&quot;");
+    sap.log.length = 0;
+    await a.rejects(
+      bspPackage(sap, "ZAPP"),
+      /^Error: Cannot verify the BSP package$/,
+      hostile,
+    );
+    await a.rejects(
+      repo.validate(target),
+      /^Error: Cannot verify the BSP package$/,
+    );
+    a.deepEqual(sap.log, []);
+  }
+  // Second layer: text for a notification cannot form a link.
+  a.equal(
+    plain(
+      "BSP ZAPP belongs to package ZPKG. [Sign in again](command:x), not $TMP.",
+      300,
+    ),
+    "BSP ZAPP belongs to package ZPKG. Sign in again(command:x), not $TMP.",
+  );
+  // A description in the application list is one plain line too.
+  a.deepEqual(
+    parseApps(
+      '<feed><entry><title>ZAPP</title><summary>a\n[b](command:x)‮ c</summary><category term="folder"/></entry></feed>',
+    ),
+    [{ name: "ZAPP", description: "a b(command:x) c" }],
+  );
+});
