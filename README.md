@@ -12,7 +12,15 @@ This extension is an independent project. It is not affiliated with, sponsored b
 
 ## See it in action
 
-Both clips were recorded in Simulation with a sample project. No SAP system is shown.
+The clips were recorded in Simulation with a sample project. No SAP system is shown.
+
+**Preview before you deploy**
+
+![Choose the target and the app, then check the list of files before anything is written](docs/demo/preview-before-you-deploy.gif)
+
+**Deploy and verify**
+
+![One confirmation, then every file is written and read back: deployed and verified](docs/demo/deploy-and-verify.gif)
 
 ![First run in Simulation: the preview lists the files, one confirmation, deployed and verified](docs/demo/01-first-run-simulation.gif)
 
