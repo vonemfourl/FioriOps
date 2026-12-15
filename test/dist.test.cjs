@@ -3,7 +3,7 @@ const { test } = require("node:test"),
   fs = require("node:fs/promises"),
   path = require("node:path");
 const { prepare, stage, preload, bundled } = require("../out/build");
-const { loadConfig } = require("../out/config");
+const { loadConfig, sourceSwitched } = require("../out/config");
 const { Simulator, deploy, plan } = require("../out/core");
 const target = {
   system: "SIM",
@@ -200,6 +200,8 @@ test("dist mode never stages secrets, dot files or declaration files; exclude ap
   await write("notes.md", "# notes");
   await write("libs/big.js", "sap.ui.define([],function(){return 2;});");
   await write("test/unit.js", "sap.ui.define([],function(){return 4;});");
+  await write("localService/mock.js", "sap.ui.define([],function(){});");
+  await write("test/Raw.ts", "export const a: number = 1;");
   const all = await prepare(dir, "dist");
   a.deepEqual(
     [...all.files.keys()].sort(),
@@ -210,14 +212,18 @@ test("dist mode never stages secrets, dot files or declaration files; exclude ap
       "libs/big-dbg.js",
       "libs/big.js",
       "notes.md",
-      "test/unit-dbg.js",
-      "test/unit.js",
     ].sort(),
+    "test/ and localService/ are skipped as in webapp mode",
+  );
+  a.ok(
+    ![...(await prepare(dir)).files.keys()].some((n) =>
+      /^(test|localService)\//.test(n),
+    ),
   );
   a.ok(bundled(all.files.get(preload), "demo/distapp/docs/helper.js"));
   await config(dir, {
     source: "dist",
-    exclude: ["docs/", "*.md", "test"],
+    exclude: ["docs/", "*.md"],
     preloadExclude: ["libs/"],
   });
   const { files } = await prepare(dir);
@@ -261,6 +267,33 @@ test("dist mode stops when the build output is incomplete", async (t) => {
   await fs.writeFile(path.join(dir, "ui5.yaml"), "broken: [");
   await a.rejects(prepare(dir), /Preload build or source validation failed/);
 });
+test("a deployment source the user was shown is pinned against a changed configuration", async (t) => {
+  const dir = await fixture(t);
+  await config(dir, { source: "dist" });
+  await fs.rm(path.join(dir, "ui5.yaml"));
+  // Stops before the build: with no ui5.yaml a build would fail differently.
+  await a.rejects(
+    prepare(dir, "webapp", true),
+    /Deployment source changed in fdm\.config\.json/,
+  );
+  await config(dir, { source: "webapp" });
+  await a.rejects(prepare(dir, "dist", true), /Deployment source changed/);
+  await fs.cp("test/dist-app/ui5.yaml", path.join(dir, "ui5.yaml"));
+  a.equal((await prepare(dir, "webapp", true)).source, "webapp");
+  await fs.rm(path.join(dir, "fdm.config.json"));
+  a.equal((await prepare(dir, "dist", true)).source, "dist");
+});
+test("sourceSwitched: preview first only for a recorded target planned from the other source", () => {
+  a.equal(sourceSwitched("dist", undefined, true), true, "old record");
+  a.equal(sourceSwitched("dist", "webapp", true), true);
+  a.equal(sourceSwitched("webapp", "dist", true), true);
+  a.equal(sourceSwitched("dist", "dist", true), false);
+  a.equal(sourceSwitched("webapp", undefined, true), false);
+  a.equal(sourceSwitched("dist", undefined, false), false, "new target");
+  // Retry of an interrupted first build-files deployment: the reference is
+  // the interrupted run's source, so it stays a retry.
+  a.equal(sourceSwitched("dist", "dist", true), false);
+});
 test("stage(): links, unsafe names and missing files in a build output folder", async (t) => {
   const dir = await fs.mkdtemp(path.resolve("test/tmp-out-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -277,6 +310,10 @@ test("stage(): links, unsafe names and missing files in a build output folder", 
   await write("sub/a.d.ts");
   await write("sub/.npmrc");
   await write("sub/id.pem");
+  await fs.mkdir(path.join(out, "test"));
+  await fs.mkdir(path.join(out, "sub/localService"));
+  await write("test/a.js");
+  await write("sub/localService/mock.js");
   a.deepEqual(
     [...(await stage(out, cfg)).files.keys()],
     [preload, "Component.js", "manifest.json", "sub/a-dbg.js"],

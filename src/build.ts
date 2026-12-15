@@ -59,6 +59,8 @@ export type Files = Map<string, Buffer>;
 export function digests(files: Files) {
   return Object.fromEntries([...files].map(([n, b]) => [n, digest(b)]));
 }
+// Folder and file names that are never deployed, from either source.
+const SKIPPED = ["node_modules", "dist", "coverage", "test", "localService"];
 async function regular(p: string) {
   check((await fs.lstat(p)).isFile(), "Expected regular file");
 }
@@ -78,9 +80,7 @@ export async function snapshot(root: string) {
       check(!st.isSymbolicLink(), "Linked source file");
       if (
         name.startsWith(".") ||
-        ["node_modules", "dist", "coverage", "test", "localService"].includes(
-          name,
-        ) ||
+        SKIPPED.includes(name) ||
         /(-dbg\.js|\.map|Component-preload\.js|\.pem|\.key|\.p12)$/i.test(name)
       )
         continue;
@@ -149,8 +149,9 @@ const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
 const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 /**
  * Files to deploy from a UI5 build output folder ("dist" mode), under the
- * same rules as snapshot(): unsafe paths and links stop the run; dot names
- * and secret-type files are never staged; the user's exclude patterns apply.
+ * same rules as snapshot(): unsafe paths and links stop the run; dot names,
+ * test/, localService/ and secret-type files are never staged; the user's
+ * exclude patterns apply.
  */
 export async function stage(dest: string, config: DeployConfig) {
   const all: Files = new Map(),
@@ -159,7 +160,8 @@ export async function stage(dest: string, config: DeployConfig) {
     dest,
     "build output",
     (name, n, folder) => {
-      if (name.startsWith(".") || SECRET.test(name)) return false;
+      if (name.startsWith(".") || SKIPPED.includes(name) || SECRET.test(name))
+        return false;
       if (folder || /\.d\.ts$/i.test(name)) return folder;
       if (/\.ts$/i.test(name)) raw.push(n);
       return (
@@ -212,12 +214,22 @@ async function nodeBinary() {
  * Stages the files to deploy. `source` is the caller's choice and applies
  * when fdm.config.json does not set one. "webapp": the source files plus the
  * built preload. "dist": the output of the project's own UI5 build.
+ * With `pinned`, the caller has already told the user which source is used:
+ * a configuration that now says otherwise stops the run.
  */
-export async function prepare(root: string, source: Source = "webapp") {
+export async function prepare(
+  root: string,
+  source: Source = "webapp",
+  pinned = false,
+) {
   check((await fs.lstat(root)).isDirectory(), "Invalid project");
   const config = await loadConfig(root);
   const from = config.source ?? source;
   check(from === "webapp" || from === "dist", "Invalid deployment source");
+  check(
+    !pinned || from === source,
+    "Deployment source changed in " + CONFIG_FILE + ". Preview again.",
+  );
   const dist = from === "dist";
   const read = async (): Promise<{
     files: Files;

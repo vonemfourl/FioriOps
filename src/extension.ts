@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { prepare, check, snapshot, Files } from "./build";
-import { loadConfig, Source } from "./config";
+import { loadConfig, Source, sourceSwitched } from "./config";
 import { diagnose as report } from "./diagnostics";
 import {
   bspName,
@@ -39,7 +39,7 @@ import {
 } from "./core";
 let w = v.window;
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Build output|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Build output|Deployment source changed in|HTTP \d{3}\b)/;
 /** User-facing text: known messages verbatim, everything else generic. */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
@@ -886,7 +886,7 @@ export function activate(ctx: v.ExtensionContext) {
         : deploying
           ? required(
               await w.showQuickPick(
-                (["webapp", "dist"] as const).map((id) => ({
+                (Object.keys(SOURCES) as Source[]).map((id) => ({
                   label: SOURCES[id].label,
                   description: id === last ? "used last time" : "",
                   detail: SOURCES[id].what,
@@ -1041,6 +1041,8 @@ export function activate(ctx: v.ExtensionContext) {
     const k = key(target, root),
       remote = "remote" + key(target);
     let base = state.get<Base>(k);
+    // A retry continues the interrupted run, so its source is the reference.
+    let planned = state.get<Source>("src" + k);
     if (op === "retry") {
       const last = history().find(
         (h) => h.root === root && key(h.target) === key(target),
@@ -1049,6 +1051,7 @@ export function activate(ctx: v.ExtensionContext) {
         void w.showWarningMessage("No interrupted deployment for this target.");
         return;
       }
+      planned = last.source;
       if (!base && last.mode === "Full" && !fresh)
         base = { index: {}, build: "" };
     }
@@ -1107,8 +1110,7 @@ export function activate(ctx: v.ExtensionContext) {
     // A target that was last planned from the other source gets a preview
     // first, so the differences are seen before anything is uploaded.
     const switched =
-      !!base &&
-      source !== state.get<Source>("src" + k, "webapp") &&
+      sourceSwitched(source, planned, !!base) &&
       !["Preview", "Reconcile"].includes(wanted);
     const mode = switched ? "Preview" : wanted;
     const sim = live
@@ -1134,7 +1136,8 @@ export function activate(ctx: v.ExtensionContext) {
             ? "Building the application with UI5 tooling"
             : "Building Component-preload.js with UI5 tooling",
       },
-      () => prepare(root, source),
+      // Pinned: the configuration is read again there and must still agree.
+      () => prepare(root, source, true),
     );
     const remoteIndex = await w.withProgress(
       {

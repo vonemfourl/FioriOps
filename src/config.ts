@@ -35,6 +35,19 @@ const KEYS = [
   "includeSourceMaps",
 ];
 
+/**
+ * True when a deployment has to be shown as a preview first: the target has
+ * a deployment record and its last plan came from the other source. For a
+ * retry, `planned` is the source of the interrupted run. Records written
+ * before the choice existed have no source: source files.
+ */
+export function sourceSwitched(
+  source: Source,
+  planned: Source | undefined,
+  record: boolean,
+) {
+  return record && source !== (planned ?? "webapp");
+}
 function normalize(pattern: string) {
   check(
     typeof pattern === "string" &&

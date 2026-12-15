@@ -48,10 +48,14 @@ The chosen source is named in the first row of **Changes to Deploy**, in the pre
 
 **Switching the source for a BSP.** When a BSP was last deployed from the other source, the next deployment is shown as a preview first, even if you clicked Deploy. The preview lists every file whose content differs and would be uploaded. Files that exist on SAP only because of the earlier source (for example `-dbg.js` copies after switching back to source files) are listed under **Kept on SAP**; they are never deleted. Confirm with **Deploy N files**.
 
+Such kept `-dbg.js` copies are no longer updated, also after setting `includeDebugSources` to `false`. `sap-ui-debug=true` would then load outdated code. Delete them in SE80 if that matters.
+
+If `source` in `fdm.config.json` is changed while a deployment dialog is open, the run stops with "Deployment source changed in fdm.config.json. Preview again."
+
 Rules in build-files mode:
 
 - The same safety rules as for source files apply to the build output: links and unsafe paths stop the run, and dot files and files ending in `.pem`, `.key`, `.p12`, `.pfx` or `.env` (also `.env.*`) are never uploaded.
-- Everything else the build writes is deployed, including a `test/` or `localService/` folder if your build copies it. Remove such folders with `exclude` (see below). In build-files mode the `exclude` and `preloadExclude` patterns are matched against the build output.
+- As with source files, anything named `test`, `localService`, `node_modules`, `dist` or `coverage` in the build output is not deployed. Everything else the build writes is deployed. In build-files mode the `exclude` and `preloadExclude` patterns are matched against the build output.
 - The run stops before anything is planned if the build output has no manifest.json, Component.js or Component-preload.js, or if it still contains TypeScript source files (`.ts`). The message names the files. There is no setting to allow this; fix the project's build. Declaration files (`.d.ts`) are left out without stopping.
 - `-dbg.js` copies are deployed, so `sap-ui-debug=true` shows readable code. Source maps (`.map`) are not deployed. Both can be changed in `fdm.config.json`.
 - `webapp/`, `tsconfig.json`, `ui5.yaml`, `package.json`, the lockfiles and `fdm.config.json` are checked again after the build and before the upload. If one of them changed, the run stops and asks you to preview again.
