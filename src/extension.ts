@@ -4,7 +4,21 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { prepare, check, isText, snapshot, Files, Cancelled } from "./build";
-import { loadConfig, Source, sourceSwitched } from "./config";
+import {
+  CONFIG_FILE,
+  DeployConfig,
+  Shared,
+  Source,
+  byClient,
+  deviations,
+  hint,
+  leading,
+  loadConfig,
+  settle,
+  shared,
+  sourceSwitched,
+  stale,
+} from "./config";
 import { launchOptions } from "./launch";
 import { diagnose as report } from "./diagnostics";
 import {
@@ -58,7 +72,7 @@ import {
 } from "./core";
 let w = v.window;
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
 /** User-facing text: known messages verbatim, everything else generic. */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
@@ -160,6 +174,8 @@ type Selection = {
   description: string;
   request?: string;
   source?: Source;
+  /** What fdm.config.json proposed when these choices were made. */
+  seen?: Shared;
 };
 // Records written before the choice existed have no source: source files.
 const SOURCES: Record<Source, { label: string; short: string; what: string }> =
@@ -662,7 +678,14 @@ export function activate(ctx: v.ExtensionContext) {
     p: Profile,
     root: string,
     known?: string,
+    config?: DeployConfig,
   ) {
+    // The name used last on this system, or the one fdm.config.json names.
+    const proposed = settle({
+      remembered: state.get<string>("bsp" + p.id + root),
+      file: config?.bsp,
+      seen: state.get<Selection>("sel" + root)?.seen?.bsp,
+    });
     const name = (
       known ??
       (await input(
@@ -670,8 +693,9 @@ export function activate(ctx: v.ExtensionContext) {
           p.name +
           " " +
           p.client +
-          " (an existing one, or a new Z name to create)",
-        state.get<string>("bsp" + p.id + root) ?? "",
+          " (an existing one, or a new Z name to create)" +
+          hint(proposed),
+        proposed.value,
       ))
     )
       .trim()
@@ -682,17 +706,31 @@ export function activate(ctx: v.ExtensionContext) {
     return { label: name, description: "", pkg: "", exists: Boolean(listing) };
   }
   /** Package for a new BSP: recent ones, $TMP, typed or searched on SAP. */
-  async function choosePackage(s: SapSession, p: Profile, bsp: string) {
+  async function choosePackage(
+    s: SapSession,
+    p: Profile,
+    bsp: string,
+    proposed?: string,
+  ) {
     const ENTER = "$(edit) Enter package name…";
     const SEARCH = "$(search) Search packages on SAP…";
     const recent = g.get<string[]>("pkgs" + p.id, []);
     const choice = required(
-      await w.showQuickPick(
+      await w.showQuickPick<v.QuickPickItem>(
         [
-          ...recent
-            .filter((x) => x !== "$TMP")
-            .map((label) => ({ label, description: "used before" })),
-          { label: "$TMP", description: "local objects, never transported" },
+          ...leading(
+            [
+              ...recent
+                .filter((x) => x !== "$TMP")
+                .map((label) => ({ label, description: "used before" })),
+              {
+                label: "$TMP",
+                description: "local objects, never transported",
+              },
+            ],
+            proposed,
+            (label) => ({ label, description: "" }),
+          ),
           { label: ENTER, alwaysShow: true },
           { label: SEARCH, alwaysShow: true },
         ],
@@ -841,8 +879,9 @@ export function activate(ctx: v.ExtensionContext) {
     root: string,
     reuse: Selection | undefined,
     needsRequest: boolean,
+    config: DeployConfig,
   ) {
-    const app = await chooseLiveBsp(s, p, root, reuse?.bsp);
+    const app = await chooseLiveBsp(s, p, root, reuse?.bsp, config);
     const bsp = app.label;
     // An existing BSP keeps its package; only a new one is placed by the user.
     const actual = app.exists ? await bspPackage(s, bsp) : undefined;
@@ -850,7 +889,7 @@ export function activate(ctx: v.ExtensionContext) {
     const pkg =
       actual ??
       ((reuse?.bsp === bsp && reuse.pkg) || undefined) ??
-      (await choosePackage(s, p, bsp));
+      (await choosePackage(s, p, bsp, config.package));
     // Preview and baseline adoption write nothing, so they need no request;
     // the request is chosen when deploying.
     const request = needsRequest
@@ -931,16 +970,40 @@ export function activate(ctx: v.ExtensionContext) {
         : await pick("Choose the application", roots);
     // Read before any SAP request, so an invalid file stops the run here.
     const config = await loadConfig(root);
-    const systems = profiles().sort(
-      (a, b) =>
-        Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
+    // Connections of the client fdm.config.json names come first.
+    const systems = byClient(
+      profiles().sort(
+        (a, b) =>
+          Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
+      ),
+      config.client,
     );
+    const expected =
+      config.client === undefined ||
+      systems.some((x) => x.client === config.client)
+        ? undefined
+        : CONFIG_FILE +
+          " expects client " +
+          config.client +
+          "; no saved connection has it";
     // Row buttons and "Deploy" after a preview reuse the last choices for this
     // application; the confirmation dialog still shows all of them.
     const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
+    // Not when fdm.config.json has since been changed to name another target:
+    // then the dialog asks again and the prompts show both values.
     const reuse =
       saved &&
-      (saved.profile === "" || systems.some((x) => x.id === saved.profile))
+      (saved.profile === "" || systems.some((x) => x.id === saved.profile)) &&
+      !stale(
+        config,
+        {
+          bsp: saved.bsp,
+          package: saved.pkg,
+          description: saved.description,
+          client: systems.find((x) => x.id === saved.profile)?.client,
+        },
+        saved.seen,
+      ).length
         ? saved
         : undefined;
     const selection = reuse
@@ -951,6 +1014,10 @@ export function activate(ctx: v.ExtensionContext) {
               ...systems.map((p) => ({
                 label: p.name + " " + p.client,
                 description: new URL(p.url).host + " · " + p.user,
+                detail:
+                  p.client === config.client
+                    ? "client " + p.client + " from " + CONFIG_FILE
+                    : undefined,
                 id: p.id,
               })),
               {
@@ -960,7 +1027,11 @@ export function activate(ctx: v.ExtensionContext) {
                 id: "",
               },
             ],
-            { title: "Deploy to which system?", ignoreFocusOut: true },
+            {
+              title: "Deploy to which system?",
+              placeHolder: expected,
+              ignoreFocusOut: true,
+            },
           ),
         );
     // Set in fdm.config.json: used as it is. Otherwise the row buttons reuse
@@ -996,16 +1067,20 @@ export function activate(ctx: v.ExtensionContext) {
           root,
           reuse,
           !["preview", "reconcile"].includes(op),
+          config,
         )
       : undefined;
     const pkg =
       chosen?.pkg ??
       reuse?.pkg ??
       required(
-        await w.showQuickPick(packages, {
-          title: "Simulation · package",
-          matchOnDescription: true,
-        }),
+        await w.showQuickPick(
+          leading(packages, config.package, (label) => ({
+            label,
+            description: "",
+          })),
+          { title: "Simulation · package", matchOnDescription: true },
+        ),
       ).label;
     const catalog = () =>
       state.get<{ label: string; description: string; pkg: string }[]>(
@@ -1027,7 +1102,10 @@ export function activate(ctx: v.ExtensionContext) {
       required(
         await w.showQuickPick(
           [
-            ...catalog().filter((x) => x.pkg === pkg),
+            ...leading(
+              catalog().filter((x) => x.pkg === pkg),
+              config.bsp,
+            ),
             { label: "New BSP", description: "", pkg },
           ],
           { title: "Simulation • BSP", matchOnDescription: true },
@@ -1039,7 +1117,11 @@ export function activate(ctx: v.ExtensionContext) {
       : fresh
         ? (
             reuse?.bsp ??
-            (await input("New BSP name (Z…, up to 15 characters)"))
+            (await input(
+              "New BSP name (Z…, up to 15 characters)" +
+                hint(settle({ file: config.bsp })),
+              config.bsp,
+            ))
           ).toUpperCase()
         : existing.label;
     check(
@@ -1051,7 +1133,11 @@ export function activate(ctx: v.ExtensionContext) {
     const description = fresh
       ? reuse?.description ||
         (await input(
-          "Description for the new BSP " + bsp + " (max 60 characters)",
+          "Description for the new BSP " +
+            bsp +
+            " (max 60 characters)" +
+            hint(settle({ file: config.description })),
+          config.description,
         ))
       : existing.description;
     await state.update("sel" + root, {
@@ -1061,6 +1147,7 @@ export function activate(ctx: v.ExtensionContext) {
       description,
       request: chosen?.request,
       source,
+      seen: shared(config),
     } satisfies Selection);
     const target = {
       system: live ? live.p.url : "SIM",
@@ -1222,6 +1309,12 @@ export function activate(ctx: v.ExtensionContext) {
       " · " +
       pkg +
       (target.request ? " · " + target.request : "");
+    // Never silent: a target other than the one the project file names.
+    const off = deviations(config, {
+      bsp,
+      package: pkg,
+      client: live?.p.client,
+    });
     // Build files exist only in the temporary build output: nothing to open.
     const onDisk = (n: string) =>
       source !== "dist" && n !== preloadName && bundle.files.has(n);
@@ -1384,6 +1477,9 @@ export function activate(ctx: v.ExtensionContext) {
       (mode === "Preview" ? "Preview" : mode + " deployment") +
       " · " +
       where +
+      (off.length
+        ? "\n" + CONFIG_FILE + " names " + off.join(", ") + ", not this target."
+        : "") +
       "\nSource: " +
       SOURCES[source].label +
       (bundle.omitted.length
