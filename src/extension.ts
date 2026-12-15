@@ -1603,6 +1603,7 @@ export function activate(ctx: v.ExtensionContext) {
           ].slice(0, 8),
         );
       }
+      if (preview) cache.clear(preview.conn, preview.ts);
       preview = undefined;
       views[2].set([
         {
@@ -1668,6 +1669,8 @@ export function activate(ctx: v.ExtensionContext) {
       },
       () => sapSide(pv, name),
     );
+    // A preview that ran meanwhile has replaced the rows this one came from.
+    if (preview !== pv) return;
     const disk =
       pv.source !== "dist" && name !== preloadName && pv.files.has(name)
         ? v.Uri.file(pv.root + "/webapp/" + name)

@@ -73,6 +73,16 @@ test("the SAP text follows a local file that uses CRLF", () => {
   a.equal(c.sap, "a\r\nb\r\n");
   a.equal(c.sap, c.local);
 });
+test("a byte order mark is not shown as a difference", () => {
+  const bom = Buffer.from("\uFEFFvar a;\n"),
+    plain = Buffer.from("var a;\r\n");
+  a.deepEqual(d.compare("bom.js", bom, plain, digest(plain)), {
+    kind: "text",
+    sap: "var a;\n",
+    local: "var a;\n",
+  });
+  a.equal(d.compare("bom.js", plain, bom, digest(bom)).sap, "var a;\r\n");
+});
 test("one-sided files get an empty document on the missing side", () => {
   const added = d.compare("new.js", Buffer.from("x\n"), undefined, undefined);
   a.deepEqual(added, { kind: "text", sap: "", local: "x\n" });

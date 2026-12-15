@@ -98,11 +98,14 @@ export function compare(
           ? "\n" + (local.equals(remote) ? "Identical." : "Different.")
           : ""),
     };
-  const lf = (remote?.toString("utf8") ?? "").replace(/\r\n/g, "\n");
+  // The editor hides a byte order mark in a file; do the same here.
+  const text = (b?: Buffer) =>
+    (b?.toString("utf8") ?? "").replace(/^\uFEFF/, "");
+  const lf = text(remote).replace(/\r\n/g, "\n");
   return {
     kind: "text",
     sap: local?.includes("\r\n") ? lf.replace(/\n/g, "\r\n") : lf,
-    local: local?.toString("utf8") ?? "",
+    local: text(local),
   };
 }
 

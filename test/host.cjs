@@ -116,9 +116,7 @@ async function exercise(api) {
   await exec("preview", 0, 0, 1, 0, 0, 1);
   assert.ok(
     api.views[2].rows.some((r) =>
-      r.children?.some(
-        (c) => c.label === "Component-dbg.js" && c.command !== "vscode.open",
-      ),
+      r.children?.some((c) => c.label === "Component-dbg.js" && !c.command),
     ),
     JSON.stringify({ errors, warnings }),
   );
