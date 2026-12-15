@@ -10,6 +10,7 @@
   - `vsce package` and `vsce publish` now build first (`vscode:prepublish`), and `npm run package` no longer needs the flags that tolerated a missing repository and relative links.
   - User guide: the first two sections use the current command names. Troubleshooting: two rows about packages that described 0.2.0 behaviour were corrected or removed.
   - This change log no longer names the test application of the reference system.
+  - Corrections to the 0.2.0 entry, which claimed more than the verification record holds: creating a transport request was not "verified on the reference system" (transport creation, selection and CTS recording were tested against mocks only), and of the text-mode storage only a probe file, its CRLF conversion and the fixed mode are recorded, not the SE80 display or updates. README and user guide now say the same.
 - **Clear messages for unsupported sign-in and proxy authentication.**
   - A system that answers with a redirect, or with an HTML sign-in page where SAP data is expected, is now reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment." instead of "Unexpected HTTP 302" or "Unexpected document". A redirect is reported on every request. A sign-in page is reported wherever data is read from SAP (Test SAP Connection, Preview, import, and the reads before and after each write of a deployment); the answer to a write is judged by its status as before. A deployed HTML file such as index.html is still read as a file.
   - HTTP 407 is reported as "The proxy requires authentication."
@@ -42,6 +43,8 @@
 
 ## 0.2.0 • internal evaluation
 
+This entry and the one below describe internal evaluation builds. They are kept as written, except for the corrections marked "Corrected in 0.3.0", and they name internal documents that are not part of the package.
+
 - Run SAP Diagnostics writes a sanitized JSON report (GET only). It covers ADT discovery collections, ABAP_REPOSITORY_SRV entity sets, and optionally a recursive filestore listing of a named BSP with SHA-256 per file and a byte-fidelity comparison against a local project. Test SAP Connection keeps the quick probe.
 - Raw-byte session reads (16 MiB cap) that tell 404 absence apart from failure. Read-only filestore inventory client.
 - Host tests cover all 17 commands and run against an installed VS Code-compatible editor through CODE_BIN. The runner never downloads an editor. Verified on Antigravity IDE (VS Code 1.107.0 base) on Windows 11.
@@ -50,12 +53,12 @@
 - **Stored like the standard deployers**:
   - Text files are created in text mode, so SE80 lists them and their folders as page fragments and opens them in SAP. Binary files are created as MIME objects; the rule is the same content rule as ui5-nwabap-deployer.
   - Updates keep the mode SAP fixed at creation, read from the ETag. Changing it fails with EU 275.
-  - Comparisons and readback verification ignore LF/CRLF, because SAP stores text with CRLF. All of this was verified on the reference system.
+  - Comparisons and readback verification ignore LF/CRLF, because SAP stores text with CRLF. (Corrected in 0.3.0: this used to end "All of this was verified on the reference system." The verification record holds one probe file created in text mode, its LF to CRLF conversion and that the mode is fixed at creation. The SE80 display, updates that keep the mode, the EU 275 failure and a deployment with text-mode files are not in the record; they are covered by unit tests against mocks.)
 - **Eclipse-like first deployment**: with no earlier deployment from this workspace, Incremental compares directly with the files on SAP and uploads only the ones that differ.
-- **Transportable packages**:
+- **Transportable packages** (Corrected in 0.3.0: transport creation, selection and CTS recording were covered by unit tests against mocks only; the verification record says they were not exercised on the reference system. Live deployment to transportable packages is switched off in 0.3.0.):
   - Live deployment to any package with a transport request. An existing BSP keeps its package (read from SAP). A new BSP can go into `$TMP`, a package used before, a typed package or one found with Search packages on SAP.
   - Transport requests come from SAP's transport check (`/sap/bc/adt/cts/transportchecks`, read-only). You can pick one of your modifiable requests or type a number. A BSP already locked in a request must use that request.
-  - The request is sent as `corrNr` on every upload. **Create new transport request…** creates one after confirmation (`/sap/bc/adt/cts/transports`, as in SAP's own tooling); verified on the reference system. Every rule is checked before the first write. Transports are never released.
+  - The request is sent as `corrNr` on every upload. **Create new transport request…** creates one after confirmation (`/sap/bc/adt/cts/transports`, as in SAP's own tooling). Every rule is checked before the first write. Transports are never released.
   - Preview needs no request.
 - **Clearer UI**:
   - Every state shows its next step, and Preview ends with a "Deploy N files" button that reuses the same system, package and BSP.
