@@ -1,0 +1,1 @@
+{"id":"012-shareable-project-config","spec":"specs/012-shareable-project-config/spec.md","stage":"build","round":1,"risk":"medium","surfaces":["ui","config"],"reviewers":["code"],"branch":"factory/012-shareable-project-config","base":"claude/eager-fermi-n7qh4l"}
