@@ -27,6 +27,23 @@ A developer has a UI5 app written in TypeScript, or an app that bundles npm modu
 
 ---
 
+### User Story 4 - Choose source files or build files when deploying (Priority: P1)
+
+A developer starts a deployment and is asked what to deploy: the source files from the project's source folder, or the build files that the project's UI5 build produces. The choice is remembered for that application and can be changed at the next deployment. A team that always wants one of them sets it in the project deployment configuration and is not asked.
+
+**Why this priority**: Added at the owner's request on 2026-12-15: today only source files can be deployed, and some teams deploy build files. Choosing in the deployment dialog makes the option visible without editing a configuration file.
+
+**Independent Test**: Deploy the sample project twice in simulation, once choosing source files and once choosing build files, and compare the file lists shown in the preview.
+
+**Acceptance Scenarios**:
+
+1. **Given** an application with no deployment source set in its configuration, **When** the developer starts a preview or deployment from the dialog, **Then** they are asked to choose between source files and build files, and each option says in a few words what is uploaded.
+2. **Given** the developer chose build files last time, **When** they deploy the same application again with the row buttons, **Then** the same choice is used and the confirmation names it.
+3. **Given** the project configuration sets the deployment source, **When** the developer deploys, **Then** that setting is used, they are not asked, and the confirmation names it.
+4. **Given** an application last deployed from source files, **When** the developer switches to build files for the same target, **Then** the preview shows which files would be uploaded and which source-only files stay on SAP, and nothing is uploaded without confirmation.
+
+---
+
 ### User Story 2 - Existing projects keep working unchanged (Priority: P2)
 
 A developer with a plain JavaScript project that has no deployment source setting upgrades the extension. Preview and deployment behave exactly as before: raw source files plus the generated component preload.
@@ -85,6 +102,8 @@ A developer deploying from build output wants readable code when debugging on SA
 - **FR-010**: Preload exclusions configured for the project MUST apply to the build in build output mode.
 - **FR-011**: Planning, conflict detection, confirmation, upload order, readback verification, history and retry MUST work the same in both modes. Every remote change MUST still be confirmed by the user, and files that exist only on SAP MUST NOT be deleted.
 - **FR-012**: A second incremental deployment of an unchanged project in build output mode MUST result in zero writes to SAP.
+- **FR-014**: When the configuration does not set the deployment source, the system MUST let the user choose between source files and build files when starting a preview or deployment, MUST remember the choice per application, and MUST name the chosen source in the confirmation, the preview summary and the deployment history.
+- **FR-015**: Switching the deployment source for a target MUST NOT delete anything on SAP and MUST go through the normal preview and confirmation.
 - **FR-013**: The feature MUST NOT add a runtime npm dependency to the extension, and the staging logic MUST be testable without VS Code.
 
 ### Key Entities

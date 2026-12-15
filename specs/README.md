@@ -28,7 +28,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 011 | [Local change badge and Explorer actions](011-dirty-file-badge/spec.md) | Feature 9 | v0.4 | E | Nothing |
 | 012 | [Shareable project config](012-shareable-project-config/spec.md) | Feature 10 | v0.4 | F | Nothing |
 | 013 | [App index and Launchpad launch](013-app-index-and-flp-launch/spec.md) | Feature 4 | v0.3 or v0.4 | F | Launch links: nothing. App index call: a live check |
-| 014 | [TypeScript and dist build mode](014-dist-build-mode/spec.md) | Feature 5 | v0.5 | F | 012 |
+| 014 | [Deploy source files or build files](014-dist-build-mode/spec.md) | Feature 5 | v0.3 (moved up) | F | Nothing |
 | 015 | [Reverse-proxy base paths and logon language](015-base-path-and-language/spec.md) | Feature 7 | v0.5 | D | Nothing |
 | 016 | [Enterprise sign-in](016-enterprise-sign-in/spec.md) | Feature 6 | v0.5 to v1.0 | D | A real system per sign-in method, and a security review |
 | 017 | [Transport inspector view](017-transport-inspector/spec.md) | Feature 11 | v1.0 | G | 002 live test |
@@ -69,13 +69,13 @@ Not everything in the two source files is required. Each spec was checked on 202
 | 011 | Later | Nothing | Almost all of it is editor UI, which the gate cannot exercise; planned for v0.4 |
 | 012 | Accept, rescoped | Shared target settings in the project config, with credentials rejected | Import from `ui5-deploy.yaml` and `.nwabaprc`: later, once the config format has been used |
 | 013 | Accept, rescoped | Launch options that match the app (standalone page or Launchpad) instead of a link that returns 404 | App index recalculation: unverified request, needs approval and a live check |
-| 014 | Later | Nothing | Planned for v0.5; depends on 012 |
+| 014 | Accept (owner request, 2026-12-15) | Choosing source files or build files when deploying, remembered per application; build files staged from the project's own UI5 build with the same safety rules | Live check that a build-output deployment runs on a real system |
 | 015 | Later | Nothing | Planned for v0.5; changes the URL guards and should follow the audit |
 | 016 | Wait | Nothing | Each sign-in method must be confirmed on a real system first, and needs a security review |
 | 017 | Wait | Nothing | Depends on the 002 live test |
 | 018 | Later | Nothing | Planned for v1.0; supported SAP releases not decided |
 
-Build queue for this run, in order: 002, 003, 004, 005, 001, 013, 009, 010, 012.
+Build queue for this run, in order: 002, 014, 003, 004, 005, 001, 013, 009, 010, 012. 014 was moved up at the owner's request and comes before the diff viewer so that later jobs are built knowing both sources.
 
 ## Not planned
 
