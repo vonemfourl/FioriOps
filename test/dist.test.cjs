@@ -201,7 +201,10 @@ test("dist mode never stages secrets, dot files or declaration files; exclude ap
   await write("libs/big.js", "sap.ui.define([],function(){return 2;});");
   await write("test/unit.js", "sap.ui.define([],function(){return 4;});");
   await write("localService/mock.js", "sap.ui.define([],function(){});");
-  await write("test/Raw.ts", "export const a: number = 1;");
+  await write(
+    "vendor/dist/inner.js",
+    "sap.ui.define([],function(){return 5;});",
+  );
   const all = await prepare(dir, "dist");
   a.deepEqual(
     [...all.files.keys()].sort(),
@@ -211,9 +214,11 @@ test("dist mode never stages secrets, dot files or declaration files; exclude ap
       "docs/helper.js",
       "libs/big-dbg.js",
       "libs/big.js",
+      "vendor/dist/inner-dbg.js",
+      "vendor/dist/inner.js",
       "notes.md",
     ].sort(),
-    "test/ and localService/ are skipped as in webapp mode",
+    "top-level test/ and localService/ are skipped, vendor/dist/ is deployed",
   );
   a.ok(
     ![...(await prepare(dir)).files.keys()].some((n) =>
@@ -229,29 +234,44 @@ test("dist mode never stages secrets, dot files or declaration files; exclude ap
   const { files } = await prepare(dir);
   a.deepEqual(
     [...files.keys()].sort(),
-    [...BUILT, "libs/big-dbg.js", "libs/big.js"].sort(),
+    [
+      ...BUILT,
+      "libs/big-dbg.js",
+      "libs/big.js",
+      "vendor/dist/inner-dbg.js",
+      "vendor/dist/inner.js",
+    ].sort(),
   );
   for (const r of ["docs/helper.js", "libs/big.js"])
     a.ok(!bundled(files.get(preload), "demo/distapp/" + r), r);
   a.ok(![...files.keys()].some((n) => /\.(pem|key|p12|pfx|ts)$|env/i.test(n)));
 });
-test("dist mode stops on TypeScript sources left in the build output", async (t) => {
-  // The standard build copies .ts files through unchanged; a project without
-  // a working transpile task ends up like this.
+test("dist mode leaves TypeScript files in the build output out and reports them", async (t) => {
+  // The standard build copies .ts files through unchanged, as a default
+  // ui5-tooling-transpile project does next to its compiled .js files.
   const dir = await fixture(t);
-  await fs.writeFile(
-    path.join(dir, "webapp/controller/Raw.ts"),
-    "export const a: number = 1;",
-  );
-  await a.rejects(
-    prepare(dir, "dist"),
-    /Build output contains TypeScript sources: controller\/Raw\.ts/,
-  );
-  // The exclude patterns are not a way around it.
-  await config(dir, { source: "dist", exclude: ["*.ts", "controller/"] });
-  await a.rejects(prepare(dir), /Build output contains TypeScript sources/);
-  await fs.rm(path.join(dir, "fdm.config.json"));
-  a.ok((await prepare(dir)).files.has("controller/Raw.ts"), "webapp mode");
+  for (const n of ["controller/Raw.ts", "types.d.ts", "view/X.tsx", "a.mts"])
+    await fs.writeFile(
+      path.join(dir, "webapp", n),
+      "export const a: number = 1;",
+    );
+  const built = await prepare(dir, "dist");
+  a.deepEqual([...built.files.keys()].sort(), BUILT);
+  a.deepEqual(built.omitted, [
+    "a.mts",
+    "controller/Raw.ts",
+    "types.d.ts",
+    "view/X.tsx",
+  ]);
+  // Nothing of it reaches the plan or the repository.
+  const { r, sent } = recorder();
+  const p = plan(built.files, built.build, {}, undefined, true);
+  await deploy(r, target, built.files, p, journal(), async () => {});
+  a.ok(!sent.some((n) => /\.(ts|tsx|mts)$/.test(n)));
+  a.deepEqual(sent.slice().sort(), BUILT);
+  const web = await prepare(dir);
+  a.deepEqual(web.omitted, []);
+  a.ok(web.files.has("controller/Raw.ts"), "webapp mode is unchanged");
 });
 test("dist mode stops when the build output is incomplete", async (t) => {
   const dir = await fixture(t);
@@ -310,20 +330,35 @@ test("stage(): links, unsafe names and missing files in a build output folder", 
   await write("sub/a.d.ts");
   await write("sub/.npmrc");
   await write("sub/id.pem");
-  await fs.mkdir(path.join(out, "test"));
-  await fs.mkdir(path.join(out, "sub/localService"));
-  await write("test/a.js");
-  await write("sub/localService/mock.js");
+  // test, localService, node_modules, dist and coverage are skipped at the
+  // top level only: a bundled dependency below another folder is deployed.
+  for (const d of ["test", "localService", "node_modules", "dist", "coverage"])
+    for (const at of [d, "thirdparty/pkg/" + d]) {
+      await fs.mkdir(path.join(out, at), { recursive: true });
+      await write(at + "/x.js");
+    }
+  await write("coverage.js");
   a.deepEqual(
     [...(await stage(out, cfg)).files.keys()],
-    [preload, "Component.js", "manifest.json", "sub/a-dbg.js"],
+    [
+      preload,
+      "Component.js",
+      "coverage.js",
+      "manifest.json",
+      "sub/a-dbg.js",
+      "thirdparty/pkg/coverage/x.js",
+      "thirdparty/pkg/dist/x.js",
+      "thirdparty/pkg/localService/x.js",
+      "thirdparty/pkg/node_modules/x.js",
+      "thirdparty/pkg/test/x.js",
+    ],
   );
+  await fs.rm(path.join(out, "thirdparty"), { recursive: true });
+  await fs.rm(path.join(out, "coverage.js"));
   await write("sub/b.ts");
-  await a.rejects(stage(out, cfg), /TypeScript sources: sub\/b\.ts/);
-  await a.rejects(
-    stage(out, { ...cfg, exclude: ["sub/"] }),
-    /TypeScript sources/,
-  );
+  const ts = await stage(out, cfg);
+  a.deepEqual(ts.omitted, ["sub/a.d.ts", "sub/b.ts"]);
+  a.ok(!ts.files.has("sub/b.ts"));
   await fs.rm(path.join(out, "sub/b.ts"));
   const excluded = await stage(out, { ...cfg, exclude: ["sub/"] });
   a.deepEqual(excluded.skipped, ["sub/a-dbg.js"]);

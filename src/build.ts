@@ -149,32 +149,36 @@ const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
 const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 /**
  * Files to deploy from a UI5 build output folder ("dist" mode), under the
- * same rules as snapshot(): unsafe paths and links stop the run; dot names,
- * test/, localService/ and secret-type files are never staged; the user's
- * exclude patterns apply.
+ * same rules as snapshot(): unsafe paths and links stop the run; dot names
+ * and secret-type files are never staged; the user's exclude patterns apply.
+ * The SKIPPED names are left out at the top level only, because a build that
+ * bundles npm modules writes paths such as thirdparty/<package>/dist/x.js.
+ * TypeScript files are never staged; `omitted` lists them.
  */
 export async function stage(dest: string, config: DeployConfig) {
   const all: Files = new Map(),
-    raw: string[] = [];
+    omitted: string[] = [];
   await walk(
     dest,
     "build output",
     (name, n, folder) => {
-      if (name.startsWith(".") || SKIPPED.includes(name) || SECRET.test(name))
+      if (
+        name.startsWith(".") ||
+        (n === name && SKIPPED.includes(name)) ||
+        SECRET.test(name)
+      )
         return false;
-      if (folder || /\.d\.ts$/i.test(name)) return folder;
-      if (/\.ts$/i.test(name)) raw.push(n);
+      if (folder) return true;
+      if (/\.(ts|tsx|mts|cts)$/i.test(name)) {
+        omitted.push(n);
+        return false;
+      }
       return (
         (config.includeSourceMaps === true || !/\.map$/i.test(name)) &&
         (config.includeDebugSources !== false || !DEBUG.test(name))
       );
     },
     all,
-  );
-  // Checked before the exclude patterns, so they cannot hide such files.
-  check(
-    !raw.length,
-    "Build output contains TypeScript sources: " + raw.slice(0, 5).join(", "),
   );
   const excluded = matcher(config.exclude);
   const out = (n: string) => {
@@ -191,7 +195,7 @@ export async function stage(dest: string, config: DeployConfig) {
     ["manifest.json", "Component.js", preload].every((n) => files.has(n)),
     "Build output is missing manifest.json, Component.js or " + preload,
   );
-  return { files, skipped };
+  return { files, skipped, omitted };
 }
 async function nodeBinary() {
   if (!process.versions.electron) return process.execPath;
@@ -341,6 +345,7 @@ export async function prepare(
         build,
         verify,
         source: from,
+        omitted: built?.omitted ?? [],
       };
     } catch (e) {
       if (

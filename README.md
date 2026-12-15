@@ -4,7 +4,7 @@ Internal evaluation build 0.2.0 for desktop VS Code. Generate a real UI5 preload
 
 ## Source files or build files
 
-When you deploy, you choose what is uploaded: the **source files** in `webapp/` plus the generated Component-preload.js (the default, as before), or the **build files** that the project's own `ui5 build` produces, for TypeScript projects and projects with custom build tasks. The choice is remembered per application, or set once with `"source": "dist"` in `fdm.config.json`. See [the user guide](USER-GUIDE.md#source-files-or-build-files). Deployment of build files is covered by unit tests and Simulation only; it has not yet been run against a live SAP system.
+When you deploy, you choose what is uploaded: the **source files** in `webapp/` plus the generated Component-preload.js (the default, as before), or the **build files** that the project's own `ui5 build` produces, for projects whose source files cannot run in a browser as they are. TypeScript files are never uploaded. The choice is remembered per application, or set once with `"source": "dist"` in `fdm.config.json`. See [the user guide](USER-GUIDE.md#source-files-or-build-files). Deployment of build files is covered by unit tests and Simulation only; it has not yet been run against a live SAP system, and a real TypeScript project has not been run yet.
 
 ## Quick start
 

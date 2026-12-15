@@ -36,7 +36,7 @@ Add an SAP connection. Then click **Preview** (eye icon) on the application row,
 A deployment uploads one of two file sets:
 
 - **Source files (webapp/)**: the files in `webapp/` as they are, plus the Component-preload.js that the UI5 build generates. This is what the extension has always deployed, and it stays the default.
-- **Build files (output of ui5 build)**: what the project's own `ui5 build` produces: minified `.js` files, their readable `-dbg.js` copies, the manifest as the build writes it, and Component-preload.js. Use this for TypeScript projects and for projects with custom build tasks, whose source files cannot run in a browser. The build runs into a temporary folder; your `dist/` folder is not read or written.
+- **Build files (output of ui5 build)**: what the project's own `ui5 build` produces: minified `.js` files, their readable `-dbg.js` copies, the manifest as the build writes it, and Component-preload.js. It is meant for projects whose source files cannot run in a browser as they are, such as projects with custom build tasks or TypeScript. TypeScript files are never uploaded. A real TypeScript project has not been run with this version yet. The build runs into a temporary folder; your `dist/` folder is not read or written.
 
 How the choice is made:
 
@@ -55,8 +55,9 @@ If `source` in `fdm.config.json` is changed while a deployment dialog is open, t
 Rules in build-files mode:
 
 - The same safety rules as for source files apply to the build output: links and unsafe paths stop the run, and dot files and files ending in `.pem`, `.key`, `.p12`, `.pfx` or `.env` (also `.env.*`) are never uploaded.
-- As with source files, anything named `test`, `localService`, `node_modules`, `dist` or `coverage` in the build output is not deployed. Everything else the build writes is deployed. In build-files mode the `exclude` and `preloadExclude` patterns are matched against the build output.
-- The run stops before anything is planned if the build output has no manifest.json, Component.js or Component-preload.js, or if it still contains TypeScript source files (`.ts`). The message names the files. There is no setting to allow this; fix the project's build. Declaration files (`.d.ts`) are left out without stopping.
+- A folder or file named `test`, `localService`, `node_modules`, `dist` or `coverage` at the top level of the build output is not deployed. Deeper down these names are deployed, so a bundled dependency such as `thirdparty/<package>/dist/x.js` reaches SAP. (For source files the names are skipped at every level, as before.) Everything else the build writes is deployed. In build-files mode the `exclude` and `preloadExclude` patterns are matched against the build output.
+- TypeScript files left in the build output (`.ts`, `.d.ts`, `.tsx`, `.mts`, `.cts`) are never uploaded. The run continues, and the preview summary, the confirmation and the output log say how many were left out. A default `ui5-tooling-transpile` project keeps its `.ts` files next to the compiled `.js` files; they are left out in the same way.
+- The run stops before anything is planned if the build output has no manifest.json, Component.js or Component-preload.js.
 - `-dbg.js` copies are deployed, so `sap-ui-debug=true` shows readable code. Source maps (`.map`) are not deployed. Both can be changed in `fdm.config.json`.
 - `webapp/`, `tsconfig.json`, `ui5.yaml`, `package.json`, the lockfiles and `fdm.config.json` are checked again after the build and before the upload. If one of them changed, the run stops and asks you to preview again.
 - A file row in **Changes to Deploy** does not open a file, because build files exist only in the temporary build output.

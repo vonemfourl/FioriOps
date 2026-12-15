@@ -1281,6 +1281,11 @@ export function activate(ctx: v.ExtensionContext) {
       where +
       "\nSource: " +
       SOURCES[source].label +
+      (bundle.omitted.length
+        ? "\n" +
+          plural(bundle.omitted.length, "TypeScript file") +
+          " in the build output left out, never uploaded"
+        : "") +
       (direct
         ? "\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten."
         : "") +
