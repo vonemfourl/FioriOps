@@ -1,1 +1,1 @@
-{"id":"002-transport-release-gate","spec":"specs/002-transport-release-gate/spec.md","stage":"review","round":1,"risk":"high","surfaces":["security"],"reviewers":["code"],"branch":"factory/002-transport-release-gate","base":"claude/eager-fermi-n7qh4l"}
+{"id":"002-transport-release-gate","spec":"specs/002-transport-release-gate/spec.md","stage":"merged","round":1,"risk":"high","surfaces":["security"],"reviewers":["code"],"branch":"factory/002-transport-release-gate","base":"claude/eager-fermi-n7qh4l"}
