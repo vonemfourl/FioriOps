@@ -681,10 +681,16 @@ export function activate(ctx: v.ExtensionContext) {
     config?: DeployConfig,
   ) {
     // The name used last on this system, or the one fdm.config.json names.
+    // The file counts as seen only by the choice of that name on this system.
+    const remembered = state.get<string>("bsp" + p.id + root);
+    const sel = state.get<Selection>("sel" + root);
     const proposed = settle({
-      remembered: state.get<string>("bsp" + p.id + root),
+      remembered,
       file: config?.bsp,
-      seen: state.get<Selection>("sel" + root)?.seen?.bsp,
+      seen:
+        sel?.profile === p.id && sel.bsp === remembered
+          ? sel.seen?.bsp
+          : undefined,
     });
     const name = (
       known ??
@@ -1120,7 +1126,17 @@ export function activate(ctx: v.ExtensionContext) {
               catalog().filter((x) => x.pkg === pkg),
               config.bsp,
             ),
-            { label: "New BSP", description: "", pkg },
+            {
+              label: "New BSP",
+              description: "",
+              pkg,
+              // The name the next box proposes, unless it is listed above.
+              detail:
+                config.bsp &&
+                !catalog().some((x) => x.label === config.bsp && x.pkg === pkg)
+                  ? config.bsp + " from " + CONFIG_FILE
+                  : undefined,
+            },
           ],
           { title: "Simulation • BSP", matchOnDescription: true },
         ),
