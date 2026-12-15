@@ -9,7 +9,7 @@ import { Cancelled, check, digest, isText, safe } from "./build";
 import type { IsCancelled } from "./build";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
-import { FORMAT, UNSAFE_NAME } from "./names";
+import { FORMAT, UNSAFE_NAME, plain } from "./names";
 
 export const FILESTORE = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 export const FILESTORE_TERM = "filestore-ui5-bsp";
@@ -31,6 +31,8 @@ export type Inventory = {
   folders: string[];
 };
 
+export const PACKAGE_RE =
+  /^(\$[A-Z0-9_]{1,29}|(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,30})$/;
 export function bspName(name: string) {
   check(
     /^(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,15}$/.test(name),
@@ -439,7 +441,7 @@ export function parseApps(xml: string): AppEntry[] {
         entry.term === "folder" &&
         /^(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,15}$/.test(name)
       )
-        apps.push({ name, description: entry.summary.trim().slice(0, 120) });
+        apps.push({ name, description: plain(entry.summary) });
       check(apps.length <= MAX_APPS, "Too many objects");
       entry = undefined;
     }
@@ -464,6 +466,7 @@ export async function listApps(s: ByteReader) {
 /**
  * Package of an existing BSP from the ADT repository quick search (GET,
  * verified on the target). Undefined when no BSP of that exact name exists.
+ * Anything that is not a package name rejects.
  */
 export async function bspPackage(s: ByteReader, bsp: string) {
   bspName(bsp);
@@ -482,7 +485,11 @@ export async function bspPackage(s: ByteReader, bsp: string) {
       t.attrs.name === bsp &&
       /^WAPA/.test(t.attrs.type ?? "")
     ) {
-      check(t.attrs.packageName, "Cannot verify the BSP package");
+      // The name goes into messages, state and requests: only a real one.
+      check(
+        PACKAGE_RE.test(t.attrs.packageName ?? ""),
+        "Cannot verify the BSP package",
+      );
       found = t.attrs.packageName;
     }
   return found;

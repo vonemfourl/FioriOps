@@ -9,7 +9,8 @@
 // - existing BSP already in a request: LOCKS/LOCK_HOLDER names that request;
 // - unknown package: RESULT S but an empty DEVCLASS.
 import { check } from "./build";
-import { bspName } from "./filestore";
+import { bspName, PACKAGE_RE } from "./filestore";
+import { plain } from "./names";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
 
@@ -22,8 +23,7 @@ export const TRANSPORT_CREATE = "/sap/bc/adt/cts/transports";
 export const TRANSPORT_CREATE_TYPE =
   "application/vnd.sap.as+xml; charset=UTF-8; dataname=com.sap.adt.CreateCorrectionRequest";
 export const MAX_DESCRIPTION = 60;
-export const PACKAGE_RE =
-  /^(\$[A-Z0-9_]{1,29}|(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,30})$/;
+export { PACKAGE_RE };
 export const REQUEST_RE = /^[A-Z0-9]{3}K\d{6}$/;
 const MAX_REQUESTS = 500;
 const MAX_DEPTH = 64;
@@ -40,13 +40,7 @@ export const gated = (pkg: string) =>
   " needs a transport request, and that path has not been validated on a live system yet. Deployment to $TMP and Preview still work.";
 
 /** SAP text shown in the UI: one line, no link syntax, bounded. */
-export function clean(text: string, max = 120) {
-  return text
-    .replace(/[\x00-\x1f\x7f]+/g, " ")
-    .replace(/[[\]]/g, "")
-    .trim()
-    .slice(0, max);
-}
+export const clean = plain;
 
 export interface TransportChecker {
   transportCheck(body: Buffer): Promise<Reply>;

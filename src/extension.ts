@@ -39,7 +39,7 @@ import {
   transportCheck,
 } from "./cts";
 import { importBsp } from "./importer";
-import { outermost, printable } from "./names";
+import { outermost, plain, printable } from "./names";
 import {
   Cache,
   GONE,
@@ -72,13 +72,32 @@ import {
   cancelText,
   simPace,
 } from "./core";
-let w = v.window;
+/**
+ * The window API with one change: the text of a notification goes through
+ * plain(), so that no value in it, from SAP or from a project, can form a
+ * link. `ui` replaces single functions in the host test.
+ */
+function guarded(ui: Partial<typeof v.window> = {}) {
+  return new Proxy({} as typeof v.window, {
+    get: (_, k: keyof typeof v.window) => {
+      const x = ui[k] ?? v.window[k];
+      return /^show(Information|Warning|Error)Message$/.test(String(k))
+        ? (text: string, ...rest: unknown[]) =>
+            (x as (...args: unknown[]) => unknown)(plain(text, 1000), ...rest)
+        : x;
+    },
+  });
+}
+let w = guarded();
 const SHOWN =
   /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Too many files to pull at once|Too large to pull at once|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
-/** User-facing text: known messages verbatim, everything else generic. */
+/**
+ * User-facing text: known messages as one plain line (SHOWN matches by
+ * prefix, so what follows may hold a value), everything else generic.
+ */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
-    ? e.message.slice(0, 300)
+    ? plain(e.message, 300)
     : message(e);
 }
 const cancel = Symbol();
@@ -2186,9 +2205,7 @@ export function activate(ctx: v.ExtensionContext) {
     ...(ctx.extensionMode === v.ExtensionMode.Test
       ? {
           inject: (ui: Partial<typeof v.window>) => {
-            w = new Proxy({} as typeof v.window, {
-              get: (_, k: keyof typeof v.window) => ui[k] ?? v.window[k],
-            });
+            w = guarded(ui);
           },
           profiles,
           history,
