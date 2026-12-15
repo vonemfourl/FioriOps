@@ -1,1 +1,1 @@
-{"id":"005-proxy-and-sign-in-limits","spec":"specs/005-proxy-and-sign-in-limits/spec.md","stage":"build","round":1,"risk":"medium","surfaces":["security"],"reviewers":["code"],"branch":"factory/005-proxy-and-sign-in-limits","base":"claude/eager-fermi-n7qh4l"}
+{"id":"005-proxy-and-sign-in-limits","spec":"specs/005-proxy-and-sign-in-limits/spec.md","stage":"merged","round":1,"risk":"medium","surfaces":["security"],"reviewers":["code"],"branch":"factory/005-proxy-and-sign-in-limits","base":"claude/eager-fermi-n7qh4l"}
