@@ -6,7 +6,8 @@ STATUS: READY
 - A deployment can upload the output of the project's own `ui5 build` ("build files") instead of the files in `webapp/` ("source files"). Source files stay the default and stage exactly what they did before.
 - The dialog asks for the source after the system, saves the answer per application, and names it in the confirmation, the log and the history. `source` in `fdm.config.json` replaces the question.
 - Switching the source for a BSP that has a deployment record always shows a preview first; nothing is deleted on SAP.
-- Proven by 13 new `node:test` cases with a real offline UI5 build (gate: 68 of 68 pass). Not run against SAP, and not run in an editor: `test/host.cjs` was updated by reading only.
+- Round 2: the source shown to the user is pinned (a configuration changed during the dialogs stops the run), a retry is compared with the interrupted run's source, and build files skip `test/` and `localService/` like source files.
+- Proven by 15 new `node:test` cases with a real offline UI5 build (gate: 70 of 70 pass). Not run against SAP, and not run in an editor: `test/host.cjs` was updated by reading only.
 - No TypeScript sample: `ui5-tooling-transpile` is not installed, so the `.ts` stop is tested with a project whose standard build leaves a `.ts` file in the output.
 
 ## Changes
@@ -27,7 +28,9 @@ STATUS: READY
 
 Decisions a reviewer should know:
 - The baseline key is unchanged (`key(target, root)`), so both sources share one deployment record per target. The planner decides uploads by comparing with SAP, so a shared record cannot hide a difference, and conflict detection keeps working after a switch. A separate record per source would drop to "compare directly with SAP" on the first switch and report every file as a conflict when switching back.
-- Build-files mode has no `test/` or `localService/` skip, following the rule list in FEATURE-PLAN.md. The user guide says so and points to `exclude`.
+- Build-files mode skips the same names as source-files mode (`node_modules`, `dist`, `coverage`, `test`, `localService`), at any depth (round 2, at the owner's note). A `.ts` file inside such a folder is not examined and does not stop the run, because the folder is never staged.
+- `prepare(root, source, pinned)`: with `pinned`, a configuration whose `source` disagrees with the argument stops the run before the build with "Deployment source changed in fdm.config.json. Preview again." The extension always pins. Without `pinned` the configuration still wins, as in round 1.
+- `sourceSwitched()` in `src/config.ts` holds the forced-preview rule, so it is unit-tested.
 - The build output walker reads `<tmp>/output`, never the project's `dist/` folder.
 - `tsconfig.json` is part of the fingerprint in build-files mode only. Adding it in source-files mode would change the fingerprint of existing projects that have the file and re-upload their preload once.
 
@@ -45,7 +48,7 @@ User Story 4
 4. [x] Switching shows what would be uploaded and what stays on SAP: test "switching the source for one target…" (both directions, 0 conflicts, debug copies listed as kept, nothing removed). The forced preview in the UI is not exercised here.
 
 User Story 2
-1. [x] No setting: same staged files as before. All 55 earlier tests pass unmodified; test "webapp mode is unchanged…" compares names and bytes with `webapp/`.
+1. [x] No setting: same staged files as before. All 55 tests from before this job pass unmodified; test "webapp mode is unchanged…" compares names and bytes with `webapp/`.
 2. [x] Explicit `"webapp"`: same files and fingerprint, same test.
 3. [x] Unknown value stops before any build: test "an invalid source stops before any build". In the UI the configuration is read before the SAP session is opened.
 
@@ -64,8 +67,8 @@ Edge cases (SC-005): each stop is a rejected `prepare()` or `stage()`, which ret
 FR-013: no package added; only `src/extension.ts` imports `vscode`.
 
 ## Validation
-- `cd <worktree> && bash factory/checks.sh`: passed (lint, type check, 68 tests, VSIX packaging, no development files in the VSIX).
-- `node --test test/dist.test.cjs`: 13 of 13 pass. The UI5 builds run offline.
+- `cd <worktree> && bash factory/checks.sh`: passed on the round 2 commit (lint, type check, 70 tests, VSIX packaging, no development files in the VSIX).
+- `node --test test/dist.test.cjs`: 15 of 15 pass. The UI5 builds run offline.
 - `npm run host`: not run, no desktop editor.
 - `git status --porcelain` shows only `?? node_modules`, the link the orchestrator made.
 
@@ -96,3 +99,13 @@ Open points:
 - The dialog, the reuse by row buttons and the forced preview are untested until the smoke test or `npm run host` runs.
 - When a deployment is turned into a preview by a source switch on a live system, the transport request has already been asked for, because the target is chosen before the deployment record is known.
 - The fingerprint in dist mode covers `webapp/`, `tsconfig.json`, `ui5.yaml`, `ui5-local.yaml`, `package.json`, lockfiles and `fdm.config.json`. Other build inputs (for example a Babel configuration, or sources outside `webapp/`) are not covered.
+
+### Round 2
+Gate passed in round 1; `review-code.md` asked for changes.
+
+- Finding 1 (staged source can differ from the one shown when `fdm.config.json` changes during the dialogs): fixed in the engine. `prepare()` takes `pinned`; the extension passes the source it showed and the run stops before the build if the configuration now gives another one. The message is on the `SHOWN` allowlist. Test: "a deployment source the user was shown is pinned against a changed configuration". I used a message of its own instead of "Sources or tooling changed. Preview again.", because that text is not on the allowlist and would not reach the user.
+- Finding 2 (retry of an interrupted first build-files deployment treated as a switch): fixed. For a retry the reference is the interrupted entry's `source`, not `"src" + key`. The rule moved to `sourceSwitched()` in `src/config.ts`. Test: "sourceSwitched: …". The wiring in `run()` (which value is passed for a retry) is not covered by an automated test.
+- Owner note, `test/` and `localService/`: build files now skip the same names as source files, through one shared list in `src/build.ts`. Tests: "dist mode never stages secrets…" (real build with `test/` and `localService/` under `webapp/`) and "stage(): …". User guide and changelog corrected.
+- Owner note, stale `-dbg.js` copies: the user guide now says they stay on SAP, are no longer updated, and can be deleted in SE80.
+- Minor, pick list repeated `["webapp", "dist"]`: now taken from the label table.
+- Minor notes not changed: `SECRET` also drops names like `model.env.js`; `.tsx`, `.mts`, `.cts` are not caught; a `-dbg.js.map` is staged with debug sources off and maps on; the row tooltip shows the saved choice; a forced preview after Full continues as incremental. Smoke step 10 in Validation still holds; `test/host.cjs` is unchanged this round and still not run.
