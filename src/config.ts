@@ -11,6 +11,8 @@
 //                 matched against the build output.
 // includeDebugSources, includeSourceMaps: "dist" mode only; -dbg.js copies
 //                 are deployed unless false, .map files only when true.
+// flpIntent:      "SemanticObject-action", the Fiori Launchpad target opened
+//                 after a deployment in place of the manifest's first inbound.
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { check } from "./build";
@@ -26,6 +28,7 @@ export type DeployConfig = {
   source?: Source;
   includeDebugSources?: boolean;
   includeSourceMaps?: boolean;
+  flpIntent?: string;
 };
 const KEYS = [
   "exclude",
@@ -33,7 +36,10 @@ const KEYS = [
   "source",
   "includeDebugSources",
   "includeSourceMaps",
+  "flpIntent",
 ];
+/** Semantic object, hyphen, action: letters, digits and underscores only. */
+export const FLP_INTENT = /^[A-Za-z0-9_]{1,30}-[A-Za-z0-9_]{1,60}$/;
 
 /**
  * True when a deployment has to be shown as a preview first: the target has
@@ -135,5 +141,12 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
       check(typeof o[k] === "boolean", "Invalid " + k + " in " + CONFIG_FILE);
       config[k] = o[k] as boolean;
     }
+  if (o.flpIntent !== undefined) {
+    check(
+      typeof o.flpIntent === "string" && FLP_INTENT.test(o.flpIntent),
+      "Invalid flpIntent in " + CONFIG_FILE + ". Use SemanticObject-action.",
+    );
+    config.flpIntent = o.flpIntent;
+  }
   return config;
 }
