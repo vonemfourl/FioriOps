@@ -94,7 +94,14 @@ All ten jobs of the queue are merged; the records are in `factory/jobs/<job>/`. 
 | 010 | Built, switched off | Parallel reads exist behind a constant; live reads stay one at a time until a live run is recorded                               |
 | 012 | Built, rescoped     | Target settings in `fdm.config.json`, credential keys rejected; no import from other tools' files                                |
 
-Next: 006 (from the audit in `docs/SECURITY-AUDIT.md`), then 007 (demo media).
+After the queue:
+
+| #   | State           | What ships, and what is held back                                                                                                                                                                                          |
+| :-- | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 006 | Built           | Fixes for the audit in `docs/SECURITY-AUDIT.md` (factory job 006, three rounds); constitution principle V amended to 1.0.1 provisionally; the import/pull refusal and the amendment are owner decisions in `PUBLISHING.md` |
+| 007 | Built, rescoped | Two silent Simulation clips in `docs/demo/`, shown in the README as GIF and recordable again with `docs/demo/record.sh`; relative links until the repository is public; no clip of a real system                           |
+
+The listing was reviewed with the Elephant-Goldfish Model in two rounds: `docs/reviews/goldfish_review_report.md`. The extension was renamed FioriOps on 2026-12-15.
 
 ## Not planned
 
@@ -104,7 +111,7 @@ From `FEATURE-PLAN.md` section 5, recorded so they are not raised again: rollbac
 
 These block the specs named. They are the owner's to make.
 
-- Publisher ID, licence, final display name, Marketplace or Open VSX or both (001)
+- Publisher ID, licence, Marketplace or Open VSX or both (001); the display name is decided: FioriOps
 - Who approves the transport test, and which BSP, package and user may be used (002)
 - Ship the first public release limited to `$TMP`, or wait for the transport test (002)
 - Is remote deletion allowed at all (008)
