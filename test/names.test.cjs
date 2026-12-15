@@ -494,6 +494,12 @@ test("the deploy direction never takes what an import would refuse", async (t) =
     "lib/node_modules/x/index.js": "x",
     ".eslintrc.js": "x",
     "sub/.git/config": "x",
+    // Key, certificate and environment files, from either source (SA-12).
+    "cert/client.pfx": "x",
+    "cert/client.p12": "x",
+    "cert/id.pem": "x",
+    "cert/id.key": "x",
+    "prod.env": "x",
   };
   const kept = [
     "Component.js",

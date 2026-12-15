@@ -101,25 +101,69 @@ function normalize(pattern: string) {
   const p = pattern.endsWith("/") ? pattern + "**" : pattern;
   return p.includes("/") ? p : "**/" + p;
 }
-/** Anchored regular expression for one normalized glob. */
-export function globToRegExp(pattern: string) {
+type Glob = { k: "lit"; c: string } | { k: "one" | "star" | "any" | "dirs" };
+/**
+ * Matcher for one glob: `*` and `?` stay inside a path segment, `**` followed
+ * by a slash stands for any number of folders, any other `**` for anything.
+ * The pattern is run as a state machine, one step per character of the name,
+ * so the time is at most pattern length times name length. A regular
+ * expression built from the pattern could take seconds (audit note SA-11).
+ */
+export function glob(pattern: string) {
   const p = normalize(pattern);
-  let out = "";
+  const toks: Glob[] = [];
   for (let i = 0; i < p.length; i++) {
     const c = p[i];
     if (c === "*" && p[i + 1] === "*") {
       const slash = p[i + 2] === "/";
-      out += slash ? "(?:[^/]*/)*" : ".*";
+      toks.push({ k: slash ? "dirs" : "any" });
       i += slash ? 2 : 1;
-    } else if (c === "*") out += "[^/]*";
-    else if (c === "?") out += "[^/]";
-    else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    } else if (c === "*") toks.push({ k: "star" });
+    else if (c === "?") toks.push({ k: "one" });
+    else toks.push({ k: "lit", c });
   }
-  return new RegExp("^" + out + "$");
+  const n = toks.length;
+  // at[s]: token s comes next. mid[s]: inside a folder name of "dirs" s.
+  // A token that can match nothing is passed at once.
+  const pass = (at: Uint8Array) => {
+    for (let s = 0; s < n; s++)
+      if (at[s] && toks[s].k !== "lit" && toks[s].k !== "one") at[s + 1] = 1;
+  };
+  return (rel: string) => {
+    let at = new Uint8Array(n + 1),
+      mid = new Uint8Array(n);
+    at[0] = 1;
+    pass(at);
+    for (let i = 0; i < rel.length; i++) {
+      const c = rel[i],
+        slash = c === "/",
+        next = new Uint8Array(n + 1),
+        inside = new Uint8Array(n);
+      for (let s = 0; s < n; s++) {
+        const t = toks[s];
+        if (at[s]) {
+          if (t.k === "lit") next[s + 1] |= Number(t.c === c);
+          else if (t.k === "one") next[s + 1] |= Number(!slash);
+          else if (t.k === "star") next[s] |= Number(!slash);
+          else if (t.k === "any") next[s] = 1;
+          else if (slash) next[s] = 1;
+          else inside[s] = 1;
+        }
+        if (mid[s]) {
+          if (slash) next[s] = 1;
+          else inside[s] = 1;
+        }
+      }
+      pass(next);
+      at = next;
+      mid = inside;
+    }
+    return at[n] === 1;
+  };
 }
 export function matcher(patterns: string[]) {
-  const res = patterns.map(globToRegExp);
-  return (rel: string) => res.some((r) => r.test(rel));
+  const globs = patterns.map(glob);
+  return (rel: string) => globs.some((g) => g(rel));
 }
 /** UI5 resource-path form of a webapp-relative pattern for ui5.yaml excludes. */
 export function ui5Pattern(namespace: string, pattern: string) {

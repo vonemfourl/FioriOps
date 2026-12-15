@@ -67,6 +67,8 @@ export type Files = Map<string, Buffer>;
 export function digests(files: Files) {
   return Object.fromEntries([...files].map(([n, b]) => [n, digest(b)]));
 }
+// Key, certificate and environment files: never deployed, from either source.
+const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 // Folder and file names that are never deployed, from either source.
 const SKIPPED = ["node_modules", "dist", "coverage", "test", "localService"];
 async function regular(p: string) {
@@ -90,7 +92,8 @@ export async function snapshot(root: string) {
       if (
         toolName(n) ||
         SKIPPED.includes(name) ||
-        /(-dbg\.js|\.map|Component-preload\.js|\.pem|\.key|\.p12)$/i.test(name)
+        /(-dbg\.js|\.map|Component-preload\.js)$/i.test(name) ||
+        SECRET.test(name)
       )
         continue;
       if (excluded(n) || (st.isDirectory() && excluded(n + "/"))) {
@@ -155,7 +158,6 @@ async function sources(root: string) {
 }
 // Debug copies written by the UI5 build: X-dbg.js, X-dbg.controller.js.
 const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
-const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 /**
  * Files to deploy from a UI5 build output folder ("dist" mode), under the
  * same rules as snapshot(): unsafe paths and links stop the run; dot names,
