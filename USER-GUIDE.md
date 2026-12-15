@@ -44,7 +44,7 @@ How the choice is made:
 2. The answer is saved with the system, BSP and package for that application. The **Preview** and **Deploy** buttons on the application row, and **Deploy N files** after a preview, reuse it without asking. The row tooltip shows it. To change it, run **Deploy…** from the view title again.
 3. If `fdm.config.json` sets `source`, that value is used and the question is not asked.
 
-The chosen source is named in the confirmation, in the preview summary in the output log, and in the deployment history.
+The chosen source is named in the first row of **Changes to Deploy**, in the preview notice, in the confirmation, in the output log and in the deployment history.
 
 **Switching the source for a BSP.** When a BSP was last deployed from the other source, the next deployment is shown as a preview first, even if you clicked Deploy. The preview lists every file whose content differs and would be uploaded. Files that exist on SAP only because of the earlier source (for example `-dbg.js` copies after switching back to source files) are listed under **Kept on SAP**; they are never deleted. Confirm with **Deploy N files**.
 

@@ -888,8 +888,8 @@ export function activate(ctx: v.ExtensionContext) {
               await w.showQuickPick(
                 (["webapp", "dist"] as const).map((id) => ({
                   label: SOURCES[id].label,
-                  description:
-                    SOURCES[id].what + (id === last ? " · used last time" : ""),
+                  description: id === last ? "used last time" : "",
+                  detail: SOURCES[id].what,
                   id,
                 })),
                 {
@@ -1224,6 +1224,7 @@ export function activate(ctx: v.ExtensionContext) {
             : !p.upload.length
               ? { label: "Up to date", description: where, icon: "pass" }
               : { label: mode, description: where, icon: "info" };
+    next.description += " · " + SOURCES[source].short;
     const group = (
       label: string,
       rows: Row[],
@@ -1346,7 +1347,9 @@ export function activate(ctx: v.ExtensionContext) {
             : "") +
             "Ready to deploy " +
             plural(p.upload.length, "file") +
-            " to " +
+            " (" +
+            SOURCES[source].short +
+            ") to " +
             where +
             ". Nothing has been sent yet.",
           go,
