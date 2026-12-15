@@ -2,6 +2,14 @@
 
 ## 0.3.0 • unreleased
 
+- **Compare with SAP.** After a preview, a file in **Changes to Deploy** can be compared side by side with its copy on SAP.
+  - A click on a text file marked changed or differs from SAP, under Conflicts or under Kept on SAP opens the comparison; the SAP side is read-only. Every file row has **Compare with SAP** and **Open Local File** buttons, so the local file still opens directly. New, unchanged and binary rows keep opening the file on a click.
+  - Line-ending differences (LF/CRLF) are not shown. A file that exists on one side only is shown next to an empty document. Binary files are never opened as text; they get a size and SHA-256 summary. The generated Component-preload.js, and every file in build-files mode, is compared from the staged build content.
+  - The SAP copy is read again for each comparison. If it no longer matches the preview: "SAP changed again since this preview. Run Preview again." An expired sign-in or a failed read shows the usual error, never an empty SAP side.
+  - The confirmation of a Full deployment that would overwrite conflicts has **Review Conflicts**: it cancels before anything is sent and shows Changes to Deploy.
+  - SAP content is kept in memory only (at most 16 MiB), never in workspace state, history or the log. It is discarded on a new preview and when the connection is deleted, edited or re-authenticated.
+  - Simulation: the simulated BSP now keeps the content it received in the workspace state (capped), so comparisons work there too. A BSP simulated before this version has to be deployed again in Simulation first.
+  - Covered by unit tests against a loopback HTTPS mock and by Simulation. Not yet run against a live SAP system.
 - **Deploy build files.** A deployment can now upload the output of the project's own `ui5 build` (minified files, `-dbg.js` copies, Component-preload.js) instead of the source files in `webapp/`. This is for projects whose source files cannot run in a browser as they are, such as projects with custom build tasks or TypeScript.
   - The deployment dialog asks **Source files (webapp/)** or **Build files (output of ui5 build)** after the system. The answer is remembered per application and reused by the row buttons and by **Deploy N files**. The confirmation, the output log and the history name the source.
   - New `fdm.config.json` keys: `source` (`"webapp"` or `"dist"`; when set, the dialog does not ask), `includeDebugSources` (default `true`) and `includeSourceMaps` (default `false`). Unknown keys and invalid values are still rejected.

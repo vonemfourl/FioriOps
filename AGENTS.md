@@ -17,7 +17,7 @@ bash factory/checks.sh    # everything the factory gate runs
 ## Layout
 
 - `src/extension.ts` is the only file that imports `vscode`: commands, views, prompts, state.
-- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `cts.ts`, `session.ts`, `importer.ts`, `config.ts`, `xml.ts` are the headless engine.
+- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `config.ts`, `xml.ts` are the headless engine.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
 - `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
 - `factory/` holds the software factory: `checks.sh`, `config.json` and one folder per job in `factory/jobs/`.
