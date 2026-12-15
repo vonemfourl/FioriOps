@@ -6,14 +6,48 @@
 //   a pattern without "/" (e.g. "*.md") matches at any depth.
 // exclude:        never deployed and never bundled into the preload.
 // preloadExclude: deployed as individual files, kept out of the preload.
+// source:         "webapp" (source files, the default) or "dist" (the output
+//                 of the project's ui5 build). In "dist" mode patterns are
+//                 matched against the build output.
+// includeDebugSources, includeSourceMaps: "dist" mode only; -dbg.js copies
+//                 are deployed unless false, .map files only when true.
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { check } from "./build";
 
 export const CONFIG_FILE = "fdm.config.json";
 const MAX_PATTERNS = 200;
-export type DeployConfig = { exclude: string[]; preloadExclude: string[] };
+export const SOURCES = ["webapp", "dist"] as const;
+export type Source = (typeof SOURCES)[number];
+/** The optional keys are absent unless the file sets them. */
+export type DeployConfig = {
+  exclude: string[];
+  preloadExclude: string[];
+  source?: Source;
+  includeDebugSources?: boolean;
+  includeSourceMaps?: boolean;
+};
+const KEYS = [
+  "exclude",
+  "preloadExclude",
+  "source",
+  "includeDebugSources",
+  "includeSourceMaps",
+];
 
+/**
+ * True when a deployment has to be shown as a preview first: the target has
+ * a deployment record and its last plan came from the other source. For a
+ * retry, `planned` is the source of the interrupted run. Records written
+ * before the choice existed have no source: source files.
+ */
+export function sourceSwitched(
+  source: Source,
+  planned: Source | undefined,
+  record: boolean,
+) {
+  return record && source !== (planned ?? "webapp");
+}
 function normalize(pattern: string) {
   check(
     typeof pattern === "string" &&
@@ -81,8 +115,25 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     raw !== null &&
       typeof raw === "object" &&
       !Array.isArray(raw) &&
-      Object.keys(raw).every((k) => k === "exclude" || k === "preloadExclude"),
+      Object.keys(raw).every((k) => KEYS.includes(k)),
     "Unknown keys in " + CONFIG_FILE,
   );
-  return { exclude: list("exclude"), preloadExclude: list("preloadExclude") };
+  const config: DeployConfig = {
+    exclude: list("exclude"),
+    preloadExclude: list("preloadExclude"),
+  };
+  const o = raw as Record<string, unknown>;
+  if (o.source !== undefined) {
+    check(
+      SOURCES.includes(o.source as Source),
+      "Invalid source in " + CONFIG_FILE + '. Use "webapp" or "dist".',
+    );
+    config.source = o.source as Source;
+  }
+  for (const k of ["includeDebugSources", "includeSourceMaps"] as const)
+    if (o[k] !== undefined) {
+      check(typeof o[k] === "boolean", "Invalid " + k + " in " + CONFIG_FILE);
+      config[k] = o[k] as boolean;
+    }
+  return config;
 }

@@ -31,6 +31,40 @@ Add an SAP connection. Then click **Preview** (eye icon) on the application row,
 - Remote files that no longer exist locally are listed as retained and are never deleted.
 - An interrupted run records completed and failed paths in Deployment History. Rerun Incremental (or Retry) to send only what is still missing.
 
+## Source files or build files
+
+A deployment uploads one of two file sets:
+
+- **Source files (webapp/)**: the files in `webapp/` as they are, plus the Component-preload.js that the UI5 build generates. This is what the extension has always deployed, and it stays the default.
+- **Build files (output of ui5 build)**: what the project's own `ui5 build` produces: minified `.js` files, their readable `-dbg.js` copies, the manifest as the build writes it, and Component-preload.js. It is meant for projects whose source files cannot run in a browser as they are, such as projects with custom build tasks or TypeScript. TypeScript files are never uploaded. A real TypeScript project has not been run with this version yet. The build runs into a temporary folder; your `dist/` folder is not read or written.
+
+How the choice is made:
+
+1. Run **Deploy…** (cloud-upload button in the title of the **Applications** view, or the Command Palette) or **Preview Deployment** from the Command Palette. After the system, the question **What should be deployed from <application>?** offers the two choices.
+2. The answer is saved with the system, BSP and package for that application. The **Preview** and **Deploy** buttons on the application row, and **Deploy N files** after a preview, reuse it without asking. The row tooltip shows it. To change it, run **Deploy…** from the view title again.
+3. If `fdm.config.json` sets `source`, that value is used and the question is not asked.
+
+The chosen source is named in the first row of **Changes to Deploy**, in the preview notice, in the confirmation, in the output log and in the deployment history.
+
+**Switching the source for a BSP.** When a BSP was last deployed from the other source, the next deployment is shown as a preview first, even if you clicked Deploy. The preview lists every file whose content differs and would be uploaded. Files that exist on SAP only because of the earlier source (for example `-dbg.js` copies after switching back to source files) are listed under **Kept on SAP**; they are never deleted. Confirm with **Deploy N files**.
+
+Such kept `-dbg.js` copies are no longer updated, also after setting `includeDebugSources` to `false`. `sap-ui-debug=true` would then load outdated code. Delete them in SE80 if that matters.
+
+If `source` in `fdm.config.json` is changed while a deployment dialog is open, the run stops with "Deployment source changed in fdm.config.json. Preview again."
+
+Rules in build-files mode:
+
+- The same safety rules as for source files apply to the build output: links and unsafe paths stop the run, and dot files and files ending in `.pem`, `.key`, `.p12`, `.pfx` or `.env` (also `.env.*`) are never uploaded.
+- A folder or file named `test`, `localService`, `node_modules`, `dist` or `coverage` at the top level of the build output is not deployed. Deeper down these names are deployed, so a bundled dependency such as `thirdparty/<package>/dist/x.js` reaches SAP. (For source files the names are skipped at every level, as before.) Everything else the build writes is deployed. In build-files mode the `exclude` and `preloadExclude` patterns are matched against the build output.
+- TypeScript files left in the build output (`.ts`, `.d.ts`, `.tsx`, `.mts`, `.cts`) are never uploaded. The run continues, and the preview summary, the confirmation and the output log say how many were left out. A default `ui5-tooling-transpile` project keeps its `.ts` files next to the compiled `.js` files; they are left out in the same way.
+- The run stops before anything is planned if the build output has no manifest.json, Component.js or Component-preload.js.
+- `-dbg.js` copies are deployed, so `sap-ui-debug=true` shows readable code. Source maps (`.map`) are not deployed. Both can be changed in `fdm.config.json`.
+- `webapp/`, `tsconfig.json`, `ui5.yaml`, `package.json`, the lockfiles and `fdm.config.json` are checked again after the build and before the upload. If one of them changed, the run stops and asks you to preview again.
+- A file row in **Changes to Deploy** does not open a file, because build files exist only in the temporary build output.
+- The extension does not install or configure TypeScript or other build tooling. `ui5 build` must work in the project.
+
+Deployment of build files is covered by unit tests with a real offline UI5 build and by Simulation. It has not yet been run against a live SAP system.
+
 ## Import a BSP application from SAP
 
 This works like "Import > Application from SAPUI5 ABAP Repository" in SAP Web IDE.
@@ -62,8 +96,17 @@ Place `fdm.config.json` next to `ui5.yaml`:
 
 - `exclude`: never deployed and never bundled into Component-preload.js.
 - `preloadExclude`: deployed as individual files, but left out of Component-preload.js.
+- `source`: `"webapp"` (source files) or `"dist"` (build files, see "Source files or build files"). When it is set, the deployment dialog does not ask. When it is absent, the dialog asks, and source files are used if no choice was ever made.
+- `includeDebugSources`: `true` or `false`, default `true`. Build files only: set `false` to leave out the `-dbg.js` copies.
+- `includeSourceMaps`: `true` or `false`, default `false`. Build files only: set `true` to deploy `.map` files.
 
-Patterns are relative to `webapp/`:
+```json
+{ "source": "dist", "includeDebugSources": true, "includeSourceMaps": false }
+```
+
+Any other key, or another value for these keys, stops the run with a message naming the setting, before the build and before any request to SAP. The two `include…` settings have no effect when source files are deployed.
+
+Patterns are relative to `webapp/` (in build-files mode: to the build output, which has the same layout):
 
 - `*` matches within one folder level, `**` spans any number of folders, and `?` matches one character.
 - A trailing `/` means the whole folder. A pattern without `/` matches at any depth.
@@ -71,5 +114,7 @@ Patterns are relative to `webapp/`:
 Preload exclusions are passed to the UI5 build as `builder.componentPreload.excludes`, through a temporary copy of `ui5.yaml`. Your file is never modified, and specVersion 2.3 or later is required. After the build, the preload is checked; if an excluded module is still bundled, the build fails. Changing the file changes the build fingerprint, so the next run re-uploads Component-preload.js.
 
 ## File policy
+
+This section describes source files. For build files see "Source files or build files".
 
 Collect regular webapp files recursively, excluding dot names, node_modules, dist, coverage, test, localService, debug JS, maps, existing Component-preload.js and common key/certificate suffixes. Linked entries are rejected. Add your own exclusions with fdm.config.json (see above). UI5 bundle contents follow the project configuration independently. Review the actual build configuration for files that should never enter the bundle. Do not place secrets under webapp.

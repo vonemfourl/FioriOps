@@ -79,7 +79,7 @@ A developer deploying from build output wants readable code when debugging on SA
 ### Edge Cases
 
 - The build finishes but the output has no application manifest, no component or no component preload: the run stops before anything is planned or uploaded.
-- The build output still contains raw TypeScript source files: the run stops, unless the project has explicitly allowed this.
+- The build output still contains raw TypeScript source files: they are never staged, the run continues, and the preview summary and the log say how many were left out.
 - A source file, the TypeScript configuration, the UI5 configuration, the package manifest or a lockfile changes while the build is running: the run stops and asks the developer to preview again.
 - The build output contains a symbolic link, a path that escapes the output folder, a hidden file, or a file with a secret-type extension such as a private key, a certificate store or an environment file: such files are never staged. Links and unsafe paths stop the run, as they do in source mode.
 - A file matching the project's own exclude patterns is produced by the build: it is not staged.
@@ -95,7 +95,7 @@ A developer deploying from build output wants readable code when debugging on SA
 - **FR-003**: In build output mode the system MUST stage the files produced by the project's own UI5 build, not the raw source files.
 - **FR-004**: In build output mode the system MUST apply the same file safety rules to the build output as it applies to the source folder: path validation, rejection of symbolic links, exclusion of hidden files and secret-type files, and the project's exclude patterns.
 - **FR-005**: In build output mode the system MUST stop before planning if the application manifest, the component or the component preload is missing from the build output.
-- **FR-006**: In build output mode the system MUST stop before planning if raw TypeScript source files remain in the build output, unless the project explicitly allows it. [NEEDS CLARIFICATION: the plan says "unless explicitly allowed" but does not define how a project allows it.]
+- **FR-006**: In build output mode the system MUST NOT stage TypeScript source or declaration files that remain in the build output. The run continues, and the preview summary and the log MUST say how many were left out. (Changed on 2026-12-15 from "stop the run": a default TypeScript build setup keeps its source files in the build output, and stopping would refuse those projects.)
 - **FR-007**: The system MUST record the state of the build inputs before the build and check it again after the build. Inputs are the source folder, the TypeScript configuration, the UI5 configuration, the package manifest and lockfiles. If any input changed, the run MUST stop without planning or uploading.
 - **FR-008**: The project deployment configuration MUST accept a setting for including generated debug sources. In build output mode its default MUST be on.
 - **FR-009**: The project deployment configuration MUST accept a setting for including source maps. Its default MUST be off, so source maps are excluded unless the setting is on.
@@ -116,7 +116,7 @@ A developer deploying from build output wants readable code when debugging on SA
 
 ### Measurable Outcomes
 
-- **SC-001**: A TypeScript sample app can be previewed and deployed in simulation with one configuration setting and no other project change.
+- **SC-001**: A sample app whose build output differs from its sources can be previewed and deployed in simulation from its build output with one configuration setting and no other project change. A real TypeScript project is not part of the evidence for this feature; it is still to be run.
 - **SC-002**: In build output mode, 0 TypeScript source files and 0 secret-type files appear in the staged file set of the test samples.
 - **SC-003**: A second unchanged incremental run in build output mode performs 0 writes.
 - **SC-004**: All tests that existed before this feature pass without modification for projects that do not use the new setting.
@@ -128,7 +128,7 @@ A developer deploying from build output wants readable code when debugging on SA
 - The build runs with the developer's privileges, as it does today. Reviewing custom build tasks stays the developer's responsibility.
 - The plan defines the debug sources default only for build output mode. This spec assumes the debug sources and source map settings have no effect in source folder mode.
 - The source folder that feeds the build is still the standard web application folder. Custom source folder locations are not part of this feature.
-- The plan lists no live SAP test for this feature. Verification is by automated tests with a TypeScript sample; a live check on SAP is assumed to follow the normal release testing.
+- The plan lists no live SAP test for this feature. Verification is by automated tests with a JavaScript sample whose build output differs from its sources, and with TypeScript files placed in that sample's build output; no TypeScript project is built, because that would add the TypeScript build tooling to the development dependencies. A live check on SAP is assumed to follow the normal release testing.
 - Out of scope: generating a build configuration for the project, and any change to how files are stored on SAP.
 
 ## Implementation Notes

@@ -5,7 +5,7 @@ exports.run = async () => {
   const api = await ext.activate();
   await api.refresh;
   assert.equal(api.views.length, 4);
-  assert.equal(api.views[0].rows.length, 2);
+  assert.equal(api.views[0].rows.length, 3);
   const commands = await v.commands.getCommands();
   for (const c of ext.packageJSON.contributes.commands)
     assert(commands.includes(c.command));
@@ -21,7 +21,7 @@ exports.run = async () => {
   }
   await exercise(api);
   console.log(
-    "PASS activation, four providers, two applications, command registration, history and wizard dismissal. trusted=" +
+    "PASS activation, four providers, three applications, command registration, history and wizard dismissal. trusted=" +
       v.workspace.isTrusted,
   );
 };
@@ -73,6 +73,7 @@ async function exercise(api) {
     0,
     0,
     0,
+    0,
     "ZHOST",
     "Fixture",
     0,
@@ -98,17 +99,27 @@ async function exercise(api) {
       require("path").resolve(__dirname, "../evidence/simulation.png"),
     ]);
   }
-  await exec("incremental", 0, 0, 0, 0, 1);
+  await exec("incremental", 0, 0, 0, 0, 0, 1);
   assert.ok(
     notices.some((s) => s.includes("up to date")),
     JSON.stringify({ notices, errors, warnings }),
   );
   assert.equal(api.history().length, 1);
-  // Remaining commands: root, target, package, BSP, request (+ mode/confirm).
-  await exec("preview", 0, 0, 0, 0, 1);
-  await exec("deploy", 0, 0, 0, 0, 1, "Preview");
-  await exec("reconcile", 0, 0, 0, 0, 1, "Continue");
-  await exec("retry", 0, 0, 0, 0);
+  // Remaining commands: root, target, source (0 = source files, 1 = build
+  // files), package, BSP, request (+ mode/confirm).
+  await exec("preview", 0, 0, 0, 0, 0, 1);
+  await exec("deploy", 0, 0, 0, 0, 0, 1, "Preview");
+  await exec("reconcile", 0, 0, 0, 0, 0, 1, "Continue");
+  await exec("retry", 0, 0, 0, 0, 0);
+  // Build files for the same target: the preview lists the built files and
+  // nothing is deployed.
+  await exec("preview", 0, 0, 1, 0, 0, 1);
+  assert.ok(
+    api.views[2].rows.some((r) =>
+      r.children?.some((c) => c.label === "Component-dbg.js" && !c.command),
+    ),
+    JSON.stringify({ errors, warnings }),
+  );
   await exec("package", 0, 0);
   await exec("bsp", 0, 0, 0);
   await exec("transport", 0, 0, 1);
