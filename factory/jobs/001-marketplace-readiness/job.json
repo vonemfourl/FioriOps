@@ -1,0 +1,1 @@
+{"id":"001-marketplace-readiness","spec":"specs/001-marketplace-readiness/spec.md","stage":"build","round":1,"risk":"low","surfaces":["packaging","docs","ui"],"reviewers":["code"],"branch":"factory/001-marketplace-readiness","base":"claude/eager-fermi-n7qh4l"}
