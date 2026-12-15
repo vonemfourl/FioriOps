@@ -7,7 +7,8 @@ STATUS: READY
 - A cancelled run is saved as "Cancelled" before the user is told, shown with an information message (count, application, "does not undo uploads", preload warning) with Continue Deployment and Show Changes, and shown as Cancelled in history and on the application row.
 - Retry Interrupted Deployment continues a cancelled run and uploads only the rest, for an existing and a new BSP. One behaviour change was needed for that: a retry without a baseline now compares directly with SAP (see Changes).
 - Simulation only: each simulated upload is paced (at most 0.8 s per file, about 10 s per run) so Cancel can be pressed. Live SAP is never paced.
-- Evidence is `node:test` against mocks (17 new tests, 103 total, gate passes). No editor was available: the UI wiring in `src/extension.ts` was not run by me. Nothing was run against live SAP.
+- Evidence is `node:test` against mocks (18 new tests, 104 total, gate passes) and the orchestrator's round 1 UI smoke test in Simulation (`round-1/ui-smoke.md`, PASS). Nothing was run against live SAP.
+- Round 2: docs and an ADR now say that a retry without a baseline overwrites every file that differs from SAP; one test pins that behaviour. No change to `src/`.
 
 ## Changes
 - `src/build.ts`: `Cancelled` error class and `IsCancelled` type (shared by the engine files). `prepare()` takes an optional `AbortSignal`; aborting kills the UI5 build and rejects with `Cancelled`.
@@ -23,6 +24,7 @@ STATUS: READY
   - Simulation sets `sim.pace = simPace(uploads)` just before the upload.
 - `test/core.test.cjs`, `test/sap.test.cjs`, `test/filestore.test.cjs`: new tests, listed below. No existing test was changed.
 - `README.md`, `USER-GUIDE.md` (new section "Cancel a running deployment"), `TROUBLESHOOTING.md` (two rows), `CHANGELOG.md` (0.3.0 unreleased).
+- Round 2: `docs/adr/2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md` (new), listed in `AGENTS.md` (`CLAUDE.md` is a link to it); `USER-GUIDE.md`, `CHANGELOG.md` and `README.md` wording; `test/core.test.cjs` one new test and a steadier pacing test.
 
 ## Acceptance criteria
 Evidence is the named `node:test` case unless stated. "UI, not run" means the code is in `src/extension.ts`, compiles, and could not be exercised here.
@@ -74,8 +76,9 @@ A simulated upload now takes at most 0.8 s per file and a whole run about 10 s (
 7. Cancel during "Building …" or "Reading simulated …": the command ends with no message and no history entry. Both are fast in Simulation and may be hard to hit.
 
 ## Validation
-- `cd <worktree> && bash factory/checks.sh`: passed ("checks passed"; lint, 103 tests, 0 failed, VSIX packaging).
-- `npm test`: 103 pass, 0 fail (86 before this job).
+- `cd <worktree> && bash factory/checks.sh`: passed in round 2 ("checks passed"; lint, 104 tests, 0 failed, VSIX packaging).
+- `npm test`: 104 pass, 0 fail (86 before this job).
+- UI smoke test by the orchestrator in round 1 (`round-1/ui-smoke.md`): PASS for cancel at 4/12, message, rows, Continue Deployment uploading the remaining 8, Verified. It covers the open items US1.4, US1.5, US2.2 and SC-005 below. Not exercised in the UI: cancel while building or reading, the verification notification without Cancel (US3.3), an existing BSP without a baseline.
 - One-off `node -e` check that the removed retry seed did produce conflicts for remaining files (`['b', 'Component-preload.js']`) and that the direct comparison gives none.
 - Not run: `npm run host` (no desktop editor), any UI interaction, anything against live SAP. `test/host.cjs` was not changed; its simulated deployments now take a few seconds longer because of the pacing.
 
@@ -91,3 +94,14 @@ A simulated upload now takes at most 0.8 s per file and a whole run about 10 s (
   - The message text differs from the plan's example so that it states that uploads are not undone (FR-013) and is correct for a new BSP and for zero files.
   - Simulation pacing is always on in Simulation (also in the host test); there is no setting.
 - No host-test assertions were added because they could not be run here.
+
+### Round 2
+Gate passed in round 1; one review asked for changes (`round-1/review-code.md`, one finding, docs only).
+- Finding 1, user guide describes the retry inaccurately: `USER-GUIDE.md` now says that without a deployment record continuing uploads every file that differs from SAP, that such files (including ones changed by someone else) are overwritten after the confirmation and are not shown as conflicts, that the Upload rows can be compared with SAP first, and that with a deployment record conflicts still block. The sentence under "Live SAP deployment" ("Rerun Incremental (or Retry) …") has the same qualification and a link.
+- Finding 1, changelog: the entry now says differing files are overwritten after the confirmation instead of blocking as conflicts, and names the ADR.
+- Finding 1, ADR: added `docs/adr/2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md` (direct comparison, replaces the empty-baseline seed, applies to interrupted runs too, relation to DECISION-LOG.md line 6, rejected alternatives) and listed it in `AGENTS.md`.
+- Test for the fix: "retry without a baseline overwrites what differs; with a baseline a foreign change is a conflict" pins what the docs now say: after a cancel and a change by someone else, the plan without a baseline lists the files as uploads with no conflict, the plan with a baseline reports them as conflicts and `deploy()` refuses, and a change after the retry's own read is refused before any write.
+- Reviewer note taken: the pacing test no longer depends on wall-clock time; it checks that `put()` starts one 60 ms timer when paced and none otherwise.
+- Docs now say the cancel path was also run in Simulation (README, USER-GUIDE, CHANGELOG), as the round 1 smoke test passed. Still no live SAP claim.
+- Other reviewer notes (command title, catalog entry after a cancel before the first file in Simulation, application row per project, child processes of an aborted build): not changed; they are existing behaviour or product decisions.
+- No change to `src/`, so the smoke-tested behaviour is the same build logic.
