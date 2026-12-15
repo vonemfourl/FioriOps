@@ -52,14 +52,14 @@ for c in "${clips[@]}"; do
   for n in $(node -e 'for (const k of require(process.argv[1])[process.argv[2]] ?? []) console.log(k.name)' "$R/docs/demo/films/clips.json" "$c"); do
     node -e '
       const [, clips, film, c, n] = process.argv, fs = require("fs");
-      const k = require(clips)[c].find((x) => x.name === n), f = JSON.parse(fs.readFileSync(film + ".whole.json"));
+      const k = require(clips)[c].find((x) => x.name === n), f = JSON.parse(fs.readFileSync(film.replace(".json", ".whole.json")));
       const sp = Object.entries(k.speed ?? {}).map(([r, by]) => [...r.split("-").map(Number), by]);
       f.steps.forEach((s, i) => {
         delete s.cut; delete s.speed;
         if (i + 1 < k.steps[0] || i + 1 > k.steps[1]) s.cut = true;
         else for (const [a, b, by] of sp) if (i + 1 >= a && i + 1 <= b && !s.highlight) s.speed = by;
       });
-      const whole = JSON.parse(fs.readFileSync(film + ".whole.json"));
+      const whole = JSON.parse(fs.readFileSync(film.replace(".json", ".whole.json")));
       f.steps.forEach((s, i) => { if (!s.cut && !s.speed && whole.steps[i].speed) s.speed = whole.steps[i].speed; });
       fs.writeFileSync(film, JSON.stringify(f, null, 1));
     ' "$R/docs/demo/films/clips.json" "$V/film.json" "$c" "$n"
