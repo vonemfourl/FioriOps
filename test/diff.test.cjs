@@ -327,7 +327,10 @@ test("reading the SAP side: content, absence and failures (loopback mock)", asyn
   await fails("expired.js", "Authentication failed or expired");
   await fails("forbidden.js", "Missing authorization");
   await fails("broken.js", "Unexpected HTTP 500");
-  await fails("login.js", "Unexpected document");
+  await fails(
+    "login.js",
+    "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment.",
+  );
   await fails("huge.js", "Response too large");
   await fails("cut.js", "Check SAP host and connectivity");
   await a.rejects(d.remote(session, "ZAPP", "../x"), /Unsafe file path/);

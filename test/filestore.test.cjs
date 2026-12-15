@@ -209,7 +209,10 @@ test("loopback inventory: recursive listing, raw binary bytes, absence and hosti
     fsx.inventory(session, "ZHOSTILE", true),
     /Unexpected document/,
   );
-  await a.rejects(fsx.inventory(session, "ZLOGIN", true), /Unexpected/);
+  await a.rejects(fsx.inventory(session, "ZLOGIN", true), {
+    message:
+      "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment.",
+  });
   a.ok(seen.every((x) => x.startsWith("GET ")));
 });
 test("diagnostic report: collections, entity sets, fidelity tally and no secrets", async (t) => {

@@ -16,7 +16,12 @@ export const MAX_NODES = 5000;
 export const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
 
 export interface ByteReader {
-  read(path: string, accept?: string, timeout?: number): Promise<Reply>;
+  read(
+    path: string,
+    accept?: string,
+    timeout?: number,
+    html?: boolean,
+  ): Promise<Reply>;
 }
 export type Node = { path: string; type: "file" | "folder" };
 export type Inventory = {
@@ -122,13 +127,19 @@ export async function list(
   }
   return { files: [...files].sort(), folders: [...folders].sort() };
 }
+/** Only for such a file is an HTML answer the file and not a sign-in page. */
+export const isHtml = (rel: string) => /\.html?$/i.test(rel);
 /** Raw bytes of one remote file. A login or error page is rejected. */
 export async function readFile(s: ByteReader, bsp: string, rel: string) {
-  const r = await s.read(contentUrl(bsp, rel), "application/octet-stream");
+  const r = await s.read(
+    contentUrl(bsp, rel),
+    "application/octet-stream",
+    undefined,
+    isHtml(rel),
+  );
   check(r.status === 200, "Remote file missing");
   check(
-    !/^text\/html/i.test(r.headers["content-type"] ?? "") ||
-      /\.html?$/i.test(rel),
+    !/^text\/html/i.test(r.headers["content-type"] ?? "") || isHtml(rel),
     "Unexpected document",
   );
   return r;

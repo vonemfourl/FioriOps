@@ -42,6 +42,9 @@ const MAX_COOKIES = 32;
 const MAX_ERROR = 64 * 1024;
 export const WRITE_PREFIX = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 const ACCEPT_XML = "application/xml, application/atomsvc+xml";
+export const SSO =
+    "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment.",
+  PROXY_AUTH = "The proxy requires authentication.";
 function statusError(code: number | undefined) {
   return Error(
     code === 401
@@ -72,8 +75,17 @@ export class SapSession {
    * Raw-byte GET. Resolves 200 and 404 so callers can tell absence from
    * failure; every other status rejects. Bytes are never decoded.
    */
-  /** `timeout` overrides the profile's total request limit (ms) for one GET. */
-  async read(path: string, accept = "*/*", timeout?: number): Promise<Reply> {
+  /**
+   * `timeout` overrides the profile's total request limit (ms) for one GET.
+   * `html` is set only when the file read is itself an HTML file; every other
+   * HTML answer is a sign-in page.
+   */
+  async read(
+    path: string,
+    accept = "*/*",
+    timeout?: number,
+    html = false,
+  ): Promise<Reply> {
     const r = await this.exchange(
       "GET",
       path,
@@ -81,6 +93,8 @@ export class SapSession {
       undefined,
       undefined,
       timeout,
+      undefined,
+      html,
     );
     if (r.status !== 200 && r.status !== 404) throw statusError(r.status);
     return r;
@@ -175,6 +189,7 @@ export class SapSession {
     ifMatch?: string,
     timeout = this.p.timeout,
     type = "application/octet-stream",
+    html = false,
   ) {
     const u = new URL(path, this.p.url);
     check(u.origin === this.p.url, "Blocked origin");
@@ -203,6 +218,23 @@ export class SapSession {
         (res) => {
           const status = res.statusCode ?? 0;
           res.on("error", () => reject(Error("Incomplete response")));
+          // A redirect, a proxy challenge or a sign-in page is not an SAP
+          // answer: nothing of it (Location, cookies, token, body) is kept,
+          // and it is never followed.
+          const refused =
+            status === 407
+              ? PROXY_AUTH
+              : (status >= 300 && status < 400 && status !== 304) ||
+                  (!html &&
+                    status >= 200 &&
+                    status < 300 &&
+                    /^text\/html/i.test(res.headers["content-type"] ?? ""))
+                ? SSO
+                : "";
+          if (refused) {
+            res.resume();
+            return reject(Error(refused));
+          }
           const limit = status >= 200 && status < 300 ? MAX_BYTES : MAX_ERROR;
           for (const c of res.headers["set-cookie"] ?? []) {
             const pair = c.split(";")[0];
@@ -325,6 +357,7 @@ export class SapSession {
 }
 export function message(e: unknown) {
   const s = e instanceof Error ? e.message : "";
+  if (s === SSO || s === PROXY_AUTH) return s;
   return /^(Authentication failed or expired|Missing authorization|Unsupported service|Unexpected HTTP \d+|Check TLS and corporate CA|Network timeout|Check SAP host and connectivity|Unexpected document|Response too large|Remote file missing|Too many objects|Listing changed during inventory|Filestore service not advertised|Paged listing not supported|Invalid BSP name)$/.test(
     s,
   )

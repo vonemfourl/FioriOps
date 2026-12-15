@@ -100,6 +100,8 @@ export class FilestoreRepository implements RepositoryAdapter {
     const r = await this.s.read(
       fsx.contentUrl(this.bsp, name),
       "application/octet-stream",
+      undefined,
+      fsx.isHtml(name),
     );
     return r.status === 404 ? undefined : digest(r.body);
   }
@@ -116,6 +118,8 @@ export class FilestoreRepository implements RepositoryAdapter {
     const current = await this.s.read(
       fsx.contentUrl(this.bsp, name),
       "application/octet-stream",
+      undefined,
+      fsx.isHtml(name),
     );
     if (expected === undefined) {
       check(current.status === 404, "Remote conflict");
