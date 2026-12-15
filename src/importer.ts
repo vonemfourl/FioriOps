@@ -13,7 +13,9 @@ import {
   MAX_TOTAL_BYTES,
 } from "./filestore";
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
+// Also with spaces before the extension ("NUL .txt"), as Windows reads them.
+const WINDOWS_RESERVED =
+  /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\..*)?$/i;
 
 /** Remote path that can be written as a local file on every platform. */
 export function localSafe(rel: string) {
@@ -26,7 +28,7 @@ export function localSafe(rel: string) {
           s.length <= 255 &&
           s !== "." &&
           s !== ".." &&
-          !/[<>:"|?*\\\x00-\x1f]/.test(s) &&
+          !/[<>:"|?*\\\x00-\x1f\x7f-\x9f]/.test(s) &&
           !/[. ]$/.test(s) &&
           !WINDOWS_RESERVED.test(s),
       ),

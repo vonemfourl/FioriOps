@@ -96,6 +96,44 @@ In Simulation the comparison works the same way. The simulated BSP keeps the con
 
 Comparing with a live SAP system is covered by unit tests against a local HTTPS mock only. It has not yet been run against a live SAP system.
 
+## Pull a file from SAP
+
+When a file was changed directly on SAP, or exists only there, you can take the SAP version into your project without importing the whole application.
+
+- **Pull File from SAP** is a button (and a context menu entry) on the file rows under **Conflicts** and **Kept on SAP**.
+- **Pull All Conflicting Files from SAP** is a button on the **Conflicts** group. It pulls every conflicting file that can be pulled, after one confirmation.
+
+What happens:
+
+1. The file is read from SAP at that moment. Nothing on SAP is changed; a pull only reads.
+2. A confirmation lists the exact local paths, split into files that **will be overwritten** and files that **will be created**. A list of more than 20 paths ends with "and N more"; the full list is in the **Fiori Deploy** output. Without **Continue** nothing is written and nothing is stored.
+3. Each file is replaced as a whole: the content is written to a temporary file in the same folder and then renamed over the target. If a write fails, the file keeps its previous content. Missing folders are created.
+4. If a deployment baseline exists for this BSP, the entry of each pulled file is set to the SAP version. No other entry changes, and no baseline is created when there is none. A pulled file that is never deployed (see below) gets no entry.
+5. **Changes to Deploy** is cleared and a new preview runs with your last choices, so the list shows the state after the pull. If that preview fails or you dismiss one of its prompts, the view shows "Pulled N files … run Preview to see the current state" instead of the old list.
+
+What to expect afterwards:
+
+- A pulled file is no longer a conflict and is not uploaded. Your other local changes are untouched and still listed under **Upload**.
+- Component-preload.js is usually listed for upload after a pull, because it is built from your files, which now include the pulled change. It can also remain a conflict when the preload on SAP was changed too; a Full deployment overwrites it.
+- **Line endings.** The file is written exactly as SAP returns it, byte for byte. SAP stores text files with CRLF line endings, so a pulled text file has CRLF even when the rest of your project uses LF. Git may then show every line as changed; convert the line endings in the editor if you want. The comparison and the deployment ignore LF/CRLF differences, so this never causes an upload or a conflict.
+- A file that is excluded in `fdm.config.json`, or that is never deployed (for example a name starting with a dot or a `-dbg.js` copy), can be pulled, but stays under **Kept on SAP**, because it is still not part of what is deployed.
+
+When a pull is not offered or is refused:
+
+- **Build files.** When the preview was made from build files, the local counterparts are generated output, so no pull is offered. Preview with source files to pull.
+- **Component-preload.js** is generated and cannot be pulled. A conflicting file that SAP no longer has cannot be pulled either. Pull All Conflicting Files skips both and says how many stay.
+- Only rows of the current preview can be pulled. After a deployment or a pull, run Preview again first.
+- If SAP changed again between the preview and the pull, the confirmation says so and names the files. The current SAP version is what gets written.
+- If SAP no longer has the file ("No longer on SAP"), if the sign-in has expired or the read fails, nothing is written.
+- A file with unsaved changes in the editor is not overwritten ("Save or revert your changes first").
+- Unsafe names are rejected before anything is written: names that would leave `webapp/`, that contain control characters or characters Windows does not allow, that end in a dot or a space, Windows device names (CON, NUL, AUX, COM1 and similar), and names that differ from an existing local name only in upper and lower case.
+- The pull never writes through a symbolic link or a Windows directory junction. If the file, `webapp/`, the project folder or any existing folder between them is one, the file is refused ("Linked local path").
+- **Several files.** Every path is checked and every file is read before the first write. If one is rejected, nothing is written and the message names it. If a write fails after others succeeded, the pull stops there: the files already written stay, the message says how many were pulled ("Pulled 2 of 5 files. …"), and the baseline is updated for those only.
+
+In Simulation the pull works the same way and reads the content the simulated BSP kept.
+
+Pulling is covered by unit tests against a local HTTPS mock and real temporary folders (including symbolic links), and by Simulation. It has not yet been run against a live SAP system. The junction check uses the same test as for symbolic links; the junction case itself runs on Windows only and has not been run there.
+
 ## Source files or build files
 
 A deployment uploads one of two file sets:
@@ -146,7 +184,7 @@ What the import does:
 - It is read-only on SAP (GET requests only).
 - Files are written byte for byte to `<folder>/webapp/`.
 - Existing local files are never overwritten, and a non-empty target folder is refused.
-- Names that are unsafe on Windows (CON, NUL, trailing dots and similar) or that differ only by case are rejected before anything is written.
+- Names that are unsafe on Windows (CON, NUL, trailing dots, control characters and similar) or that differ only by case are rejected before anything is written.
 - If manifest.json has `sap.app.id`, `ui5.yaml` and `package.json` are generated with `@ui5/cli` as a devDependency. **Run `npm install` in the new folder before the first deployment.**
 - The imported state is recorded as the deployment baseline. The first **Incremental** deployment then sends only the files you changed, plus Component-preload.js. No Reconcile or Full deployment is needed.
 - If the BSP contains build output (`-dbg.js` files), the import reports it. In that case the JS files on SAP are probably minified, and the original sources are not stored on SAP.

@@ -57,6 +57,33 @@ test("menus, keybindings and welcome links name contributed commands only", () =
   a.equal(pkg.activationEvents, undefined);
 });
 
+test("the pull commands show only on rows and groups that can be pulled", () => {
+  const where = (id) =>
+    Object.entries(menus).flatMap(([menu, items]) =>
+      items.filter((m) => m.command === id).map((m) => [menu, m.when]),
+    );
+  const file = "view == fdm2 && viewItem =~ /^file.* pull$/",
+    group = "view == fdm2 && viewItem == conflicts";
+  a.deepEqual(where("fdm.pullFile"), [
+    ["view/item/context", file],
+    ["view/item/context", file],
+    ["commandPalette", "false"],
+  ]);
+  a.deepEqual(where("fdm.pullConflicts"), [
+    ["view/item/context", group],
+    ["view/item/context", group],
+    ["commandPalette", "false"],
+  ]);
+  // The row contexts the manifest matches are the ones the view sets, and
+  // the existing Compare and Open entries still match a pullable row.
+  a.ok(src.includes('? " pull" : ""'));
+  a.ok(src.includes('? "conflicts" : undefined'));
+  for (const c of ["file pull", "file open pull"]) a.match(c, /^file.* pull$/);
+  a.match("file open pull", /^file open/);
+  for (const c of ["file", "file open", "app", "conflicts"])
+    a.doesNotMatch(c, /^file.* pull$/);
+});
+
 test("listing metadata", () => {
   a.equal(pkg.icon, "icon.png");
   const png = fs.readFileSync(path.join(root, pkg.icon));
@@ -134,5 +161,10 @@ test("README: non-affiliation note and current command names", () => {
     .map((m) => m.command);
   for (const c of commands)
     a.ok(readme.includes(c.title), c.title + " missing in README");
-  a.deepEqual(hidden.sort(), ["fdm.diff", "fdm.open"]);
+  a.deepEqual(hidden.sort(), [
+    "fdm.diff",
+    "fdm.open",
+    "fdm.pullConflicts",
+    "fdm.pullFile",
+  ]);
 });

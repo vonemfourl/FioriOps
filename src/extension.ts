@@ -38,6 +38,7 @@ import {
   rowFile,
   uri,
 } from "./diff";
+import { collect, canPull, listing, patched, pullRows, write } from "./pull";
 import { Profile, SapSession, validate, message, discovery } from "./session";
 import {
   Base,
@@ -57,7 +58,7 @@ import {
 } from "./core";
 let w = v.window;
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Build output|Deployment source changed in|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
 /** User-facing text: known messages verbatim, everything else generic. */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
@@ -184,6 +185,11 @@ type Preview = {
   source: Source;
   index: Index;
   files: Files;
+  /** Workspace state key of the baseline for this target and application. */
+  base: string;
+  /** Names listed under Conflicts and under Kept on SAP. */
+  conflicts: string[];
+  kept: string[];
   /** Simulation: workspace state keys of the simulated index and content. */
   sim?: { index: string; bodies: string };
 };
@@ -1223,18 +1229,32 @@ export function activate(ctx: v.ExtensionContext) {
     const listed = (n: string) =>
       bundle.files.has(n) || Object.hasOwn(remoteIndex, n);
     // `diff`: a click compares with SAP. Binary files never open as text.
+    // What the pull commands accept; the same record becomes the preview.
+    const pulls = {
+      root,
+      source,
+      index: remoteIndex,
+      conflicts: p.conflicts,
+      kept: p.deleted,
+    };
+    // `pull`: a row under Conflicts or Kept on SAP, offered Pull File from SAP.
     const file = (
       n: string,
       note: string,
       icon: string,
       diff = false,
+      pull = false,
     ): Row => ({
       label: n,
       description: note,
       icon,
       root,
       file: n,
-      context: onDisk(n) ? "file open" : listed(n) ? "file" : undefined,
+      context: onDisk(n)
+        ? "file open" + (pull && canPull(pulls, n) ? " pull" : "")
+        : listed(n)
+          ? "file" + (pull && canPull(pulls, n) ? " pull" : "")
+          : undefined,
       ...(n === preloadName
         ? { tooltip: "Generated by the UI5 build, not a file in webapp/" }
         : source === "dist" && bundle.files.has(n)
@@ -1301,6 +1321,7 @@ export function activate(ctx: v.ExtensionContext) {
       icon: string,
       expanded: boolean,
       description = "",
+      context?: string,
     ): Row[] =>
       rows.length
         ? [
@@ -1310,18 +1331,18 @@ export function activate(ctx: v.ExtensionContext) {
               icon,
               children: rows,
               expanded,
+              ...(context ? { context, root } : {}),
             },
           ]
         : [];
     if (preview) cache.clear(preview.conn, preview.ts);
     preview = {
-      root,
+      ...pulls,
       ts: Date.now(),
       conn: live ? live.p.id : SIMULATION,
       bsp,
-      source,
-      index: remoteIndex,
       files: bundle.files,
+      base: k,
       sim: sim ? { index: remote, bodies } : undefined,
     };
     views[2].set([
@@ -1329,16 +1350,24 @@ export function activate(ctx: v.ExtensionContext) {
       ...group(
         "Conflicts",
         p.conflicts.map((n) =>
-          file(n, "changed on SAP since your last deployment", "warning", true),
+          file(
+            n,
+            "changed on SAP since your last deployment",
+            "warning",
+            true,
+            true,
+          ),
         ),
         "warning",
         true,
+        "",
+        p.conflicts.some((n) => canPull(pulls, n)) ? "conflicts" : undefined,
       ),
       ...group("Upload", uploads, "cloud-upload", true, kb(p.bytes)),
       ...group(
         "Kept on SAP",
         p.deleted.map((n) =>
-          file(n, "not in your project, never deleted", "lock", true),
+          file(n, "not in your project, never deleted", "lock", true, true),
         ),
         "lock",
         false,
@@ -1800,6 +1829,139 @@ export function activate(ctx: v.ExtensionContext) {
       v.Uri.file(preview.root + "/webapp/" + f.name),
     );
   }
+  /**
+   * Pull one row, or every conflict, from SAP into webapp/. Reads from SAP
+   * and writes local files only, after one confirmation that lists them.
+   */
+  async function pull(all: boolean, r?: Row) {
+    const pv = preview,
+      names = pullRows(pv, r, all);
+    if (!pv || !names) {
+      void w.showWarningMessage("Run Preview again to pull files from SAP.");
+      return;
+    }
+    const sys = profiles().find((x) => x.id === pv.conn);
+    const from =
+      pv.bsp +
+      (pv.sim
+        ? " in Simulation"
+        : sys
+          ? " on " + sys.name + " " + sys.client
+          : "");
+    const items = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title:
+          "Reading " +
+          plural(names.length, "file") +
+          (pv.sim ? " from simulation" : " from SAP"),
+      },
+      () => collect(pv.root, names, pv.index, (n) => sapSide(pv, n)),
+    );
+    // A connection that was forgotten meanwhile: its content is not used.
+    if (preview !== pv) return;
+    // Unsaved changes would be lost, or written back over the pulled file.
+    const dirty = items.find((i) =>
+      v.workspace.textDocuments.some(
+        (d) => d.isDirty && d.uri.scheme === "file" && d.uri.fsPath === i.file,
+      ),
+    );
+    check(
+      !dirty,
+      "Save or revert your changes first: webapp/" + dirty?.name.slice(0, 120),
+    );
+    const changed = items.filter((i) => i.changed).map((i) => i.name);
+    // Generated, or deleted on SAP: nothing there to pull.
+    const left = all ? pv.conflicts.length - names.length : 0;
+    output.appendLine(
+      "\nPull from " + from + " · " + listing(items, items.length),
+    );
+    await confirm(
+      "Pull " +
+        (items.length === 1 ? items[0].name : plural(items.length, "file")) +
+        " from " +
+        (pv.sim ? "simulated SAP" : "SAP") +
+        "?",
+      "From " +
+        from +
+        ". Nothing on SAP is changed.\n\n" +
+        listing(items) +
+        (items.length > 20
+          ? "\n\nThe full list is in the Fiori Deploy output."
+          : "") +
+        "\n\nEach file is written exactly as it is stored on SAP, line endings included." +
+        (changed.length
+          ? "\n\nSAP changed again since this preview: " +
+            changed.slice(0, 5).join(", ") +
+            (changed.length > 5
+              ? " and " + (changed.length - 5) + " more"
+              : "") +
+            ". The current SAP version is written."
+          : "") +
+        (left
+          ? "\n\n" +
+            plural(left, "conflicting file") +
+            " cannot be pulled (generated, or no longer on SAP) and " +
+            (left === 1 ? "stays a conflict." : "stay conflicts.")
+          : ""),
+    );
+    const done = await write(pv.root, items);
+    const n = done.written.length;
+    if (n) {
+      // Read again: only the entries of the written files are replaced.
+      const base = state.get<Base>(pv.base);
+      if (base) {
+        // What a deployment would take now. Unreadable: existing entries only.
+        const staged = await snapshot(pv.root).then(
+          (x) => x.files,
+          () => new Map(),
+        );
+        await state.update(pv.base, patched(base, items, done.written, staged));
+      }
+      // The plan on screen is no longer true. It goes before the new preview
+      // runs, so a preview that fails or is dismissed leaves no stale rows.
+      cache.clear(pv.conn, pv.ts);
+      preview = undefined;
+      counts.delete(pv.root);
+      views[2].set([
+        {
+          label: "Pulled " + plural(n, "file") + " from " + from,
+          description: "run Preview to see the current state",
+          icon: "cloud-download",
+          command: "fdm.preview",
+          args: [{ label: "", root: pv.root }],
+        },
+      ]);
+      output.appendLine(
+        "Pulled " + plural(n, "file") + " · " + done.written.join(", "),
+      );
+    }
+    if (done.error)
+      fail(
+        new Error(
+          "Pulled " +
+            n +
+            " of " +
+            plural(items.length, "file") +
+            ". " +
+            shown(done.error),
+          { cause: done.error },
+        ),
+      );
+    else
+      void w.showInformationMessage(
+        "Pulled " +
+          plural(n, "file") +
+          " from " +
+          from +
+          " into " +
+          appName(pv.root) +
+          ". Nothing on SAP was changed.",
+      );
+    if (n) await run("preview", { label: "", root: pv.root });
+  }
+  const pullFile = (r?: Row) => pull(false, r),
+    pullConflicts = (r?: Row) => pull(true, r);
   const fail = (e: unknown) => {
     if (e === cancel) return;
     // Stopped by the user before the first write: not an error.
@@ -1813,17 +1975,21 @@ export function activate(ctx: v.ExtensionContext) {
     if (cause) output.appendLine("Cause • " + shown(cause));
     void w.showErrorMessage(msg);
   };
-  // Row actions: they act on the file row they get, not on the wizard in
-  // run(), and do not hold the lock, so they are registered on their own.
-  // A comparison waits for a running operation: its preview is being replaced.
+  // Row actions: they act on the row they get, not on the wizard in run(),
+  // so they are registered on their own. A comparison waits for a running
+  // operation: its preview is being replaced. A pull writes local files and
+  // previews again, so it also holds the lock.
   const rowCommands: Record<string, (r?: Row) => Promise<void>> = {
     "fdm.diff": diff,
     "fdm.open": openLocal,
+    "fdm.pullFile": pullFile,
+    "fdm.pullConflicts": pullConflicts,
   };
+  const locking = [pullFile, pullConflicts];
   for (const [command, action] of Object.entries(rowCommands))
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row) => {
-        if (!v.workspace.isTrusted || (busy && action === diff)) {
+        if (!v.workspace.isTrusted || (busy && action !== openLocal)) {
           void w.showWarningMessage(
             v.workspace.isTrusted
               ? "Another Fiori Deploy operation is still running."
@@ -1831,10 +1997,17 @@ export function activate(ctx: v.ExtensionContext) {
           );
           return;
         }
+        const lock = locking.includes(action);
+        if (lock) busy = true;
         try {
           await action(arg);
         } catch (e) {
           fail(e);
+        } finally {
+          if (lock) {
+            busy = false;
+            await refresh();
+          }
         }
       }),
     );

@@ -1,0 +1,295 @@
+// Pull single files from SAP into an existing project, without vscode.
+// SAP side: the caller's read callback only (GET requests).
+// Local side: writes only below <root>/webapp, never through a symbolic link
+// or junction, and replaces a file as a whole (temporary file, then rename).
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { randomBytes } from "node:crypto";
+import { check, digest, preload } from "./build";
+import type { Base } from "./core";
+import { MAX_TOTAL_BYTES } from "./filestore";
+import { localSafe } from "./importer";
+
+/** Project-relative name for messages: never an absolute path. */
+const shown = (rel: string) => "webapp/" + rel.slice(0, 120);
+const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
+/** OS errors carry absolute paths: a fixed text instead, the error as cause. */
+const wrap = (what: string, rel: string, e: unknown) =>
+  typeof code(e) === "string"
+    ? new Error("Could not " + what + " " + shown(rel), { cause: e })
+    : e;
+
+/** Local file of a BSP-relative path: <root>/webapp/<rel>, or it throws. */
+export function localPath(root: string, rel: string) {
+  localSafe(rel);
+  const web = path.join(path.resolve(root), "webapp"),
+    file = path.join(web, ...rel.split("/"));
+  check(
+    file.startsWith(web + path.sep) &&
+      path.relative(web, file).split(path.sep).join("/") === rel,
+    "Unsafe remote file name: " + rel.slice(0, 120),
+  );
+  return file;
+}
+
+export type Local = {
+  /** BSP-relative path. */
+  name: string;
+  /** Absolute local path. */
+  file: string;
+  /** False: the file, and maybe folders above it, would be created. */
+  exists: boolean;
+};
+/**
+ * Where a remote file would be written, after every check; reads only.
+ * Rejects an unsafe name, a symbolic link or junction at the project folder,
+ * webapp/, any existing folder on the way or the file itself, a folder that
+ * is a file, a file that is a folder, and a name that differs from an
+ * existing one only in case (the same file on Windows and macOS).
+ */
+export async function inspect(root: string, rel: string): Promise<Local> {
+  const file = localPath(root, rel),
+    parts = ["webapp", ...rel.split("/")];
+  try {
+    let dir = path.resolve(root),
+      st = await fs.lstat(dir);
+    check(!st.isSymbolicLink(), "Linked local path: project folder");
+    check(st.isDirectory(), "Not a folder: project folder");
+    const top = await fs.realpath(dir);
+    for (let i = 0; i < parts.length; i++) {
+      const at = shown(parts.slice(1, i + 1).join("/")).replace(/\/$/, ""),
+        low = parts[i].toLowerCase();
+      check(
+        !(await fs.readdir(dir)).some(
+          (n) => n !== parts[i] && n.toLowerCase() === low,
+        ),
+        "Local name differs only in case: " + at,
+      );
+      const next = path.join(dir, parts[i]);
+      try {
+        st = await fs.lstat(next);
+      } catch (e) {
+        if (code(e) !== "ENOENT") throw e;
+        check(i > 0, "Not a folder: webapp");
+        return { name: rel, file, exists: false };
+      }
+      check(!st.isSymbolicLink(), "Linked local path: " + at);
+      if (i === parts.length - 1)
+        check(st.isFile(), "Not a regular local file: " + at);
+      else {
+        check(st.isDirectory(), "Not a folder: " + at);
+        // Second opinion on links: the resolved folder is where it seems.
+        check(
+          (await fs.realpath(next)) ===
+            path.join(top, ...parts.slice(0, i + 1)),
+          "Linked local path: " + at,
+        );
+      }
+      dir = next;
+    }
+  } catch (e) {
+    throw wrap("read", rel, e);
+  }
+  return { name: rel, file, exists: true };
+}
+
+/** The file system calls of a write; replaced in tests to make one fail. */
+export type Io = Pick<typeof fs, "mkdir" | "writeFile" | "rename">;
+/**
+ * Writes one file as a whole: missing folders one level at a time, then a
+ * temporary file next to the target (created exclusively, so nothing is
+ * followed or overwritten), every check again, then a rename over the
+ * target. On a failure the temporary file and the folders created here are
+ * removed, and the target keeps its previous content. `expected`: whether
+ * the file existed when the user confirmed; anything else stops the write.
+ */
+export async function replace(
+  root: string,
+  rel: string,
+  bytes: Buffer,
+  expected?: boolean,
+  io: Io = fs,
+) {
+  const t = await inspect(root, rel);
+  const changed = "Local files changed since the confirmation: " + shown(rel);
+  check(expected === undefined || t.exists === expected, changed);
+  const made: string[] = [];
+  // A leftover is skipped by the planner like every other dot file.
+  const tmp = path.join(
+    path.dirname(t.file),
+    ".fdm-pull-" + randomBytes(6).toString("hex") + ".tmp",
+  );
+  let wrote = false;
+  try {
+    const mode = t.exists ? (await fs.lstat(t.file)).mode & 0o777 : 0o666;
+    let dir = path.join(path.resolve(root), "webapp");
+    for (const s of rel.split("/").slice(0, -1)) {
+      dir = path.join(dir, s);
+      try {
+        await io.mkdir(dir);
+        made.push(dir);
+      } catch (e) {
+        if (code(e) !== "EEXIST") throw e;
+      }
+    }
+    // Again after the folders exist: a link placed meanwhile is refused.
+    await inspect(root, rel);
+    wrote = true;
+    await io.writeFile(tmp, bytes, { flag: "wx", mode });
+    check((await inspect(root, rel)).exists === t.exists, changed);
+    await io.rename(tmp, t.file);
+  } catch (e) {
+    if (wrote) await fs.rm(tmp, { force: true }).catch(() => {});
+    for (const d of made.reverse()) await fs.rmdir(d).catch(() => {});
+    throw wrap("write", rel, e);
+  }
+}
+
+/** The parts of a preview that say which rows can be pulled. */
+export type Pullable = {
+  root: string;
+  source: string;
+  /** Digests of the files on SAP at the preview. */
+  index: Record<string, string>;
+  /** Names listed under Conflicts and under Kept on SAP. */
+  conflicts: string[];
+  kept: string[];
+};
+/**
+ * A file that can be pulled: it was on SAP at the preview, is not generated,
+ * and the preview was made from the source files, so the file in webapp/ is
+ * the one that is deployed.
+ */
+export const canPull = (pv: Pullable, name: string) =>
+  pv.source !== "dist" && name !== preload && Object.hasOwn(pv.index, name);
+/**
+ * The files a row argument stands for, undefined when there is nothing to
+ * pull: a row of another application or an earlier preview, a row outside
+ * Conflicts and Kept on SAP, a generated file, or a preview of build files.
+ * `all`: every conflict that can be pulled; the names always come from the
+ * preview, never from the argument.
+ */
+export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
+  const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
+  if (!pv || root !== pv.root) return undefined;
+  const names = all
+    ? pv.conflicts.filter((n) => canPull(pv, n))
+    : typeof file === "string" &&
+        (pv.conflicts.includes(file) || pv.kept.includes(file)) &&
+        canPull(pv, file)
+      ? [file]
+      : [];
+  return names.length ? names : undefined;
+}
+
+export type Pulled = Local & {
+  body: Buffer;
+  digest: string;
+  /** SAP no longer has the content the preview saw. */
+  changed: boolean;
+};
+/**
+ * Checks every path, then reads every file from SAP. Writes nothing. One
+ * rejected path, one failed read or one file that SAP no longer has rejects
+ * the whole pull.
+ */
+export async function collect(
+  root: string,
+  names: string[],
+  index: Record<string, string>,
+  read: (name: string) => Promise<Buffer | undefined>,
+): Promise<Pulled[]> {
+  const lower = new Set<string>();
+  for (const n of names) {
+    check(!lower.has(n.toLowerCase()), "Case-colliding remote files: " + n);
+    lower.add(n.toLowerCase());
+  }
+  const locals: Local[] = [];
+  for (const n of names) locals.push(await inspect(root, n));
+  const items: Pulled[] = [];
+  let bytes = 0;
+  for (const l of locals) {
+    const body = await read(l.name);
+    check(body, "No longer on SAP: " + l.name.slice(0, 120));
+    bytes += body.length;
+    check(bytes <= MAX_TOTAL_BYTES, "Response too large");
+    const d = digest(body);
+    items.push({
+      ...l,
+      body,
+      digest: d,
+      changed: !Object.hasOwn(index, l.name) || index[l.name] !== d,
+    });
+  }
+  return items;
+}
+
+/** The exact local paths for the confirmation; long lists end "and N more". */
+export function listing(items: Local[], cap = 20) {
+  const part = (rows: Local[], verb: string) =>
+    rows.length
+      ? [
+          rows.length +
+            (rows.length === 1 ? " file" : " files") +
+            " will be " +
+            verb +
+            ":\n" +
+            rows
+              .slice(0, cap)
+              .map((r) => r.file)
+              .join("\n") +
+            (rows.length > cap ? "\nand " + (rows.length - cap) + " more" : ""),
+        ]
+      : [];
+  return [
+    ...part(
+      items.filter((i) => i.exists),
+      "overwritten",
+    ),
+    ...part(
+      items.filter((i) => !i.exists),
+      "created",
+    ),
+  ].join("\n\n");
+}
+
+/**
+ * Writes the confirmed files in order and stops at the first failure. Files
+ * written before it stay; `written` names exactly those.
+ */
+export async function write(root: string, items: Pulled[], io: Io = fs) {
+  const written: string[] = [];
+  for (const i of items)
+    try {
+      await replace(root, i.name, i.body, i.exists, io);
+      written.push(i.name);
+    } catch (error) {
+      return { written, error };
+    }
+  return { written, error: undefined };
+}
+
+/**
+ * The baseline with the entries of the written files replaced, no others.
+ * A written file gets an entry only when it had one or is among `staged`,
+ * the files a deployment takes: an entry for a file that is never deployed
+ * (excluded, a dot name, a -dbg.js copy) would make every later plan upload
+ * the preload again.
+ */
+export function patched(
+  base: Base,
+  items: Pulled[],
+  written: string[],
+  staged: { has(name: string): boolean },
+): Base {
+  const done = new Set(
+    written.filter((n) => Object.hasOwn(base.index, n) || staged.has(n)),
+  );
+  return {
+    index: Object.fromEntries([
+      ...Object.entries(base.index).filter(([n]) => !done.has(n)),
+      ...items.filter((i) => done.has(i.name)).map((i) => [i.name, i.digest]),
+    ]),
+    build: base.build,
+  };
+}
