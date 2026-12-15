@@ -89,3 +89,191 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
   await a.rejects(new SapSession(p, "").get("/"), /Authentication/);
   await a.rejects(client.get("/slow"), /timeout/);
 });
+test("redirect, sign-in page and proxy challenge: clear message, nothing followed or kept (loopback mock)", async (t) => {
+  const { contentUrl, readFile } = require("../out/filestore"),
+    cts = require("../out/cts");
+  const SSO =
+      "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment.",
+    PROXY = "The proxy requires authentication.";
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-")),
+    ca = d + "/cert",
+    key = d + "/key";
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  require("node:child_process").execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      ca,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const tls = { cert: fs.readFileSync(ca), key: fs.readFileSync(key) };
+  // The other host trusts the same CA, so a followed redirect would arrive.
+  const other = { connections: 0, requests: [] };
+  const idp = https.createServer(tls, (q, r) => {
+    other.requests.push(q.headers);
+    r.end("<html>Logon</html>");
+  });
+  idp.on("connection", () => other.connections++);
+  await new Promise((resolve) => idp.listen(0, "127.0.0.1", resolve));
+  const away =
+    "https://127.0.0.1:" + idp.address().port + "/idp/login?RelayState=abc";
+  let mode = "ok";
+  const seen = [];
+  const s = https.createServer(tls, (q, r) => {
+    seen.push({ line: q.method + " " + q.url, headers: q.headers });
+    q.resume();
+    if (mode === "cross")
+      return r.writeHead(302, { location: away, "set-cookie": "evil=1" }).end();
+    if (mode === "same")
+      return r
+        .writeHead(302, {
+          location: "/sap/public/login",
+          "set-cookie": "evil=1",
+        })
+        .end();
+    if (mode === "login")
+      return r
+        .writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          ...(q.method === "GET"
+            ? { "set-cookie": "evil=1", "x-csrf-token": "leak" }
+            : { "set-cookie": "w=1" }),
+        })
+        .end("<html>Logon</html>");
+    if (mode === "407")
+      return r
+        .writeHead(407, {
+          "proxy-authenticate": 'Basic realm="proxy"',
+          "set-cookie": "evil=1",
+        })
+        .end();
+    if (q.method === "PUT")
+      return r
+        .writeHead(201, { "content-type": "text/html" })
+        .end(q.url.includes("empty") ? "" : "<html>created</html>");
+    if (q.url.includes("discovery"))
+      return r
+        .writeHead(200, { "set-cookie": "sid=abc", "x-csrf-token": "tok" })
+        .end("<service/>");
+    if (q.url.includes("index.html"))
+      return r
+        .writeHead(200, { "content-type": "text/html" })
+        .end("<html>app</html>");
+    r.end("<edmx:Edmx/>");
+  });
+  await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    for (const x of [s, idp]) {
+      x.closeAllConnections();
+      x.close();
+    }
+  });
+  const client = new SapSession(
+    {
+      url: "https://127.0.0.1:" + s.address().port,
+      user: "dev",
+      ca,
+      client: "100",
+      timeout: 2000,
+    },
+    require("crypto").randomUUID(),
+  );
+  // A deployed HTML file is the file, not a sign-in page.
+  a.equal(
+    (await readFile(client, "ZAPP", "index.html")).body.toString(),
+    "<html>app</html>",
+  );
+  await client.get("/sap/bc/adt/discovery");
+  const js = contentUrl("ZAPP", "app.js"),
+    body = Buffer.from("x");
+  // The answer to a write is judged by its status only, whatever its type:
+  // what SAP labels a successful write is not known.
+  for (const u of [js, contentUrl("ZAPP", "empty.js")])
+    a.equal((await client.write("PUT", u, body, '"1"')).status, 201);
+  for (const [m, text] of [
+    ["cross", SSO],
+    ["same", SSO],
+    ["login", SSO],
+    ["407", PROXY],
+  ]) {
+    mode = m;
+    const calls = {
+      "text GET": () => client.get("/sap/bc/adt/discovery"),
+      "XML read": () => client.read(js, "application/atom+xml"),
+      "file bytes": () => readFile(client, "ZAPP", "app.js"),
+      // A redirect and a 407 are refused on every method; a sign-in page
+      // only where data is read (below).
+      ...(m === "login"
+        ? {}
+        : {
+            "PUT ": () => client.write("PUT", js, body, '"1"'),
+            "POST /sap/bc/adt/cts/transportchecks": () =>
+              client.transportCheck(body),
+            "POST /sap/bc/adt/cts/transports": () =>
+              client.createTransport(body),
+          }),
+    };
+    for (const [name, call] of Object.entries(calls)) {
+      const from = seen.length;
+      const e = await call().then(
+        () => undefined,
+        (x) => x,
+      );
+      a.ok(e instanceof Error, m + " " + name + " must reject");
+      a.equal(e.message, text, m + " " + name);
+      a.equal(message(e), text);
+      a.equal(e.cause, undefined);
+      // Exactly one request: not followed, not retried.
+      a.equal(seen.length, from + 1, m + " " + name);
+      if (/^P/.test(name)) a.ok(seen[from].line.startsWith(name));
+    }
+    // Test SAP Connection shows the same text, and nothing of the redirect.
+    a.deepEqual(await client.probe(), [
+      "/sap/bc/adt/discovery " + text,
+      "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/$metadata " + text,
+    ]);
+  }
+  // A sign-in page answered to a write: the PUT resolves with its status (the
+  // readback, a GET, reports the page), and both CTS calls fail closed.
+  mode = "login";
+  a.equal((await client.write("PUT", js, body, '"1"')).status, 200);
+  await a.rejects(readFile(client, "ZAPP", "app.js"), { message: SSO });
+  await a.rejects(cts.transportCheck(client, "$TMP", "ZAPP"), {
+    message: "Unexpected transport check answer",
+  });
+  await a.rejects(cts.createTransport(client, "ZPKG", "ZAPP", "text", true), {
+    message: "Transport request was not created: unexpected answer",
+  });
+  // Nothing of a redirect, a 407 or a sign-in page answered to a read was
+  // kept: no cookie, no token. A 2xx answer to a write is absorbed as before.
+  mode = "ok";
+  const from = seen.length;
+  a.ok((await client.probe()).every((x) => x.includes("OK")));
+  for (const q of seen.slice(from)) {
+    a.equal(q.headers.cookie, "sid=abc; w=1");
+    a.equal(q.headers["x-csrf-token"], "tok");
+  }
+  // A sign-in page for index.html is only told apart by the caller's check.
+  mode = "login";
+  a.equal(
+    (await readFile(client, "ZAPP", "index.html")).body.toString(),
+    "<html>Logon</html>",
+  );
+  // No connection, so no credentials, ever reached the other host.
+  a.equal(other.connections, 0);
+  a.deepEqual(other.requests, []);
+});

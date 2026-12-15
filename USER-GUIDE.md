@@ -14,7 +14,7 @@ Deployment Changes summarizes the last plan. View Deployment History lists IDs, 
 
 ## Live SAP deployment
 
-Add an SAP connection. Then click **Preview** (eye icon) on the application row, or run Deploy, and choose the connection.
+Add an SAP connection. Sign-in is by SAP user name and password only; SSO and client certificates are not supported yet. Then click **Preview** (eye icon) on the application row, or run Deploy, and choose the connection.
 
 1. **BSP name.** Enter an existing BSP, or a new Z name to create one. A new BSP also asks for a description.
 2. **Package.** An existing BSP keeps its package, which is read from SAP. For a new BSP, pick `$TMP` (local, never transported) or a package you used before. You can also choose **Enter package name…** (e.g. ZDEMO) or **Search packages on SAP…**.

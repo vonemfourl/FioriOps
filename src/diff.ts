@@ -2,7 +2,7 @@
 // stale-preview and text/binary decisions, line-ending normalisation, the
 // in-memory store behind the read-only documents and their URIs.
 import { check, digest, hash, isText, preload, safe } from "./build";
-import { ByteReader, contentUrl } from "./filestore";
+import { ByteReader, contentUrl, isHtml } from "./filestore";
 import { MAX_BYTES } from "./session";
 
 /** Document schemes: the SAP side, and staged local content with no file. */
@@ -78,12 +78,16 @@ export function rowFile(pv: Previewed | undefined, r: unknown) {
  * never look like an absent file.
  */
 export async function remote(s: ByteReader, bsp: string, name: string) {
-  const r = await s.read(contentUrl(bsp, name), "application/octet-stream");
+  const r = await s.read(
+    contentUrl(bsp, name),
+    "application/octet-stream",
+    undefined,
+    isHtml(name),
+  );
   if (r.status === 404) return undefined;
   check(
     r.status === 200 &&
-      (!/^text\/html/i.test(r.headers["content-type"] ?? "") ||
-        /\.html?$/i.test(name)),
+      (!/^text\/html/i.test(r.headers["content-type"] ?? "") || isHtml(name)),
     "Unexpected document",
   );
   return r.body;

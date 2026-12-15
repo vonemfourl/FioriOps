@@ -424,7 +424,10 @@ export function activate(ctx: v.ExtensionContext) {
     }
     const next: Profile = {
       id: randomUUID(),
-      name: await input("Display name", p?.name),
+      name: await input(
+        "Display name. Sign-in is by user name and password only; SSO and client certificates are not supported yet.",
+        p?.name,
+      ),
       url: await input("HTTPS origin without trailing slash", p?.url),
       client: await input("SAP client", p?.client),
       sid: required(

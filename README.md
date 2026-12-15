@@ -14,6 +14,12 @@ After a preview, click a changed or conflicting text file in **Changes to Deploy
 
 A running deployment can be **cancelled** from its progress notification. It stops between two files and never aborts a write: the file in progress is uploaded and read back first. Cancelling does not undo files already uploaded; **Continue Deployment** or **Retry Interrupted Deployment** uploads only the rest. See [the user guide](USER-GUIDE.md#cancel-a-running-deployment). Covered by unit tests against mocks and by Simulation only; it has not yet been run against a live SAP system.
 
+## Sign-in and proxies
+
+Only sign-in with an SAP user name and password (Basic authentication over HTTPS) is supported. Browser sign-in (SSO, SAML), client certificates and OAuth are not supported yet. A system that answers with a redirect or a sign-in page is reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment."; the redirect is never followed, and the password is never sent to another host. This detection is covered by unit tests against mocks only; it has not yet been run against a live SSO system.
+
+Outbound proxies have not been tested yet. VS Code's proxy settings may or may not apply to this extension's connections to SAP. An HTTP 407 answer is reported as "The proxy requires authentication." (mocks only). Certificate checks are never switched off. See [troubleshooting](TROUBLESHOOTING.md).
+
 ## Quick start
 
 Install the VSIX, open a trusted project with a local UI5 CLI and run **Fiori Deploy → Full Source Deployment** from the Command Palette. Select Simulation, $TMP and New BSP. Review the output before confirming. Change one controller, run Incremental Deployment and select the same BSP. Use Run SAP Diagnostics separately on the corporate network. It writes a sanitized, GET-only JSON report, optionally comparing a named BSP byte for byte with a local project.
