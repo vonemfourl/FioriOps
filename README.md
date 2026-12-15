@@ -12,7 +12,7 @@ This extension is an independent project. It is not affiliated with, sponsored b
 
 ## See it in action
 
-One short clip per feature, recorded in Simulation with a sample project. No SAP system is shown.
+Four short clips of the main features, recorded in Simulation with a sample project. No SAP system is shown.
 
 ### Preview before you deploy
 

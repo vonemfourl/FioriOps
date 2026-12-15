@@ -97,10 +97,11 @@ All ten jobs of the queue are merged; the records are in `factory/jobs/<job>/`. 
 
 After the queue:
 
-| #   | State           | What ships, and what is held back                                                                                                                                                                                          |
-| :-- | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 006 | Built           | Fixes for the audit in `docs/SECURITY-AUDIT.md` (factory job 006, three rounds); constitution principle V amended to 1.0.1 provisionally; the import/pull refusal and the amendment are owner decisions in `PUBLISHING.md` |
-| 007 | Built, rescoped | Two silent Simulation clips in `docs/demo/`, shown in the README as GIF and recordable again with `docs/demo/record.sh`; relative links until the repository is public; no clip of a real system                           |
+| #   | State           | What ships, and what is held back                                                                                                                                                                                                                 |
+| :-- | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 006 | Built           | Fixes for the audit in `docs/SECURITY-AUDIT.md` (factory job 006, three rounds); constitution principle V amended to 1.0.1 provisionally; the import/pull refusal and the amendment are owner decisions in `PUBLISHING.md`                        |
+| 007 | Built, rescoped | Four short silent Simulation clips, one per main feature, cut from two takes in `docs/demo/`, shown in the README as GIF and recordable again with `docs/demo/record.sh`; relative links until the repository is public; no clip of a real system |
+| 019 | Built           | Target proposals from `ui5-deploy.yaml` (factory job 019, two rounds); tried once in Simulation in a browser-hosted editor; connection list, transport prompt, remembered choice and retry not exercised; address spelling is strict              |
 
 The listing was reviewed with the Elephant-Goldfish Model in two rounds: `docs/reviews/goldfish_review_report.md`. The extension was renamed FioriOps on 2026-12-15.
 
