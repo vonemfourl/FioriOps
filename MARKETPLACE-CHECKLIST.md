@@ -13,7 +13,7 @@ Review of version 0.2.0, 2026-12-15. The items ticked below were done by factory
 ## Must do before publishing
 
 - [ ] **Publisher.** Replace the placeholder `internal-tools` in `package.json` with a publisher created at marketplace.visualstudio.com/manage.
-- [x] **Licence.** MIT since 2026-12-15 (delegated choice, to be confirmed by the owner; see `PUBLISHING.md`).
+- [x] **Licence.** MIT since 2026-12-15 (confirmed by the owner).
 - [x] **Icon.** Add a PNG of at least 128x128 (256x256 preferred) and an `icon` field. SVG is not accepted for the listing. Keep `icon.svg` for the activity bar.
 - [x] **Links.** Add `repository`, `homepage` and `bugs`. The project is not in git yet. Then drop `--allow-missing-repository --no-rewrite-relative-links` from the `package` script, or use absolute URLs; otherwise the README's relative links will not work on the listing. (Done; the links work on the listing only once the repository is public.)
 - [ ] **Name.** "SAP Fiori Deploy Manager" can read as an official SAP product. Consider "Fiori Deploy Manager for SAP ABAP", check SAP's trademark guidelines, and add a "not affiliated with or endorsed by SAP SE" note. (The note is in the README; the name is an open owner decision.)
