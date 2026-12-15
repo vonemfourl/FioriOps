@@ -122,6 +122,18 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "fdm.diff",
+        "title": "Compare with SAP",
+        "category": "Fiori Deploy",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "fdm.open",
+        "title": "Open Local File",
+        "category": "Fiori Deploy",
+        "icon": "$(go-to-file)"
+      },
+      {
         "command": "fdm.logs",
         "title": "Show Fiori Deploy Log",
         "category": "Fiori Deploy",
@@ -223,6 +235,26 @@
           "group": "inline@2"
         },
         {
+          "command": "fdm.diff",
+          "when": "view == fdm2 && viewItem =~ /^file/",
+          "group": "inline@1"
+        },
+        {
+          "command": "fdm.open",
+          "when": "view == fdm2 && viewItem =~ /^file open/",
+          "group": "inline@2"
+        },
+        {
+          "command": "fdm.diff",
+          "when": "view == fdm2 && viewItem =~ /^file/",
+          "group": "1_file@1"
+        },
+        {
+          "command": "fdm.open",
+          "when": "view == fdm2 && viewItem =~ /^file open/",
+          "group": "1_file@2"
+        },
+        {
           "command": "fdm.retry",
           "when": "view == fdm0 && viewItem == app",
           "group": "1_more@1"
@@ -234,6 +266,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "fdm.diff",
+          "when": "false"
+        },
+        {
+          "command": "fdm.open",
+          "when": "false"
+        },
         {
           "command": "fdm.package",
           "when": "false"

@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { prepare, check, snapshot, Files } from "./build";
+import { prepare, check, isText, snapshot, Files } from "./build";
 import { loadConfig, Source, sourceSwitched } from "./config";
 import { diagnose as report } from "./diagnostics";
 import {
@@ -23,9 +23,23 @@ import {
   transportCheck,
 } from "./cts";
 import { importBsp } from "./importer";
+import {
+  Cache,
+  GONE,
+  LOCAL,
+  Ref,
+  SAP,
+  SIMULATION,
+  STALE,
+  compare,
+  parse,
+  remote as readRemote,
+  uri,
+} from "./diff";
 import { Profile, SapSession, validate, message, discovery } from "./session";
 import {
   Base,
+  Index,
   Target,
   Transport,
   Simulator,
@@ -39,7 +53,7 @@ import {
 } from "./core";
 let w = v.window;
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Build output|Deployment source changed in|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Build output|Deployment source changed in|HTTP \d{3}\b)/;
 /** User-facing text: known messages verbatim, everything else generic. */
 function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
@@ -95,6 +109,8 @@ type Row = {
   args?: unknown[];
   context?: string;
   root?: string;
+  /** BSP-relative path of a file row in Changes to Deploy. */
+  file?: string;
   children?: Row[];
   expanded?: boolean;
 };
@@ -154,6 +170,19 @@ const SOURCES: Record<Source, { label: string; short: string; what: string }> =
       what: "what the project's UI5 build produces: minified files, -dbg.js copies and Component-preload.js",
     },
   };
+/** What the rows in Changes to Deploy were planned from. */
+type Preview = {
+  root: string;
+  ts: number;
+  /** Profile id, or SIMULATION. */
+  conn: string;
+  bsp: string;
+  source: Source;
+  index: Index;
+  files: Files;
+  /** Simulation: workspace state keys of the simulated index and content. */
+  sim?: { index: string; bodies: string };
+};
 const appName = (root: string) => root.split(/[\\/]/).pop() ?? root;
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
@@ -197,6 +226,46 @@ export function activate(ctx: v.ExtensionContext) {
   const history = () => state.get<Entry[]>("history", []);
   const requests = () => state.get<Transport[]>("requests", []);
   let busy = false;
+  // Comparison documents live here only: never in state, history or the log.
+  const cache = new Cache();
+  let preview: Preview | undefined;
+  const docs = new v.EventEmitter<v.Uri>();
+  const refOf = (u: v.Uri) => {
+    try {
+      return parse(u);
+    } catch {
+      return undefined;
+    }
+  };
+  for (const scheme of [SAP, LOCAL])
+    ctx.subscriptions.push(
+      v.workspace.registerTextDocumentContentProvider(scheme, {
+        onDidChange: docs.event,
+        provideTextDocumentContent(u) {
+          const ref = refOf(u),
+            text = ref && cache.get(scheme, ref);
+          // Never an empty document for content that is not here.
+          check(text !== undefined, GONE);
+          return text;
+        },
+      }),
+    );
+  ctx.subscriptions.push(docs);
+  /** Drop one connection's comparison content and close its comparisons. */
+  async function forget(conn: string) {
+    cache.clear(conn);
+    if (preview?.conn === conn) preview = undefined;
+    await v.window.tabGroups.close(
+      v.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter(
+          (t) =>
+            t.input instanceof v.TabInputTextDiff &&
+            t.input.original.scheme === SAP &&
+            refOf(t.input.original)?.conn === conn,
+        ),
+    );
+  }
   const counts = new Map<string, number>();
   const systemName = (sel?: Selection) =>
     !sel
@@ -322,14 +391,18 @@ export function activate(ctx: v.ExtensionContext) {
       if (action === "Select active") return g.update("active", p.id);
       if (action === "Delete") {
         await confirm("Remove profile?", p.name);
+        await forget(p.id);
         await ctx.secrets.delete(p.id);
         return g.update(
           "connections",
           profiles().filter((x) => x.id !== p.id),
         );
       }
-      if (action === "Reauthenticate")
-        return ctx.secrets.store(p.id, await input("SAP password", "", true));
+      if (action === "Reauthenticate") {
+        const password = await input("SAP password", "", true);
+        await forget(p.id);
+        return ctx.secrets.store(p.id, password);
+      }
       if (action === "Refresh capabilities") return diagnose(p);
     }
     const next: Profile = {
@@ -361,7 +434,10 @@ export function activate(ctx: v.ExtensionContext) {
       ...profiles().filter((x) => x.id !== p?.id),
     ]);
     await g.update("active", next.id);
-    if (p) await ctx.secrets.delete(p.id);
+    if (p) {
+      await forget(p.id);
+      await ctx.secrets.delete(p.id);
+    }
   }
   async function session(p: Profile) {
     const secret = await ctx.secrets.get(p.id);
@@ -1039,7 +1115,8 @@ export function activate(ctx: v.ExtensionContext) {
       request: "",
     };
     const k = key(target, root),
-      remote = "remote" + key(target);
+      remote = "remote" + key(target),
+      bodies = "bodies" + key(target);
     let base = state.get<Base>(k);
     // A retry continues the interrupted run, so its source is the reference.
     let planned = state.get<Source>("src" + k);
@@ -1115,9 +1192,14 @@ export function activate(ctx: v.ExtensionContext) {
     const mode = switched ? "Preview" : wanted;
     const sim = live
       ? undefined
-      : new Simulator(pkg, description, requests(), {
-          ...state.get<Record<string, string>>(remote, {}),
-        });
+      : new Simulator(
+          pkg,
+          description,
+          requests(),
+          { ...state.get<Index>(remote, {}) },
+          false,
+          { ...state.get<Record<string, string>>(bodies, {}) },
+        );
     const repo =
       sim ??
       new FilestoreRepository(
@@ -1169,19 +1251,35 @@ export function activate(ctx: v.ExtensionContext) {
       " · " +
       pkg +
       (target.request ? " · " + target.request : "");
-    const file = (n: string, note: string, icon: string): Row => ({
+    // Build files exist only in the temporary build output: nothing to open.
+    const onDisk = (n: string) =>
+      source !== "dist" && n !== preloadName && bundle.files.has(n);
+    // `diff`: a click compares with SAP. Binary files never open as text.
+    const file = (
+      n: string,
+      note: string,
+      icon: string,
+      diff = false,
+    ): Row => ({
       label: n,
       description: note,
       icon,
-      // Build files exist only in the temporary build output: nothing to open.
+      root,
+      file: n,
+      context: onDisk(n) ? "file open" : "file",
       ...(n === preloadName
         ? { tooltip: "Generated by the UI5 build, not a file in webapp/" }
-        : source === "dist"
+        : source === "dist" && bundle.files.has(n)
           ? { tooltip: "Produced by the UI5 build" }
-          : {
+          : {}),
+      ...(diff && isText(n, bundle.files.get(n) ?? Buffer.alloc(0))
+        ? { command: "fdm.diff" }
+        : onDisk(n)
+          ? {
               command: "vscode.open",
               args: [v.Uri.file(root + "/webapp/" + n)],
-            }),
+            }
+          : {}),
     });
     const uploads = p.upload.map((n) =>
       file(
@@ -1198,6 +1296,7 @@ export function activate(ctx: v.ExtensionContext) {
           : p.added.includes(n)
             ? "diff-added"
             : "diff-modified",
+        n !== preloadName && !p.added.includes(n),
       ),
     );
     const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
@@ -1246,12 +1345,23 @@ export function activate(ctx: v.ExtensionContext) {
             },
           ]
         : [];
+    if (preview) cache.clear(preview.conn, preview.ts);
+    preview = {
+      root,
+      ts: Date.now(),
+      conn: live ? live.p.id : SIMULATION,
+      bsp,
+      source,
+      index: remoteIndex,
+      files: bundle.files,
+      sim: sim ? { index: remote, bodies } : undefined,
+    };
     views[2].set([
       next,
       ...group(
         "Conflicts",
         p.conflicts.map((n) =>
-          file(n, "changed on SAP since your last deployment", "warning"),
+          file(n, "changed on SAP since your last deployment", "warning", true),
         ),
         "warning",
         true,
@@ -1259,11 +1369,9 @@ export function activate(ctx: v.ExtensionContext) {
       ...group("Upload", uploads, "cloud-upload", true, kb(p.bytes)),
       ...group(
         "Kept on SAP",
-        p.deleted.map((n) => ({
-          label: n,
-          description: "not in your project, never deleted",
-          icon: "lock",
-        })),
+        p.deleted.map((n) =>
+          file(n, "not in your project, never deleted", "lock", true),
+        ),
         "lock",
         false,
         "not deleted",
@@ -1404,17 +1512,28 @@ export function activate(ctx: v.ExtensionContext) {
       void w.showInformationMessage(upToDate);
       return;
     }
-    await confirm(
-      live
-        ? p.conflicts.length
-          ? "Overwrite " +
-            plural(p.conflicts.length, "file") +
-            " that changed on SAP?"
-          : "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
-        : "Run the simulated deployment?",
-      summary +
-        "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.",
-    );
+    const question = p.conflicts.length
+        ? "Overwrite " +
+          plural(p.conflicts.length, "file") +
+          " that changed on SAP?"
+        : live
+          ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
+          : "Run the simulated deployment?",
+      detail =
+        summary +
+        "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.";
+    if (p.conflicts.length) {
+      const c = await w.showWarningMessage(
+        question,
+        { modal: true, detail },
+        "Continue",
+        "Review Conflicts",
+      );
+      // Nothing has been written yet: the rows are there to compare.
+      if (c === "Review Conflicts")
+        void v.commands.executeCommand("fdm2.focus");
+      if (c !== "Continue") throw cancel;
+    } else await confirm(question, detail);
     await bundle.verify();
     const git = async (arg: string) =>
       promisify(execFile)("git", ["rev-parse", arg, "HEAD"], {
@@ -1438,7 +1557,11 @@ export function activate(ctx: v.ExtensionContext) {
       result: "In progress",
     };
     const save = async () => {
-      if (sim) await state.update(remote, await sim.inventory());
+      if (sim) {
+        await state.update(remote, await sim.inventory());
+        // Simulated data, not SAP source: kept so it can be compared later.
+        await state.update(bodies, sim.bodies);
+      }
       await state.update(
         "history",
         [j, ...history().filter((x) => x.id !== j.id)].slice(0, 100),
@@ -1480,6 +1603,7 @@ export function activate(ctx: v.ExtensionContext) {
           ].slice(0, 8),
         );
       }
+      preview = undefined;
       views[2].set([
         {
           label: "Deployed " + plural(p.upload.length, "file"),
@@ -1514,7 +1638,130 @@ export function activate(ctx: v.ExtensionContext) {
       output.appendLine("Result: " + j.result);
     }
   }
+  /** SAP side of one previewed file, read now; undefined when not on SAP. */
+  async function sapSide(pv: Preview, name: string) {
+    if (pv.sim)
+      return new Simulator(
+        "",
+        "",
+        [],
+        state.get<Index>(pv.sim.index, {}),
+        false,
+        state.get<Record<string, string>>(pv.sim.bodies, {}),
+      ).body(name);
+    const p = profiles().find((x) => x.id === pv.conn);
+    check(p, "Add a connection first");
+    return readRemote(await session(p), pv.bsp, name);
+  }
+  /** Compare one file row with SAP. Reads only; nothing is stored. */
+  async function diff(r?: Row) {
+    const pv = preview,
+      name = r?.file;
+    if (!pv || !name || r.root !== pv.root) {
+      void w.showWarningMessage("Run Preview again to compare files with SAP.");
+      return;
+    }
+    const sap = await w.withProgress(
+      {
+        location: v.ProgressLocation.Notification,
+        title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP"),
+      },
+      () => sapSide(pv, name),
+    );
+    const disk =
+      pv.source !== "dist" && name !== preloadName && pv.files.has(name)
+        ? v.Uri.file(pv.root + "/webapp/" + name)
+        : undefined;
+    const local = disk
+      ? Buffer.from(await v.workspace.fs.readFile(disk))
+      : pv.files.get(name);
+    const c = compare(
+      name,
+      local,
+      sap,
+      Object.hasOwn(pv.index, name) ? pv.index[name] : undefined,
+    );
+    if (c.kind === "stale") {
+      const again = "Preview Again";
+      void w.showWarningMessage(STALE, again).then((x) =>
+        x === again
+          ? v.commands.executeCommand("fdm.preview", {
+              label: "",
+              root: pv.root,
+            })
+          : undefined,
+      );
+      return;
+    }
+    if (c.kind === "binary") {
+      void w.showInformationMessage(
+        name + " is a binary file, so it is not shown as text.",
+        { modal: true, detail: c.summary },
+      );
+      return;
+    }
+    const ref: Ref = { conn: pv.conn, bsp: pv.bsp, ts: pv.ts, name };
+    const doc = (scheme: string, text: string) => {
+      cache.set(scheme, ref, text);
+      const u = v.Uri.from({ scheme, ...uri(ref) });
+      docs.fire(u);
+      return u;
+    };
+    await v.commands.executeCommand(
+      "vscode.diff",
+      doc(SAP, c.sap),
+      disk ?? doc(LOCAL, c.local),
+      appName(pv.root) +
+        " · " +
+        pv.bsp +
+        ": " +
+        name +
+        (pv.sim ? " (Simulated SAP ↔ " : " (SAP ↔ ") +
+        (disk ? "Local)" : local ? "Local build output)" : "Not in project)"),
+    );
+  }
+  async function openLocal(r?: Row) {
+    if (r?.root && r.file)
+      await v.commands.executeCommand(
+        "vscode.open",
+        v.Uri.file(r.root + "/webapp/" + r.file),
+      );
+  }
+  const fail = (e: unknown) => {
+    if (e === cancel) return;
+    const msg = shown(e);
+    output.appendLine(msg);
+    const cause = e instanceof Error ? e.cause : undefined;
+    if (cause) output.appendLine("Cause • " + shown(cause));
+    void w.showErrorMessage(msg);
+  };
+  // Row actions: they act on the file row they get, not on the wizard in
+  // run(), and do not hold the lock, so they are registered on their own.
+  // A comparison waits for a running operation: its preview is being replaced.
+  const rowCommands: Record<string, (r?: Row) => Promise<void>> = {
+    "fdm.diff": diff,
+    "fdm.open": openLocal,
+  };
+  for (const [command, action] of Object.entries(rowCommands))
+    ctx.subscriptions.push(
+      v.commands.registerCommand(command, async (arg?: Row) => {
+        if (!v.workspace.isTrusted || (busy && action === diff)) {
+          void w.showWarningMessage(
+            v.workspace.isTrusted
+              ? "Another Fiori Deploy operation is still running."
+              : "Fiori Deploy needs a trusted workspace.",
+          );
+          return;
+        }
+        try {
+          await action(arg);
+        } catch (e) {
+          fail(e);
+        }
+      }),
+    );
   for (const { command } of ctx.extension.packageJSON.contributes.commands) {
+    if (command in rowCommands) continue;
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row) => {
         if (!v.workspace.isTrusted || busy) {
@@ -1529,13 +1776,7 @@ export function activate(ctx: v.ExtensionContext) {
         try {
           await run(command.slice(4), arg?.root ? arg : undefined);
         } catch (e) {
-          if (e !== cancel) {
-            const msg = shown(e);
-            output.appendLine(msg);
-            const cause = e instanceof Error ? e.cause : undefined;
-            if (cause) output.appendLine("Cause • " + shown(cause));
-            void w.showErrorMessage(msg);
-          }
+          fail(e);
         } finally {
           busy = false;
           await refresh();
