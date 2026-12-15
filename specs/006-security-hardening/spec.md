@@ -4,11 +4,11 @@
 
 **Created**: 2026-12-15
 
-**Status**: Draft, to be completed from the security audit
+**Status**: Completed from the security audit of 2026-12-15 (`docs/SECURITY-AUDIT.md`)
 
 **Input**: MARKETPLACE-CHECKLIST.md ("Get a security review of the SAP write path", "cookie jar hardening"), SECURITY.md ("Replace with a reviewed standards-compliant jar before production"), and the findings of the security audit that runs after the build step.
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Session data stays with the system it came from (Priority: P1)
 
@@ -45,7 +45,7 @@ The owner reads the audit report and sees, for every finding rated high or mediu
 - A reply that both sets and deletes the same cookie.
 - A finding whose fix would need a runtime dependency (not allowed without an ADR).
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -54,14 +54,24 @@ The owner reads the audit report and sees, for every finding rated high or mediu
 - **FR-003**: Every audit finding rated high MUST be fixed and tested before publishing.
 - **FR-004**: Every audit finding rated medium MUST be fixed or accepted in writing in `SECURITY.md`.
 - **FR-005**: `SECURITY.md` and `THREAT-MODEL.md` MUST describe the extension as it is after these changes.
-- **FR-006**: [NEEDS CLARIFICATION: further requirements are added from the audit findings table once the audit has run]
+- **FR-006** (SA-01, SA-03, high): Import and pull MUST refuse remote names that tools on the workstation treat as configuration or code: any path segment that starts with a dot, any `node_modules` segment, and files that would form a second project inside the application (`ui5.yaml`, `package.json` or a nested `webapp/` below the application's own). One rule, used by both, refusing the whole operation before anything is written. The Applications view MUST NOT list a manifest that lies inside another application's `webapp/`.
+- **FR-007** (SA-03): The pull confirmation MUST show every path that will be written, or refuse to pull more files at once than it can show.
+- **FR-008** (SA-02, medium): Every value read from SAP that reaches a message MUST be validated to its expected form first, and text shown in notifications MUST NOT be able to form a link.
+- **FR-009** (SA-06): Text from SAP written to the output channel MUST be reduced to plain, bounded, single-line text, and the constitution's wording, `SECURITY.md` and the code MUST agree on what is logged.
+- **FR-010** (SA-04): No regular expression with more than linear running time may be applied to text from SAP.
+- **FR-011** (SA-05): Remote names with bidirectional, zero-width or other format characters MUST be refused.
+- **FR-012** (SA-08, SA-09): An import MUST be cancellable, and a pull MUST bound the bytes it holds in memory to a documented total.
+- **FR-013** (SA-10, SA-16): Request code without a caller MUST be removed, and the recorded helper token lines MUST be removed from `evidence/`.
+- **FR-014** (SA-07, SA-11 to SA-15): Each remaining low or informational finding MUST be fixed or listed in `SECURITY.md` with the reason it is accepted. SA-15 MUST be settled before parallel reads are switched on.
+- **FR-015**: Documentation notes left open by the code reviews of the build run MUST be corrected: the SE80 display is not "covered by mocks" and is not stated as fact in the troubleshooting guide; pulled files have the line endings SAP stores; the address of a namespaced BSP in the launch options is documented as not opened on a real system.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 
 - **SC-001**: No open audit finding rated high at release.
 - **SC-002**: Every cookie rule in FR-001 has a test that fails without the fix.
+- **SC-004**: A test server that lists `.git/config`, `node_modules/x/index.js` and a nested `ui5.yaml` cannot make import or pull write any file.
 - **SC-003**: `SECURITY.md` no longer lists the cookie handling as something to replace before production.
 
 ## Assumptions
