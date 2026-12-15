@@ -6,6 +6,10 @@ Internal evaluation build 0.2.0 for desktop VS Code. Generate a real UI5 preload
 
 When you deploy, you choose what is uploaded: the **source files** in `webapp/` plus the generated Component-preload.js (the default, as before), or the **build files** that the project's own `ui5 build` produces, for projects whose source files cannot run in a browser as they are. TypeScript files are never uploaded. The choice is remembered per application, or set once with `"source": "dist"` in `fdm.config.json`. See [the user guide](USER-GUIDE.md#source-files-or-build-files). Deployment of build files is covered by unit tests and Simulation only; it has not yet been run against a live SAP system, and a real TypeScript project has not been run yet.
 
+## Compare with SAP
+
+After a preview, click a changed or conflicting text file in **Changes to Deploy** to see it side by side with the copy on SAP (read-only). Line-ending differences are not shown, binary files are summarised by size and SHA-256, and the confirmation of a Full deployment that would overwrite conflicts offers **Review Conflicts**. SAP content is kept in memory only. See [the user guide](USER-GUIDE.md#compare-a-file-with-sap). The comparison is covered by unit tests against mocks and by Simulation only; it has not yet been run against a live SAP system.
+
 ## Quick start
 
 Install the VSIX, open a trusted project with a local UI5 CLI and run **Fiori Deploy → Full Source Deployment** from the Command Palette. Select Simulation, $TMP and New BSP. Review the output before confirming. Change one controller, run Incremental Deployment and select the same BSP. Use Run SAP Diagnostics separately on the corporate network. It writes a sanitized, GET-only JSON report, optionally comparing a named BSP byte for byte with a local project.

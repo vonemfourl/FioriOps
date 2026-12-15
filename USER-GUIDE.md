@@ -31,6 +31,32 @@ Add an SAP connection. Then click **Preview** (eye icon) on the application row,
 - Remote files that no longer exist locally are listed as retained and are never deleted.
 - An interrupted run records completed and failed paths in Deployment History. Rerun Incremental (or Retry) to send only what is still missing.
 
+## Compare a file with SAP
+
+After a preview, **Changes to Deploy** lists the files in the groups Conflicts, Upload, Kept on SAP and Unchanged. You can compare a file with its copy on SAP before you decide to overwrite it.
+
+- **Click** a text file marked *changed* or *differs from SAP*, a file under **Conflicts**, or a file under **Kept on SAP**. A side-by-side comparison opens: SAP on the left (read-only), your file on the right. The tab title names the application, the BSP and the file.
+- On every file row, the **Compare with SAP** button (or the same entry in the context menu) opens the comparison. Use it for new files, for unchanged files and for the generated Component-preload.js, which is compared with the preload on SAP.
+- The **Open Local File** button on the row opens your file directly, as a click did before. Rows of new and unchanged files, and of binary files, still open the file on a click.
+- A file that exists on one side only (new in your project, or kept on SAP) is shown next to an empty document.
+- Differences that are only LF or CRLF line endings are not shown. SAP stores text with CRLF.
+- Binary files such as images and fonts are never opened as text. **Compare with SAP** shows the size and SHA-256 of both sides instead.
+- In build-files mode there is no file under `webapp/` for a row, so the right side shows the staged build file, read-only.
+
+The SAP copy is read again each time you open a comparison. Nothing is changed on SAP.
+
+- If the file on SAP no longer matches what the preview recorded, no comparison opens and you see "SAP changed again since this preview. Run Preview again."
+- If the sign-in has expired or the file cannot be read, you see the usual error. An empty SAP side always means that SAP has no such file.
+- A file larger than the 16 MiB read limit cannot be compared ("Response too large").
+- A new preview replaces the earlier comparison content. A comparison tab left open from an earlier preview keeps its old text until you close it; reopen it from the list.
+- The SAP content is kept in memory only, never in the workspace state, the history or the log. It is discarded when you run a new preview, when the window closes, and when the connection is deleted, edited or re-authenticated; comparisons of that connection are closed then.
+
+When a Full deployment would overwrite files that changed on SAP, the confirmation has a **Review Conflicts** button. It cancels the deployment before anything is sent and shows **Changes to Deploy**, where each conflicting file can be compared.
+
+In Simulation the comparison works the same way. The simulated BSP keeps the content it received in the workspace state (up to about 3 MB per BSP; this is your own project content, not SAP source). A BSP simulated with an earlier version has no stored content: deploy it again in Simulation first.
+
+Comparing with a live SAP system is covered by unit tests against a local HTTPS mock only. It has not yet been run against a live SAP system.
+
 ## Source files or build files
 
 A deployment uploads one of two file sets:
@@ -60,7 +86,7 @@ Rules in build-files mode:
 - The run stops before anything is planned if the build output has no manifest.json, Component.js or Component-preload.js.
 - `-dbg.js` copies are deployed, so `sap-ui-debug=true` shows readable code. Source maps (`.map`) are not deployed. Both can be changed in `fdm.config.json`.
 - `webapp/`, `tsconfig.json`, `ui5.yaml`, `package.json`, the lockfiles and `fdm.config.json` are checked again after the build and before the upload. If one of them changed, the run stops and asks you to preview again.
-- A file row in **Changes to Deploy** does not open a file, because build files exist only in the temporary build output.
+- A click on a file row in **Changes to Deploy** does not open a local file, because build files exist only in the temporary build output. Changed and conflicting files open a comparison of the staged build file with SAP; see [Compare a file with SAP](#compare-a-file-with-sap).
 - The extension does not install or configure TypeScript or other build tooling. `ui5 build` must work in the project.
 
 Deployment of build files is covered by unit tests with a real offline UI5 build and by Simulation. It has not yet been run against a live SAP system.
