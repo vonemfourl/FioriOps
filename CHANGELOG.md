@@ -2,6 +2,17 @@
 
 ## 0.3.0 • unreleased
 
+- **Pull files from SAP into an existing project.** After a preview, the SAP version of single files can be taken into `webapp/`.
+  - **Pull File from SAP** is on the rows under Conflicts and Kept on SAP; **Pull All Conflicting Files from SAP** is on the Conflicts group. Neither is in the Command Palette.
+  - The file is read from SAP at that moment (GET only; nothing on SAP is changed). A confirmation lists the exact local paths, split into "will be overwritten" and "will be created"; without it nothing is written and no state changes. If SAP changed again since the preview, the confirmation says so.
+  - Rejected before anything is written: names that leave `webapp/`, control characters, trailing dots or spaces, Windows device names, names that differ from a local name only in case, and any target whose file or existing parent folder (up to and including the project folder) is a symbolic link or Windows directory junction. A file with unsaved changes in the editor is not overwritten.
+  - Files are replaced as a whole (temporary file in the same folder, then rename); a failed write leaves the previous content and no temporary file.
+  - Text files are written exactly as SAP returns them, so they have CRLF line endings. Nothing is converted.
+  - With a baseline, only the entries of the pulled files are updated; without one, none is created. Changes to Deploy is then cleared and previewed again, so the pulled file is no longer a conflict and the other local changes are listed as before.
+  - Several files: all paths are checked and all files read before the first write. If a write fails later, the pull stops, the files already written stay and the message gives the count.
+  - Not offered for a preview of build files, for Component-preload.js, or for a conflicting file that SAP no longer has.
+  - The whole-application import now also rejects names with the control characters U+007F to U+009F and device names followed by spaces (`NUL .txt`, `CONIN$`).
+  - Covered by unit tests against mocks and real temporary folders, and by Simulation. Not yet run against a live SAP system or on Windows.
 - **Launch options after a deployment.** The single **Open in Browser** button is replaced by the ways to open the application that apply to it.
   - **Open Standalone (index.html)** is offered only when the deployed files include `index.html`. Before, the link was always shown and ended in a 404 page for an application without one.
   - **Open in Fiori Launchpad** is offered when the manifest declares an inbound under `sap.app.crossNavigation.inbounds` or the new `fdm.config.json` key `flpIntent` (`"SemanticObject-action"`) is set. `flpIntent` wins; otherwise the first inbound is used. An inbound that is not made of letters, digits and underscores is skipped.
