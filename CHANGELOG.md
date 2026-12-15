@@ -2,6 +2,13 @@
 
 ## 0.3.0 • unreleased
 
+- **Launch options after a deployment.** The single **Open in Browser** button is replaced by the ways to open the application that apply to it.
+  - **Open Standalone (index.html)** is offered only when the deployed files include `index.html`. Before, the link was always shown and ended in a 404 page for an application without one.
+  - **Open in Fiori Launchpad** is offered when the manifest declares an inbound under `sap.app.crossNavigation.inbounds` or the new `fdm.config.json` key `flpIntent` (`"SemanticObject-action"`) is set. `flpIntent` wins; otherwise the first inbound is used. An inbound that is not made of letters, digits and underscores is skipped.
+  - **Open in FLP (Debug Sources)** opens the same target with `sap-ui-debug=true`.
+  - Every option opens the system and client of the deployment. When none applies the message has no button. Simulation offers no link, as before.
+  - An invalid `flpIntent` stops the run with "Invalid flpIntent in fdm.config.json. Use SemanticObject-action."
+  - No request is sent to SAP for this, and the SAPUI5 application index is not recalculated. The Launchpad address follows the standard pattern; it has not been opened against a real system from this extension. Covered by unit tests only.
 - **Prepared for a public listing.** Nothing is published yet; the publisher, the licence, the display name and where to publish are still open.
   - New README for first-time users: what the extension does, requirements, setup, where the password is stored, and the known limits. It states that the extension is not affiliated with or endorsed by SAP SE.
   - The description now says what the extension does: live deployment, limited to local objects (`$TMP`) in this version. Added a category, the keywords sap, fiori, ui5, abap, bsp, deploy and adt, a PNG listing icon, and the repository, home page and issue links.

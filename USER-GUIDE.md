@@ -33,6 +33,23 @@ Add an SAP connection. Sign-in is by SAP user name and password only; SSO and cl
 - Remote files that no longer exist locally are listed as retained and are never deleted.
 - An interrupted run records completed and failed paths in Deployment History. Rerun Incremental (or Retry) to send only what is still missing. Without a deployment record for the BSP, that is every file that differs from SAP; see [Cancel a running deployment](#cancel-a-running-deployment).
 
+## Open the application after a deployment
+
+After a live deployment that ended verified, the message "Deployed and verified …" offers the ways to open the application that apply to it. Each one opens your browser on the system and client the deployment used.
+
+- **Open Standalone (index.html)**: only when the deployed files include `index.html` at the top level. Opens `<system>/sap/bc/ui5_ui5/sap/<bsp>/index.html?sap-client=<client>`. An application without `index.html`, the usual case for Launchpad applications, no longer gets a link that ends in a 404 page.
+- **Open in Fiori Launchpad**: only when a Launchpad target is known. That is `flpIntent` from `fdm.config.json` when it is set, otherwise the first inbound under `sap.app.crossNavigation.inbounds` in the deployed manifest.json (its `semanticObject` and `action`). Opens `<system>/sap/bc/ui5_ui5/ui2/ushell/shells/abap/FioriLaunchpad.html?sap-client=<client>#<SemanticObject>-<action>`.
+- **Open in FLP (Debug Sources)**: offered together with the Launchpad option. The same address with the UI5 debug parameter `sap-ui-debug=true` added before the `#`.
+
+When neither applies, the message has no button. Simulation offers no link, as before.
+
+Good to know:
+
+- "Deployed files" means all files staged for the BSP, from source files or build files, not only the ones uploaded in this run. In build-files mode the manifest is the one the build wrote.
+- An inbound whose `semanticObject` or `action` contains anything but letters, digits and underscores is skipped, and the next one is used. If the keys of `inbounds` look like numbers (`"1"`, `"20"`), those are taken first, whatever their place in the file. Set `flpIntent` to choose the target yourself.
+- The extension only builds the address and hands it to the browser. It sends nothing to SAP for this, and it does not check that the Launchpad is active on the system, that the target is assigned to your user, or that the Launchpad already shows the new version. SAP may serve cached application metadata until the SAPUI5 application index is recalculated (report `/UI5/APP_INDEX_CALCULATE`); the extension does not do that.
+- The Launchpad address follows the standard pattern of the ABAP Launchpad. It has not been opened against a real system from this extension; the choice of options and the addresses are covered by unit tests only.
+
 ## Cancel a running deployment
 
 The build, read and upload notifications of a deployment have a **Cancel** button. The final verification has none.
@@ -147,6 +164,7 @@ Place `fdm.config.json` next to `ui5.yaml`:
 - `source`: `"webapp"` (source files) or `"dist"` (build files, see "Source files or build files"). When it is set, the deployment dialog does not ask. When it is absent, the dialog asks, and source files are used if no choice was ever made.
 - `includeDebugSources`: `true` or `false`, default `true`. Build files only: set `false` to leave out the `-dbg.js` copies.
 - `includeSourceMaps`: `true` or `false`, default `false`. Build files only: set `true` to deploy `.map` files.
+- `flpIntent`: the Fiori Launchpad target as `SemanticObject-action`, for example `"SalesOrder-display"`. Used by **Open in Fiori Launchpad** after a deployment in place of the first inbound in manifest.json, and enough to offer that option when the manifest declares none. Each part may hold letters, digits and underscores only (semantic object up to 30 characters, action up to 60). Any other value stops the run with "Invalid flpIntent in fdm.config.json. Use SemanticObject-action." See [Open the application after a deployment](#open-the-application-after-a-deployment).
 
 ```json
 { "source": "dist", "includeDebugSources": true, "includeSourceMaps": false }
