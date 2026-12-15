@@ -245,7 +245,7 @@ All keys are optional. A file without them behaves as before.
 
 - `bsp`: the BSP application name. Up to 15 letters, digits and underscores, optionally after a `/NAMESPACE/` prefix. Proposed as the BSP name.
 - `package`: the ABAP package, for example `"ZFIORI_PKG"` or `"$TMP"`. Proposed for a new BSP. An existing BSP keeps the package it has on SAP, whatever the file says.
-- `description`: 1 to 60 characters on one line, without control characters. Proposed as the description when the BSP is created.
+- `description`: 1 to 60 characters on one line, without control or direction characters and without characters that are not displayed (zero-width characters, soft hyphen, line and paragraph separators). Proposed as the description when the BSP is created.
 - `client`: three digits in quotes, for example `"100"`. Saved connections with this client are listed first.
 - `language`: a two-letter language key such as `"EN"`. It is checked and accepted, but nothing uses it yet: the sign-in and the requests to SAP do not send a language.
 
@@ -316,7 +316,7 @@ Six values of the first `deploy-to-abap` task under `builder.customTasks`, and n
 
 The same proposals appear in Simulation for the package, the BSP name and the description.
 
-Each value is checked with the rules for a typed value: the address must be an HTTPS origin without a path or trailing slash, written as a connection has it (`https://host` or `https://host:port`); the client three digits; name, package, description and transport request as the dialog accepts them. Name, package and transport request are used in upper case. A value that fails is left out, the others are still proposed, and the FioriOps output names the key, not the content: "ui5-deploy.yaml: invalid configuration.target.client ignored". Write the client in quotes (`"200"`): an unquoted client with a leading zero, such as `001`, is left out, because YAML readers do not agree on what it means.
+Each value is checked with the rules for a typed value: the address must be an HTTPS origin without a path or trailing slash, written as a connection has it (`https://host` or `https://host:port`), with a host of letters, digits, dots and hyphens only; the client three digits; name, package, description and transport request as the dialog accepts them. Name, package and transport request are used in upper case. A value that starts with `env:` (a reference to an environment variable) fails for every key. A value that fails is left out, the others are still proposed, and the FioriOps output names the key, not the content: "ui5-deploy.yaml: invalid configuration.target.client ignored". Write the client in quotes (`"200"`): an unquoted client with a leading zero, such as `001`, is left out, because YAML readers do not agree on what it means.
 
 ### What is not read or used
 
@@ -336,7 +336,7 @@ The file is read by a small reader inside the extension, not by the project's to
 - No question, confirmation or check is skipped because of the file. The target that is deployed to is the one shown in the confirmation.
 - The summary line "fdm.config.json names …, not this target" is about `fdm.config.json` only; a target that differs from `ui5-deploy.yaml` is not reported.
 
-The reader and the rules behind the proposals are unit-tested with a file as the generator writes it. None of this was tried in an editor or against a real SAP system, and no file written by a real generator run is recorded in the tests.
+The reader and the rules behind the proposals are unit-tested with a file as the generator writes it. It was tried once, in Simulation in a browser-hosted editor (code-server): the package list, the BSP list, the BSP name and the description showed the file's values, and every prompt was still asked. It was not tried in a desktop editor or against a real SAP system. Not exercised there: the connection list ordered by the file's address and client, the transport prompt, a remembered choice and a retry; only the rules behind them are unit-tested. No file written by a real generator run is recorded in the tests.
 
 ## File policy
 
