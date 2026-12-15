@@ -5,7 +5,8 @@
 // feed whose entries carry title "APP/path" and category term file|folder;
 // a file GET on the same URL returns raw bytes. Target-system behaviour must
 // still be confirmed by the diagnostic report.
-import { check, digest, isText, safe } from "./build";
+import { Cancelled, check, digest, isText, safe } from "./build";
+import type { IsCancelled } from "./build";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
 
@@ -84,14 +85,21 @@ export function parseListing(xml: string, bsp: string): Node[] {
  * Recursive listing. Returns undefined only when the root answers 404 and the
  * caller has confirmed the filestore service is advertised; otherwise a 404
  * cannot be told apart from an inactive service and is an error.
+ * A cancel is honoured between two reads.
  */
-export async function list(s: ByteReader, bsp: string, advertised: boolean) {
+export async function list(
+  s: ByteReader,
+  bsp: string,
+  advertised: boolean,
+  isCancelled: IsCancelled = () => false,
+) {
   bspName(bsp);
   const files = new Set<string>(),
     folders = new Set<string>();
   const queue = [""];
   while (queue.length) {
     const rel = queue.shift()!;
+    if (isCancelled()) throw new Cancelled();
     const r = await s.read(contentUrl(bsp, rel), "application/atom+xml");
     if (r.status === 404) {
       check(rel || advertised, "Filestore service not advertised");
@@ -127,18 +135,21 @@ export async function readFile(s: ByteReader, bsp: string, rel: string) {
 }
 /**
  * Authoritative path → SHA-256 snapshot. Any failure rejects: an incomplete
- * inventory must never be used to plan writes.
+ * inventory must never be used to plan writes. A cancel is honoured between
+ * two reads and rejects with Cancelled, so no partial snapshot is returned.
  */
 export async function inventory(
   s: ByteReader,
   bsp: string,
   advertised: boolean,
+  isCancelled: IsCancelled = () => false,
 ): Promise<Inventory> {
-  const listing = await list(s, bsp, advertised);
+  const listing = await list(s, bsp, advertised, isCancelled);
   if (!listing) return { exists: false, index: {}, folders: [] };
   const index: Record<string, string> = Object.create(null);
   let total = 0;
   for (const f of listing.files) {
+    if (isCancelled()) throw new Cancelled();
     const body = (await readFile(s, bsp, f)).body;
     total += body.length;
     check(total <= MAX_TOTAL_BYTES, "Response too large");

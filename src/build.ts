@@ -45,6 +45,13 @@ export function digest(b: Buffer) {
 export function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
 }
+/** The user stopped the run. Not a failure: nothing is left half done. */
+export class Cancelled extends Error {
+  constructor() {
+    super("Cancelled");
+  }
+}
+export type IsCancelled = () => boolean;
 export function safe(p: string) {
   check(
     p
@@ -225,6 +232,8 @@ export async function prepare(
   root: string,
   source: Source = "webapp",
   pinned = false,
+  /** Aborting stops the UI5 build at once; the run rejects with Cancelled. */
+  signal?: AbortSignal,
 ) {
   check((await fs.lstat(root)).isDirectory(), "Invalid project");
   const config = await loadConfig(root);
@@ -315,6 +324,7 @@ export async function prepare(
         cwd: root,
         timeout: 180000,
         env: { ...process.env, UI5_CLI_NO_LOCAL: "1" },
+        signal,
       });
       const built = dist ? await stage(dest, config) : undefined;
       check(
@@ -348,6 +358,7 @@ export async function prepare(
         omitted: built?.omitted ?? [],
       };
     } catch (e) {
+      if (signal?.aborted) throw new Cancelled();
       if (
         e instanceof Error &&
         /^(Preload exclusion|Build output)/.test(e.message)

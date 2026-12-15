@@ -1,4 +1,14 @@
-import { check, hash, digest, digests, preload, safe, Files } from "./build";
+import {
+  Cancelled,
+  check,
+  hash,
+  digest,
+  digests,
+  preload,
+  safe,
+  Files,
+} from "./build";
+import type { IsCancelled } from "./build";
 export type Index = Record<string, string>;
 export type Base = { index: Index; build: string };
 export type Target = {
@@ -14,8 +24,11 @@ export const key = (t: Target, root = "") =>
 export interface RepositoryAdapter {
   /** Reject an unsuitable target (package, lock, request, name). */
   validate(t: Target): Promise<void>;
-  /** Authoritative path → SHA-256 snapshot; must reject when incomplete. */
-  inventory(): Promise<Index>;
+  /**
+   * Authoritative path → SHA-256 snapshot; must reject when incomplete.
+   * With isCancelled, a cancel between two reads rejects with Cancelled.
+   */
+  inventory(isCancelled?: IsCancelled): Promise<Index>;
   /** SHA-256 of one remote file, undefined when absent. */
   digest(name: string): Promise<string | undefined>;
   /** One conditional write; expected undefined means "must be absent". */
@@ -91,19 +104,32 @@ export async function deploy(
   p: ReturnType<typeof plan>,
   j: Journal,
   save: () => Promise<void>,
+  /**
+   * Asked before the reads that precede the first write and between two
+   * files. A write in progress is never aborted: that file is uploaded and
+   * read back first. Not asked during the final verification.
+   */
+  isCancelled: IsCancelled = () => false,
 ) {
   check(!p.needsFull, "Missing baseline. Reconcile or select full.");
   check(
     !p.conflicts.length || p.full,
     "Remote conflict. Inspect before explicit full deployment.",
   );
+  // Saved before it is thrown, so the record is there whatever happens next.
+  const stop = async () => {
+    j.result = "Cancelled";
+    await save();
+    return new Cancelled();
+  };
   await repo.validate(t);
-  check(
-    sameIndex(await repo.inventory(), p.remote),
-    "Remote changed. Preview again.",
-  );
+  const before = await repo.inventory(isCancelled).catch(async (e) => {
+    throw e instanceof Cancelled ? await stop() : e;
+  });
+  check(sameIndex(before, p.remote), "Remote changed. Preview again.");
   await save();
   for (const n of p.upload) {
+    if (isCancelled()) throw await stop();
     j.uncertain = [n];
     await save();
     try {
@@ -141,6 +167,43 @@ export async function deploy(
   await save();
   return p.next;
 }
+/**
+ * What the user is told after a cancel. Component-preload.js is uploaded
+ * last, so a cancelled run has never replaced it.
+ */
+export function cancelText(
+  done: number,
+  total: number,
+  bsp: string,
+  hadPreload: boolean,
+) {
+  const count =
+    "Cancelled. " +
+    done +
+    " of " +
+    total +
+    (total === 1 ? " file" : " files") +
+    (done === 1 ? " was" : " were") +
+    " uploaded to " +
+    bsp;
+  if (!done) return count + ". Nothing was changed there.";
+  return (
+    count +
+    (done === 1 ? " and stays" : " and stay") +
+    " there: cancelling does not undo uploads. " +
+    (hadPreload
+      ? "The app may still run the previous " + preload
+      : "The app has no " + preload + " yet and is incomplete") +
+    " until you finish the deployment."
+  );
+}
+/**
+ * Milliseconds one simulated upload takes, so that the progress and Cancel
+ * of a practice run can be seen: about ten seconds for the whole run, at most
+ * 0.8 s per file. Simulation only; nothing paces a live deployment.
+ */
+export const simPace = (uploads: number) =>
+  Math.round(Math.min(800, Math.max(20, 10000 / Math.max(uploads, 1))));
 export const packages = [
   { label: "ZFIORI", description: "Gateway applications" },
   { label: "$TMP", description: "Local objects" },
@@ -177,6 +240,8 @@ export class Simulator implements RepositoryAdapter {
     /** Received file content, base64 by path, so it can be compared later. */
     public bodies: Record<string, string> = {},
     private cap = SIM_BODY_CHARS,
+    /** Milliseconds one simulated upload takes (see simPace). */
+    public pace = 0,
   ) {}
   async validate(t: Target) {
     check(
@@ -207,6 +272,7 @@ export class Simulator implements RepositoryAdapter {
   }
   async put(n: string, b: Buffer, expected?: string) {
     safe(n);
+    if (this.pace) await new Promise((done) => setTimeout(done, this.pace));
     check(this.index[n] === expected, "Remote conflict");
     this.index[n] = digest(b);
     delete this.bodies[n];

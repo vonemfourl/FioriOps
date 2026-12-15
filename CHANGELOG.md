@@ -2,6 +2,13 @@
 
 ## 0.3.0 • unreleased
 
+- **Cancel a running deployment.** The progress notifications of a deployment now have a **Cancel** button.
+  - During the upload the run stops between two files. A write in progress is never aborted: that file is uploaded and read back first, so no file is left in an unknown state. Building and reading from SAP, which happen before anything is written, stop at once. The final verification has no Cancel.
+  - Cancelling does not undo files that were already uploaded. An information message says so, with the count and the application, for example "Cancelled. 4 of 12 files were uploaded to ZMY_APP and stay there: cancelling does not undo uploads. The app may still run the previous Component-preload.js until you finish the deployment." It offers **Continue Deployment** and **Show Changes**.
+  - The run is recorded as **Cancelled**, shown as such in Deployment History and on the application row, separately from failed and interrupted runs. The baseline is not updated. A transport request is not changed or released.
+  - **Retry Interrupted Deployment** (and Continue Deployment) uploads only the remaining files after a new confirmation, for an existing and for a newly created BSP. Changed: a retry without a baseline now compares directly with the files on SAP: every file that differs is uploaded and overwritten after the confirmation, including one changed on SAP by someone else, instead of blocking as a conflict (`docs/adr/2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md`). Before, a retry of a Full deployment to an existing BSP without a baseline reported the files that were not uploaded yet as conflicts; this also applies to interrupted runs.
+  - Simulation: each simulated upload now takes a moment (at most 0.8 s per file, about 10 s per run) so that progress and Cancel can be tried. Live deployments are not paced.
+  - Covered by unit tests against mocks and by Simulation. Not yet run against a live SAP system.
 - **Compare with SAP.** After a preview, a file in **Changes to Deploy** can be compared side by side with its copy on SAP.
   - A click on a text file marked changed or differs from SAP, under Conflicts or under Kept on SAP opens the comparison; the SAP side is read-only. Every file row has **Compare with SAP** and **Open Local File** buttons, so the local file still opens directly. New, unchanged and binary rows keep opening the file on a click.
   - Line-ending differences (LF/CRLF) are not shown. A file that exists on one side only is shown next to an empty document. Binary files are never opened as text; they get a size and SHA-256 summary. The generated Component-preload.js, and every file in build-files mode, is compared from the staged build content.

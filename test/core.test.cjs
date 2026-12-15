@@ -245,3 +245,341 @@ test("final acknowledgment lost: reconcile matching state without repeating writ
   a.equal(j.result, "Interrupted");
   a.equal(require("../out/core").matches(await r.inventory(), p.next), true);
 });
+
+// ---- Safe cancel (spec 004) ----------------------------------------------
+const { Cancelled } = require("../out/build");
+const { cancelText, simPace } = require("../out/core");
+/** A simulator that counts its writes. */
+function counting(r = repo()) {
+  const puts = [];
+  r.put = async (n, b, h) => {
+    puts.push(n);
+    await Simulator.prototype.put.call(r, n, b, h);
+  };
+  return { r, puts };
+}
+test("cancel before the first file: zero writes, Cancelled saved before the error", async () => {
+  const { r, puts } = counting(),
+    j = journal(),
+    records = [];
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      small,
+      plan(small, "1", {}, undefined, true),
+      j,
+      async () => records.push(structuredClone(j)),
+      () => true,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(puts, []);
+  a.deepEqual(await r.inventory(), {});
+  a.deepEqual(
+    [j.result, j.completed, j.uncertain, j.failed],
+    ["Cancelled", [], [], []],
+  );
+  a.equal(records.at(-1).result, "Cancelled");
+});
+test("cancel after file N: exactly N writes, nothing uncertain, baseline not returned", async () => {
+  const p0 = plan(small, "1", {}, undefined, true);
+  for (let n = 0; n < p0.upload.length; n++) {
+    const { r, puts } = counting(),
+      j = journal(),
+      records = [];
+    let base;
+    await a.rejects(
+      (async () => {
+        base = await deploy(
+          r,
+          target,
+          small,
+          plan(small, "1", {}, undefined, true),
+          j,
+          async () => records.push(structuredClone(j)),
+          () => j.completed.length >= n,
+        );
+      })(),
+      Cancelled,
+    );
+    a.equal(base, undefined);
+    a.deepEqual(puts, p0.upload.slice(0, n));
+    a.deepEqual(j.completed, p0.upload.slice(0, n));
+    a.deepEqual(j.uncertain, []);
+    a.deepEqual(j.failed, []);
+    a.equal(j.result, "Cancelled");
+    a.deepEqual(records.at(-1), j);
+    // Every saved record names at most the one file being written.
+    a.ok(records.every((x) => x.uncertain.length <= 1));
+    a.deepEqual(Object.keys(await r.inventory()), p0.upload.slice(0, n));
+  }
+});
+test("cancel during a write: that file is finished and read back, the next is not started", async () => {
+  const r = repo(),
+    j = journal(),
+    puts = [],
+    reads = [];
+  let stop = false;
+  r.put = async (n, b, h) => {
+    puts.push(n);
+    if (n === "a") stop = true; // pressed while "a" is being written
+    await Simulator.prototype.put.call(r, n, b, h);
+  };
+  r.digest = async (n) => {
+    reads.push(n);
+    return Simulator.prototype.digest.call(r, n);
+  };
+  const p = plan(small, "1", {}, undefined, true);
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      small,
+      p,
+      j,
+      async () => {},
+      () => stop,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(puts, ["a"]);
+  a.deepEqual(reads, ["a"]);
+  a.equal((await r.inventory()).a, p.next.index.a);
+  a.deepEqual([j.completed, j.uncertain, j.result], [["a"], [], "Cancelled"]);
+});
+test("cancel during the last write or the final verification still ends Verified", async () => {
+  const { r, puts } = counting(),
+    j = journal(),
+    p = plan(small, "1", {}, undefined, true);
+  let asked = 0;
+  await deploy(
+    r,
+    target,
+    small,
+    p,
+    j,
+    async () => {},
+    () => (asked++, false),
+  );
+  const before = asked;
+  // Cancel pressed while the last file is written: nothing is left to stop.
+  const r2 = repo(),
+    j2 = journal();
+  let stop = false;
+  r2.put = async (n, b, h) => {
+    if (n === preload) stop = true;
+    await Simulator.prototype.put.call(r2, n, b, h);
+  };
+  r2.inventory = async (isCancelled) => {
+    // The final verification is not cancellable: it gets no cancel check.
+    if (stop) a.equal(isCancelled, undefined);
+    return Simulator.prototype.inventory.call(r2);
+  };
+  await deploy(
+    r2,
+    target,
+    small,
+    plan(small, "1", {}, undefined, true),
+    j2,
+    async () => {},
+    () => stop,
+  );
+  a.equal(j2.result, "Verified");
+  a.equal(j.result, "Verified");
+  a.equal(puts.length, p.upload.length);
+  // Asked once per file, never after the last one.
+  a.equal(before, p.upload.length);
+});
+test("a write that fails after a cancel request is Interrupted, not Cancelled", async () => {
+  const r = repo(),
+    j = journal();
+  let stop = false;
+  r.put = async (n) => {
+    stop = true;
+    r.index[n] = "unknown";
+    throw Error();
+  };
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      small,
+      plan(small, "1", {}, undefined, true),
+      j,
+      async () => {},
+      () => stop,
+    ),
+    /Upload interrupted/,
+  );
+  a.equal(j.result, "Interrupted");
+  a.deepEqual(j.uncertain, ["a"]);
+});
+test("cancel while the remote is read before the first write: zero writes, Cancelled", async () => {
+  const { r, puts } = counting(),
+    j = journal();
+  r.inventory = async (isCancelled) => {
+    if (isCancelled?.()) throw new Cancelled();
+    return Simulator.prototype.inventory.call(r);
+  };
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      small,
+      plan(small, "1", {}, undefined, true),
+      j,
+      async () => {},
+      () => true,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(puts, []);
+  a.equal(j.result, "Cancelled");
+});
+test("retry after a cancel in Simulation: only the rest is uploaded, then Verified", async () => {
+  // Existing BSP with a baseline.
+  const { r, puts } = counting();
+  const first = plan(small, "1", {}, undefined, true);
+  const base = await deploy(r, target, small, first, journal(), async () => {});
+  const files = new Map([...small].map(([n, b]) => [n, Buffer.concat([b, b])]));
+  const j = journal();
+  puts.length = 0;
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      files,
+      plan(files, "2", await r.inventory(), base),
+      j,
+      async () => {},
+      () => j.completed.length === 1,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(puts, ["a"]);
+  puts.length = 0;
+  // The cancelled run did not move the baseline.
+  const retry = plan(files, "2", await r.inventory(), base);
+  a.deepEqual(retry.conflicts, []);
+  a.deepEqual(retry.upload, ["b", preload]);
+  const j2 = journal();
+  await deploy(r, target, files, retry, j2, async () => {});
+  a.deepEqual(puts, ["b", preload]);
+  a.equal(j2.result, "Verified");
+  // New BSP, cancelled after one file: the retry has no baseline and compares
+  // directly with the simulated SAP, as the extension does.
+  const n = counting(),
+    j3 = journal();
+  await a.rejects(
+    deploy(
+      n.r,
+      target,
+      small,
+      plan(small, "1", {}, undefined, true),
+      j3,
+      async () => {},
+      () => j3.completed.length === 1,
+    ),
+    Cancelled,
+  );
+  n.puts.length = 0;
+  const remote = await n.r.inventory();
+  const rest = plan(small, "1", remote, { index: remote, build: "" });
+  a.deepEqual(rest.conflicts, []);
+  const j4 = journal();
+  await deploy(n.r, target, small, rest, j4, async () => {});
+  a.deepEqual(n.puts, ["b", preload]);
+  a.equal(j4.result, "Verified");
+});
+test("cancel message: counts, target, not undone, preload wording", () => {
+  a.equal(
+    cancelText(4, 12, "ZMY_APP", true),
+    "Cancelled. 4 of 12 files were uploaded to ZMY_APP and stay there: cancelling does not undo uploads. The app may still run the previous Component-preload.js until you finish the deployment.",
+  );
+  a.equal(
+    cancelText(1, 3, "ZNEW", false),
+    "Cancelled. 1 of 3 files was uploaded to ZNEW and stays there: cancelling does not undo uploads. The app has no Component-preload.js yet and is incomplete until you finish the deployment.",
+  );
+  a.equal(
+    cancelText(0, 12, "ZMY_APP", true),
+    "Cancelled. 0 of 12 files were uploaded to ZMY_APP. Nothing was changed there.",
+  );
+});
+test("simulated uploads are paced; the default simulator is not", async () => {
+  a.deepEqual([1, 12, 13, 200, 5000].map(simPace), [800, 800, 769, 50, 20]);
+  // The pace is a timer in put(); without one, put() starts no timer at all.
+  const timers = [],
+    real = global.setTimeout;
+  global.setTimeout = (f, ms) => (timers.push(ms), real(f, 0));
+  try {
+    await new Simulator("$TMP", "Test", [], {}, false, {}, undefined, 60).put(
+      "a",
+      Buffer.from("1"),
+      undefined,
+    );
+    a.deepEqual(timers, [60]);
+    await repo().put("a", Buffer.from("1"), undefined);
+    a.deepEqual(timers, [60]);
+  } finally {
+    global.setTimeout = real;
+  }
+});
+test("retry without a baseline overwrites what differs; with a baseline a foreign change is a conflict", async () => {
+  const r = repo();
+  const base = await deploy(
+    r,
+    target,
+    small,
+    plan(small, "1", {}, undefined, true),
+    journal(),
+    async () => {},
+  );
+  const files = new Map([...small].map(([n, b]) => [n, Buffer.concat([b, b])]));
+  // Cancelled after "a"; then someone else changes "a" and "b" on SAP.
+  const j = journal();
+  await a.rejects(
+    deploy(
+      r,
+      target,
+      files,
+      plan(files, "2", await r.inventory(), undefined, true),
+      j,
+      async () => {},
+      () => j.completed.length === 1,
+    ),
+    Cancelled,
+  );
+  await r.put("a", Buffer.from("x"), (await r.inventory()).a);
+  await r.put("b", Buffer.from("y"), (await r.inventory()).b);
+  const remote = await r.inventory();
+  // No baseline (as the extension plans it): listed as uploads, no conflict.
+  const direct = plan(files, "2", remote, { index: remote, build: "" });
+  a.deepEqual(direct.conflicts, []);
+  a.deepEqual(direct.upload, ["a", "b", preload]);
+  a.deepEqual(direct.modified, ["a", "b"]);
+  // With a baseline both foreign changes are conflicts and deploy() refuses.
+  const guarded = plan(files, "2", remote, base);
+  a.deepEqual(guarded.conflicts, ["a", "b"]);
+  await a.rejects(
+    deploy(r, target, files, guarded, journal(), async () => {}),
+    /Remote conflict/,
+  );
+  // A change after the retry's own read is refused before any write.
+  await r.put("b", Buffer.from("z"), remote.b);
+  await a.rejects(
+    deploy(r, target, files, direct, journal(), async () => {}),
+    /Remote changed/,
+  );
+  a.equal((await r.inventory()).a, remote.a);
+});
+test("cancelling the UI5 build stops it and reports Cancelled", async () => {
+  const stop = new AbortController();
+  const t = Date.now();
+  setTimeout(() => stop.abort(), 50);
+  await a.rejects(
+    prepare(path.resolve("test/elements"), "webapp", false, stop.signal),
+    Cancelled,
+  );
+  a.ok(Date.now() - t < 5000);
+});
