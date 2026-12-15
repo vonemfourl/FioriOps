@@ -3,9 +3,9 @@
 ## 0.3.0 • unreleased
 
 - **Clear messages for unsupported sign-in and proxy authentication.**
-  - A system that answers with a redirect, or with an HTML sign-in page where SAP data is expected, is now reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment." instead of "Unexpected HTTP 302" or "Unexpected document". This applies to Test SAP Connection, Preview, deployment, import and the transport check. A deployed HTML file such as index.html is still read as a file.
+  - A system that answers with a redirect, or with an HTML sign-in page where SAP data is expected, is now reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment." instead of "Unexpected HTTP 302" or "Unexpected document". A redirect is reported on every request. A sign-in page is reported wherever data is read from SAP (Test SAP Connection, Preview, import, and the reads before and after each write of a deployment); the answer to a write is judged by its status as before. A deployed HTML file such as index.html is still read as a file.
   - HTTP 407 is reported as "The proxy requires authentication."
-  - A redirect is never followed, its address is not stored, logged or shown, and no cookie or token from such an answer is kept. The password is only ever sent to the configured SAP origin.
+  - A redirect is never followed, its address is not stored, logged or shown, and no cookie or token is kept from a redirect, from a 407 or from a sign-in page answered to a read. The password is only ever sent to the configured SAP origin.
   - The first step of Add SAP Connection states that sign-in is by user name and password only; SSO and client certificates are not supported yet. README and troubleshooting guide say the same. Outbound proxies are not tested yet.
   - Covered by unit tests against mocks only. Not yet run against a live SSO system or a real proxy.
 - **Cancel a running deployment.** The progress notifications of a deployment now have a **Cancel** button.

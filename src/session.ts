@@ -74,8 +74,6 @@ export class SapSession {
   /**
    * Raw-byte GET. Resolves 200 and 404 so callers can tell absence from
    * failure; every other status rejects. Bytes are never decoded.
-   */
-  /**
    * `timeout` overrides the profile's total request limit (ms) for one GET.
    * `html` is set only when the file read is itself an HTML file; every other
    * HTML answer is a sign-in page.
@@ -225,8 +223,11 @@ export class SapSession {
             res.resume();
             return reject(Error(status === 407 ? PROXY_AUTH : SSO));
           }
-          // SAP also labels empty answers text/html, so a page needs a body.
+          // Only where data is read: the type SAP gives a successful write is
+          // not known, and its body is not used. SAP also labels empty
+          // answers text/html, so a page needs a body.
           const page =
+            method === "GET" &&
             !html &&
             status >= 200 &&
             status < 300 &&
