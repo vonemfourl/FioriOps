@@ -54,8 +54,8 @@ export function contentUrl(bsp: string, rel = "") {
 }
 /**
  * Parse one complete Atom listing. Rejects unclosed or paged feeds, titles
- * outside the application, unsafe paths and names with format characters
- * (direction marks, zero-width characters).
+ * outside the application, unsafe paths and names with control or format
+ * characters (direction marks, zero-width and other invisible characters).
  */
 export function parseListing(xml: string, bsp: string): Node[] {
   const nodes: Node[] = [];
@@ -88,7 +88,7 @@ export function parseListing(xml: string, bsp: string): Node[] {
       const path = full.slice(prefix.length);
       safe(path);
       // Such a name would be shown other than it is, in every list.
-      check(!FORMAT.test(path), UNSAFE_NAME);
+      check(!FORMAT.test(path) && !/[\x7f-\x9f]/.test(path), UNSAFE_NAME);
       nodes.push({ path, type: entry.term });
       check(nodes.length <= MAX_NODES, "Too many objects");
       entry = undefined;

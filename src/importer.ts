@@ -18,6 +18,7 @@ import {
 } from "./filestore";
 import {
   FORMAT,
+  fold,
   UNSAFE_NAME,
   housekeeping,
   printable,
@@ -31,19 +32,20 @@ const WINDOWS_RESERVED =
 /** Remote path that can be written as a local file on every platform. */
 export function localSafe(rel: string) {
   check(
-    rel
-      .split("/")
-      .every(
-        (s) =>
-          s.length > 0 &&
-          s.length <= 255 &&
-          s !== "." &&
-          s !== ".." &&
-          !/[<>:"|?*\\\x00-\x1f\x7f-\x9f]/.test(s) &&
-          !FORMAT.test(s) &&
-          !/[. ]$/.test(s) &&
-          !WINDOWS_RESERVED.test(s),
-      ),
+    rel.split("/").every(
+      (s) =>
+        s.length > 0 &&
+        s.length <= 255 &&
+        s !== "." &&
+        s !== ".." &&
+        !/[<>:"|?*\\\x00-\x1f\x7f-\x9f]/.test(s) &&
+        !FORMAT.test(s) &&
+        // The shape of a Windows 8.3 short name, which can stand for
+        // another file (GIT~1 for .git, ESLINT~1.JS for .eslintrc.js).
+        !/~\d+(\.|$)/.test(s) &&
+        !/[. ]$/.test(s) &&
+        !WINDOWS_RESERVED.test(s),
+    ),
     UNSAFE_NAME + ": " + printable(rel),
   );
 }
@@ -63,13 +65,16 @@ export type ImportResult = {
   built: boolean;
 };
 
+/** True: an empty folder is there. False: nothing is there. Else it throws. */
 async function absentOrEmpty(dir: string) {
   try {
     const st = await fs.lstat(dir);
     check(st.isDirectory() && !st.isSymbolicLink(), "Target is not a folder");
     check(!(await fs.readdir(dir)).length, "Target folder is not empty");
+    return true;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    return false;
   }
 }
 
@@ -83,7 +88,7 @@ export async function importBsp(
   isCancelled: IsCancelled = () => false,
 ): Promise<ImportResult> {
   bspName(bsp);
-  await absentOrEmpty(dest);
+  const existed = await absentOrEmpty(dest);
   const listing = await list(s, bsp, advertised, isCancelled, limit);
   check(listing, "BSP application not found");
   // Every name is judged before the first folder is created.
@@ -94,21 +99,16 @@ export async function importBsp(
   files.forEach(localSafe);
   const lower = new Set<string>();
   for (const f of files) {
-    check(
-      !lower.has(f.toLowerCase()),
-      "Case-colliding remote files: " + printable(f),
-    );
-    lower.add(f.toLowerCase());
+    check(!lower.has(fold(f)), "Case-colliding remote files: " + printable(f));
+    lower.add(fold(f));
   }
   const web = path.join(dest, "webapp");
   let bytes = 0,
     done = 0;
-  // From here on the folder is this import's own: it was absent or empty.
-  // A cancel removes what was written; other failures leave it for a look.
-  const existed = await fs.stat(dest).then(
-    () => true,
-    () => false,
-  );
+  // Checked again after the listing, which can take long. From here on the
+  // folder is this import's own: a cancel removes what was written; other
+  // failures leave it for a look.
+  check((await absentOrEmpty(dest)) === existed, "Target folder is not empty");
   await fs.mkdir(web, { recursive: true });
   // Files finish in any order: the count is of files written so far.
   let digests: string[];

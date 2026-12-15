@@ -8,7 +8,13 @@ import { randomBytes } from "node:crypto";
 import { check, digest, preload } from "./build";
 import type { Base } from "./core";
 import { localSafe } from "./importer";
-import { UNSAFE_NAME, printable, refuseToolNames, toolName } from "./names";
+import {
+  UNSAFE_NAME,
+  fold,
+  printable,
+  refuseToolNames,
+  toolName,
+} from "./names";
 
 /**
  * Files in one pull: as many as the confirmation shows in full. More are
@@ -68,11 +74,9 @@ export async function inspect(root: string, rel: string): Promise<Local> {
     const top = await fs.realpath(dir);
     for (let i = 0; i < parts.length; i++) {
       const at = shown(parts.slice(1, i + 1).join("/")).replace(/\/$/, ""),
-        low = parts[i].toLowerCase();
+        low = fold(parts[i]);
       check(
-        !(await fs.readdir(dir)).some(
-          (n) => n !== parts[i] && n.toLowerCase() === low,
-        ),
+        !(await fs.readdir(dir)).some((n) => n !== parts[i] && fold(n) === low),
         "Local name differs only in case: " + at,
       );
       const next = path.join(dir, parts[i]);
@@ -225,11 +229,8 @@ export async function collect(
   refuseToolNames(names);
   const lower = new Set<string>();
   for (const n of names) {
-    check(
-      !lower.has(n.toLowerCase()),
-      "Case-colliding remote files: " + printable(n),
-    );
-    lower.add(n.toLowerCase());
+    check(!lower.has(fold(n)), "Case-colliding remote files: " + printable(n));
+    lower.add(fold(n));
   }
   const locals: Local[] = [];
   for (const n of names) locals.push(await inspect(root, n));

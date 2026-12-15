@@ -39,9 +39,6 @@ export class CookieJar {
   get size() {
     return this.items.size;
   }
-  clear() {
-    this.items.clear();
-  }
   private covers(domain: string) {
     const d = domain.toLowerCase().replace(/^\./, "");
     return d === this.host || (!isIP(this.host) && this.host.endsWith("." + d));

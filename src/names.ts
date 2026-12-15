@@ -7,19 +7,63 @@ import * as path from "node:path";
 /**
  * Characters that change how a name is displayed without being visible:
  * Unicode format characters (direction marks and overrides, zero-width
- * characters, soft hyphen, BOM) and the line and paragraph separators.
+ * characters, soft hyphen, BOM), every other character Unicode marks as
+ * ignorable in display (combining grapheme joiner, Hangul fillers,
+ * variation selectors) and the line and paragraph separators.
  */
-export const FORMAT = /[\p{Cf}\p{Zl}\p{Zp}]/u;
+export const FORMAT = /[\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
 
-/** One line of plain text: no control or format characters, no link syntax. */
+/**
+ * The form in which names are compared: compatibility forms and letter case
+ * removed the way case-insensitive file systems may do it. Upper case first,
+ * so that letters such as U+017F (long s) and U+0131 (dotless i), which
+ * toLowerCase() keeps, become s and i.
+ */
+export const fold = (name: string) =>
+  name.normalize("NFKC").toUpperCase().toLowerCase();
+
+/**
+ * One line of plain text: no control or format characters and no link
+ * syntax (no square brackets; "://" is broken up, so that a log view does
+ * not turn an address into a link; "$(" cannot name an icon). The input is
+ * cut before the expressions run, so a long text costs nothing.
+ */
 export function plain(text: string, max = 120) {
   return text
+    .slice(0, 4 * max + 64)
     .replace(/[\x00-\x1f\x7f-\x9f]+/g, " ")
-    .replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+    .replace(/[\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, "")
     .replace(/[[\]]/g, "")
+    .replace(/:\/\//g, ": //")
+    .replace(/\$\(/g, "$ (")
     .replace(/ {2,}/g, " ")
     .trim()
     .slice(0, max);
+}
+
+/**
+ * `api` with one change: the text of showInformationMessage,
+ * showWarningMessage and showErrorMessage goes through plain(), so that no
+ * value in a notification can form a link. Options, buttons and the return
+ * value pass unchanged. A function in `ui` replaces the one of `api` (host
+ * test); every other member is returned as it is.
+ */
+export function guard<T extends object>(api: T, ui: Partial<T> = {}): T {
+  return new Proxy({} as T, {
+    get: (_, k) => {
+      const x =
+        (ui as Record<PropertyKey, unknown>)[k] ??
+        (api as Record<PropertyKey, unknown>)[k];
+      return typeof k === "string" &&
+        /^show(Information|Warning|Error)Message$/.test(k)
+        ? (text: unknown, ...rest: unknown[]) =>
+            (x as (...args: unknown[]) => unknown)(
+              typeof text === "string" ? plain(text, 1000) : text,
+              ...rest,
+            )
+        : x;
+    },
+  });
 }
 
 /** A name for a message: everything outside printable ASCII is escaped. */
@@ -34,7 +78,8 @@ export function printable(name: string, max = 120) {
 
 // Modules that editors, linters and formatters look up from an edited file
 // and run: eslint.config.js, prettier.config.cjs, vite.config.ts and so on.
-const TOOL_CONFIG = /\.config\.(js|cjs|mjs|ts|cts|mts)$/;
+// The -dbg copy a UI5 build writes next to such a file is judged like it.
+const TOOL_CONFIG = /\.config(-dbg)?\.(js|cjs|mjs|ts|cts|mts)$/;
 const UI5_PROJECT = /^ui5[\w.-]*\.ya?ml$/;
 const NESTED_APP = /(^|\/)webapp\/manifest\.json$/;
 
@@ -45,11 +90,13 @@ const NESTED_APP = /(^|\/)webapp\/manifest\.json$/;
  * node_modules segment, a package or UI5 project file (package.json,
  * ui5*.yaml), a manifest.json directly in a folder named webapp (a second
  * application for the Applications view) and a tool configuration module
- * (*.config.js and its cjs, mjs and TypeScript forms). Letter case is
- * ignored, as Windows and macOS do.
+ * (*.config.js and its cjs, mjs and TypeScript forms). The name is judged in
+ * its fold() form, so neither letter case nor a compatibility letter such as
+ * the long s in "node_module\u017f" gets a name past the rule on a file
+ * system that treats them as the same name.
  */
 export function toolName(rel: string) {
-  const low = rel.toLowerCase(),
+  const low = fold(rel),
     parts = low.split("/"),
     name = parts[parts.length - 1];
   return (

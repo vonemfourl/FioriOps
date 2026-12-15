@@ -241,8 +241,4 @@ test("SAP's session cookies work; Secure cookies go over HTTPS only; a new sessi
   // signs in with a new session, which has none of the earlier cookies.
   a.equal(await open().sent(), "");
   a.equal(await c.sent(), all);
-  const jar = new CookieJar("sap.example");
-  jar.store("a=1");
-  jar.clear();
-  a.equal(jar.header("/"), "");
 });
