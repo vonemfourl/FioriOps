@@ -35,7 +35,7 @@ gif() {
 }
 for c in "${clips[@]}"; do
   # REUSE="<film>=<video id> ..." cuts the feature clips from a take that exists, without shooting.
-  id=$(for r in ${REUSE:-}; do [ "${r%%=*}" = "$c" ] && echo "${r#*=}"; done)
+  id=$(for r in ${REUSE:-}; do [ "${r%%=*}" = "$c" ] && echo "${r#*=}"; done || true)
   V=$HOME/.product-demo/videos/$id
   if [ -z "$id" ]; then
     id=$($T new "FDM demo $c" --session fdm-demo | grep -o 'its id is [a-z0-9]*' | awk '{print $4}')
