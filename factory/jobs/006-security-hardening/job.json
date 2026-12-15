@@ -1,0 +1,1 @@
+{"id":"006-security-hardening","spec":"specs/006-security-hardening/spec.md","stage":"build","round":1,"risk":"high","surfaces":["security","filesystem","protocol"],"reviewers":["code","security"],"branch":"factory/006-security-hardening","base":"claude/eager-fermi-n7qh4l"}
