@@ -8,9 +8,11 @@ import { check, digest } from "./build";
 import {
   ByteReader,
   list,
+  mapLimit,
   readFile,
   bspName,
   MAX_TOTAL_BYTES,
+  READ_LIMIT,
 } from "./filestore";
 
 // Also with spaces before the extension ("NUL .txt"), as Windows reads them.
@@ -65,10 +67,11 @@ export async function importBsp(
   advertised: boolean,
   dest: string,
   progress: (done: number, total: number) => void = () => {},
+  limit = READ_LIMIT,
 ): Promise<ImportResult> {
   bspName(bsp);
   await absentOrEmpty(dest);
-  const listing = await list(s, bsp, advertised);
+  const listing = await list(s, bsp, advertised, undefined, limit);
   check(listing, "BSP application not found");
   check(listing.files.length, "BSP application has no files");
   listing.files.forEach(localSafe);
@@ -78,11 +81,11 @@ export async function importBsp(
     lower.add(f.toLowerCase());
   }
   const web = path.join(dest, "webapp");
-  const index: Record<string, string> = Object.create(null);
   let bytes = 0,
     done = 0;
   await fs.mkdir(web, { recursive: true });
-  for (const f of listing.files) {
+  // Files finish in any order: the count is of files written so far.
+  const digests = await mapLimit(listing.files, limit, async (f) => {
     const body = (await readFile(s, bsp, f)).body;
     bytes += body.length;
     check(bytes <= MAX_TOTAL_BYTES, "Response too large");
@@ -90,9 +93,11 @@ export async function importBsp(
     check(file.startsWith(web + path.sep), "Unsafe remote file name: " + f);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, body, { flag: "wx" });
-    index[f] = digest(body);
     progress(++done, listing.files.length);
-  }
+    return digest(body);
+  });
+  const index: Record<string, string> = Object.create(null);
+  listing.files.forEach((f, i) => (index[f] = digests[i]));
   const generated: string[] = [];
   let id: string | undefined;
   try {

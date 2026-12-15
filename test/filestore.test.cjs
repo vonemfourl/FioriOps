@@ -366,8 +366,10 @@ test("loopback inventory: a cancel stops between two reads, nothing is returned"
   const total = await all();
   for (const after of [0, 1, total - 1]) {
     seen.length = 0;
+    // One read at a time: the server has seen exactly the reads started.
+    // Parallel reads are cancelled in parallel.test.cjs.
     await a.rejects(
-      fsx.inventory(session, "ZAPP", true, () => seen.length >= after),
+      fsx.inventory(session, "ZAPP", true, () => seen.length >= after, 1),
       Cancelled,
     );
     a.equal(seen.length, after);

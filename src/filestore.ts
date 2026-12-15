@@ -86,44 +86,103 @@ export function parseListing(xml: string, bsp: string): Node[] {
   check(feed === 1 && closed && !entry, "Unexpected document");
   return nodes;
 }
+/** Read requests (listings and file reads) in progress at once, as tested. */
+export const PARALLEL_READ_LIMIT = 6;
+// Release gate. Several reads at once on one session have only been run
+// against mocks, so live reads go one at a time, as in the recorded runs.
+// Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
+// ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
+// a setting.
+export const READ_LIMIT: number = 1;
+/**
+ * Bounded parallel map with results in input order. A cancel is honoured
+ * before each start. After the first failure or cancel nothing new starts;
+ * what is in progress is awaited, then that first error rejects.
+ */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+  isCancelled: IsCancelled = () => false,
+): Promise<R[]> {
+  check(Number.isInteger(limit) && limit >= 1, "Invalid read limit");
+  const out: R[] = new Array(items.length);
+  let next = 0,
+    failed: { e: unknown } | undefined;
+  const worker = async () => {
+    while (!failed && next < items.length)
+      try {
+        if (isCancelled()) throw new Cancelled();
+        const i = next++;
+        out[i] = await fn(items[i]);
+      } catch (e) {
+        failed ??= { e };
+      }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
+  if (failed) throw failed.e;
+  return out;
+}
 /**
  * Recursive listing. Returns undefined only when the root answers 404 and the
  * caller has confirmed the filestore service is advertised; otherwise a 404
  * cannot be told apart from an inactive service and is an error.
- * A cancel is honoured between two reads.
+ * The root is read alone, so a new session has its cookies and token before
+ * anything runs in parallel; below it, the folders of one level are read at
+ * most `limit` at a time. A cancel is honoured before each read.
  */
 export async function list(
   s: ByteReader,
   bsp: string,
   advertised: boolean,
   isCancelled: IsCancelled = () => false,
+  limit = READ_LIMIT,
 ) {
   bspName(bsp);
   const files = new Set<string>(),
     folders = new Set<string>();
-  const queue = [""];
-  while (queue.length) {
-    const rel = queue.shift()!;
-    if (isCancelled()) throw new Cancelled();
-    const r = await s.read(contentUrl(bsp, rel), "application/atom+xml");
-    if (r.status === 404) {
-      check(rel || advertised, "Filestore service not advertised");
-      if (!rel) return undefined;
-      throw Error("Listing changed during inventory");
+  let level = [""],
+    seen = 0;
+  while (level.length) {
+    // Parsed and counted as they arrive, so an oversized tree stops early.
+    const listings = await mapLimit(
+      level,
+      limit,
+      async (rel) => {
+        const r = await s.read(contentUrl(bsp, rel), "application/atom+xml");
+        if (r.status === 404) return undefined;
+        const nodes = parseListing(r.body.toString("utf8"), bsp);
+        seen += nodes.length;
+        check(seen <= MAX_NODES, "Too many objects");
+        return nodes;
+      },
+      isCancelled,
+    );
+    const below: string[] = [];
+    for (const [i, nodes] of listings.entries()) {
+      const rel = level[i];
+      if (!nodes) {
+        check(rel || advertised, "Filestore service not advertised");
+        if (!rel) return undefined;
+        throw Error("Listing changed during inventory");
+      }
+      for (const n of nodes) {
+        check(
+          (!rel || n.path.startsWith(rel + "/")) &&
+            !files.has(n.path) &&
+            !folders.has(n.path),
+          "Unexpected document",
+        );
+        if (n.type === "folder") {
+          folders.add(n.path);
+          below.push(n.path);
+        } else files.add(n.path);
+        check(files.size + folders.size <= MAX_NODES, "Too many objects");
+      }
     }
-    for (const n of parseListing(r.body.toString("utf8"), bsp)) {
-      check(
-        (!rel || n.path.startsWith(rel + "/")) &&
-          !files.has(n.path) &&
-          !folders.has(n.path),
-        "Unexpected document",
-      );
-      if (n.type === "folder") {
-        folders.add(n.path);
-        queue.push(n.path);
-      } else files.add(n.path);
-      check(files.size + folders.size <= MAX_NODES, "Too many objects");
-    }
+    level = below;
   }
   return { files: [...files].sort(), folders: [...folders].sort() };
 }
@@ -146,26 +205,34 @@ export async function readFile(s: ByteReader, bsp: string, rel: string) {
 }
 /**
  * Authoritative path → SHA-256 snapshot. Any failure rejects: an incomplete
- * inventory must never be used to plan writes. A cancel is honoured between
- * two reads and rejects with Cancelled, so no partial snapshot is returned.
+ * inventory must never be used to plan writes. Files are read at most `limit`
+ * at a time; the result does not depend on the order the answers arrive in.
+ * A cancel is honoured before each read and rejects with Cancelled, so no
+ * partial snapshot is returned.
  */
 export async function inventory(
   s: ByteReader,
   bsp: string,
   advertised: boolean,
   isCancelled: IsCancelled = () => false,
+  limit = READ_LIMIT,
 ): Promise<Inventory> {
-  const listing = await list(s, bsp, advertised, isCancelled);
+  const listing = await list(s, bsp, advertised, isCancelled, limit);
   if (!listing) return { exists: false, index: {}, folders: [] };
-  const index: Record<string, string> = Object.create(null);
   let total = 0;
-  for (const f of listing.files) {
-    if (isCancelled()) throw new Cancelled();
-    const body = (await readFile(s, bsp, f)).body;
-    total += body.length;
-    check(total <= MAX_TOTAL_BYTES, "Response too large");
-    index[f] = digest(body);
-  }
+  const digests = await mapLimit(
+    listing.files,
+    limit,
+    async (f) => {
+      const body = (await readFile(s, bsp, f)).body;
+      total += body.length;
+      check(total <= MAX_TOTAL_BYTES, "Response too large");
+      return digest(body);
+    },
+    isCancelled,
+  );
+  const index: Record<string, string> = Object.create(null);
+  listing.files.forEach((f, i) => (index[f] = digests[i]));
   return { exists: true, index, folders: listing.folders };
 }
 
