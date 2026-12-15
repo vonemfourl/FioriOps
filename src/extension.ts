@@ -15,8 +15,8 @@ import {
   leading,
   loadConfig,
   reuses,
+  seenAfter,
   settle,
-  shared,
   sourceSwitched,
   stale,
 } from "./config";
@@ -1179,7 +1179,7 @@ export function activate(ctx: v.ExtensionContext) {
       description,
       request: chosen?.request,
       source,
-      seen: shared(config),
+      seen: seenAfter(config, changed, Boolean(reuse), known?.seen),
     } satisfies Selection);
     const target = {
       system: live ? live.p.url : "SIM",

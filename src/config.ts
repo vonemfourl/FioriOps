@@ -314,6 +314,20 @@ export function stale(config: DeployConfig, remembered: Shared, seen?: Shared) {
 export function reuses(retry: boolean, changed: readonly string[]) {
   return retry || !changed.length;
 }
+/**
+ * The file values to store with the choices of a run. A run that kept the
+ * remembered target although the file changed (a retry) asked nothing, so the
+ * change is not seen yet: what was stored before stays, also when that is
+ * nothing, and the next row button still asks.
+ */
+export function seenAfter(
+  config: DeployConfig,
+  changed: readonly string[],
+  kept: boolean,
+  before?: Shared,
+) {
+  return kept && changed.length ? before : shared(config);
+}
 /** What the file names that the target of this run is not, for the summary. */
 export function deviations(
   config: DeployConfig,

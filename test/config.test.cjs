@@ -14,6 +14,7 @@ const {
   stale,
   deviations,
   reuses,
+  seenAfter,
   byClient,
   leading,
 } = require("../out/config");
@@ -338,6 +339,33 @@ test("a retry keeps the target of the interrupted run when the file changed", ()
   a.deepEqual(deviations(config, { bsp: "ZOLD", package: "$TMP" }), [
     "bsp ZNEW",
   ]);
+});
+test("a retry on the kept target does not count the changed file as seen", () => {
+  const cfg = (bsp) => ({ exclude: [], preloadExclude: [], bsp });
+  const mine = { bsp: "ZOLD", package: "$TMP" };
+  // ZOLD was chosen while the file said ZOLD; then the file is changed.
+  let seen = seenAfter(cfg("ZOLD"), [], false);
+  a.deepEqual(seen, { bsp: "ZOLD" });
+  const file = cfg("ZNEW");
+  const changed = stale(file, mine, seen);
+  a.deepEqual(changed, ["bsp"]);
+  // Continue Deployment keeps ZOLD and what was seen.
+  a.ok(reuses(true, changed));
+  seen = seenAfter(file, changed, true, seen);
+  a.deepEqual(seen, { bsp: "ZOLD" });
+  // So the next row button still reports the change and asks.
+  a.deepEqual(stale(file, mine, seen), ["bsp"]);
+  a.equal(reuses(false, stale(file, mine, seen)), false);
+  // Asked and answered (here: ZOLD kept on purpose): now it is seen.
+  seen = seenAfter(file, stale(file, mine, seen), false, seen);
+  a.deepEqual(seen, { bsp: "ZNEW" });
+  a.deepEqual(stale(file, mine, seen), []);
+  // A selection from before the feature has no seen values: it stays stale.
+  a.equal(seenAfter(file, ["bsp"], true, undefined), undefined);
+  a.deepEqual(stale(file, mine, undefined), ["bsp"]);
+  // A reused selection with an unchanged file is stamped as before.
+  a.deepEqual(seenAfter(file, [], true, { bsp: "ZX" }), { bsp: "ZNEW" });
+  a.equal(seenAfter({ exclude: [], preloadExclude: [] }, [], true), undefined);
 });
 test("the summary names file values the target differs from", () => {
   const config = {
