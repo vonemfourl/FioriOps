@@ -140,23 +140,32 @@ export async function list(
   bspName(bsp);
   const files = new Set<string>(),
     folders = new Set<string>();
-  let level = [""];
+  let level = [""],
+    seen = 0;
   while (level.length) {
-    const replies = await mapLimit(
+    // Parsed and counted as they arrive, so an oversized tree stops early.
+    const listings = await mapLimit(
       level,
       limit,
-      (rel) => s.read(contentUrl(bsp, rel), "application/atom+xml"),
+      async (rel) => {
+        const r = await s.read(contentUrl(bsp, rel), "application/atom+xml");
+        if (r.status === 404) return undefined;
+        const nodes = parseListing(r.body.toString("utf8"), bsp);
+        seen += nodes.length;
+        check(seen <= MAX_NODES, "Too many objects");
+        return nodes;
+      },
       isCancelled,
     );
     const below: string[] = [];
-    for (const [i, r] of replies.entries()) {
+    for (const [i, nodes] of listings.entries()) {
       const rel = level[i];
-      if (r.status === 404) {
+      if (!nodes) {
         check(rel || advertised, "Filestore service not advertised");
         if (!rel) return undefined;
         throw Error("Listing changed during inventory");
       }
-      for (const n of parseListing(r.body.toString("utf8"), bsp)) {
+      for (const n of nodes) {
         check(
           (!rel || n.path.startsWith(rel + "/")) &&
             !files.has(n.path) &&

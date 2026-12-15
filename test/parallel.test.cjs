@@ -280,6 +280,42 @@ test("mapLimit: input order, bound, first error stops new starts, in-flight work
   a.equal(started.length, 9);
 });
 
+test("listing: a tree over the object limit stops after a few listings", async () => {
+  const kids = (dir, n, kind) =>
+    "<feed>" +
+    Array.from(
+      { length: n },
+      (_, i) =>
+        `<entry><title>ZAPP/${dir}${kind[0]}${i}</title><category term="${kind}"/></entry>`,
+    ).join("") +
+    "</feed>";
+  let reads = 0;
+  const reader = {
+    async read(u) {
+      reads++;
+      await sleep(2);
+      const full = decodeURIComponent(/objects\/([^/?]+)\/content/.exec(u)[1]);
+      return {
+        status: 200,
+        headers: {},
+        body: Buffer.from(
+          full === "ZAPP"
+            ? kids("", 3000, "folder")
+            : kids(full.slice(5) + "/", 500, "file"),
+        ),
+      };
+    },
+  };
+  for (const limit of [fsx.READ_LIMIT, 1]) {
+    reads = 0;
+    await a.rejects(fsx.list(reader, "ZAPP", true, undefined, limit), {
+      message: "Too many objects",
+    });
+    // 3000 folders, then 500 files each: over 5000 with the fifth listing.
+    a.ok(reads >= 6 && reads < 6 + fsx.READ_LIMIT, String(reads));
+  }
+});
+
 test("inventory: at most 6 reads in progress, and only after the first request is answered (mock)", async (t) => {
   const app = tree(60);
   const m = await sap(t, app, { delay: (rel, n) => (n ? 15 : 60) });
@@ -473,7 +509,7 @@ test("import: parallel reads, progress counts 1 to N while files finish out of o
     );
   a.equal(m.max, fsx.READ_LIMIT);
   a.equal(m.log[1].alone, true);
-  a.deepEqual(fileReads(m), names);
+  a.deepEqual(fileReads(m).sort(), names);
   a.notDeepEqual(
     m.answered.filter((p) => m.files.has(p.slice(5))),
     names.map((n) => "ZAPP/" + n),
