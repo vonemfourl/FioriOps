@@ -1,0 +1,1 @@
+{"id":"014-dist-build-mode","spec":"specs/014-dist-build-mode/spec.md","stage":"build","round":1,"risk":"high","surfaces":["ui"],"reviewers":["code","ux"],"branch":"factory/014-dist-build-mode","base":"claude/eager-fermi-n7qh4l"}
