@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { prepare, check, isText, snapshot, Files } from "./build";
+import { prepare, check, isText, snapshot, Files, Cancelled } from "./build";
 import { loadConfig, Source, sourceSwitched } from "./config";
 import { diagnose as report } from "./diagnostics";
 import {
@@ -51,6 +51,8 @@ import {
   deploy,
   Journal,
   matches,
+  cancelText,
+  simPace,
 } from "./core";
 let w = v.window;
 const SHOWN =
@@ -286,15 +288,21 @@ export function activate(ctx: v.ExtensionContext) {
         const pending = counts.get(a);
         const where = sel ? sel.bsp + " on " + systemName(sel) : "";
         const status =
-          h && h.result !== "Verified" && pending !== 0
-            ? "last deployment " + h.result.toLowerCase() + " · Retry"
-            : pending === undefined
-              ? sel
-                ? where
-                : "not previewed yet · click to preview"
-              : pending === 0
-                ? "up to date · " + where
-                : plural(pending, "file") + " to deploy · " + where;
+          h && h.result === "Cancelled" && pending !== 0
+            ? "Cancelled · " +
+              h.completed.length +
+              " of " +
+              plural(h.planned.length, "file") +
+              " uploaded · Retry to continue"
+            : h && h.result !== "Verified" && pending !== 0
+              ? "last deployment " + h.result.toLowerCase() + " · Retry"
+              : pending === undefined
+                ? sel
+                  ? where
+                  : "not previewed yet · click to preview"
+                : pending === 0
+                  ? "up to date · " + where
+                  : plural(pending, "file") + " to deploy · " + where;
         return {
           label: appName(a),
           description: status,
@@ -311,11 +319,13 @@ export function activate(ctx: v.ExtensionContext) {
             (sel ? "\nDeploys: " + SOURCES[sel.source ?? "webapp"].label : "") +
             "\nClick to preview. Use the buttons to preview or deploy.",
           icon:
-            h && h.result !== "Verified" && pending !== 0
-              ? "warning"
-              : pending === 0
-                ? "pass"
-                : "package",
+            h && h.result === "Cancelled" && pending !== 0
+              ? "circle-slash"
+              : h && h.result !== "Verified" && pending !== 0
+                ? "warning"
+                : pending === 0
+                  ? "pass"
+                  : "package",
           command: "fdm.preview",
           context: "app",
           root: a,
@@ -342,7 +352,11 @@ export function activate(ctx: v.ExtensionContext) {
         description:
           h.result +
           " · " +
-          plural(h.completed.length, "file") +
+          (h.result === "Cancelled" ? h.completed.length + " of " : "") +
+          plural(
+            h.result === "Cancelled" ? h.planned.length : h.completed.length,
+            "file",
+          ) +
           (h.source === "dist" ? " · build files" : "") +
           " · " +
           (h.target.system === "SIM" ? "simulation" : h.target.client) +
@@ -360,7 +374,9 @@ export function activate(ctx: v.ExtensionContext) {
             ? "pass"
             : h.result === "In progress"
               ? "loading~spin"
-              : "error",
+              : h.result === "Cancelled"
+                ? "circle-slash"
+                : "error",
         command: "fdm.logs",
         args: [],
       })),
@@ -1118,20 +1134,22 @@ export function activate(ctx: v.ExtensionContext) {
     const k = key(target, root),
       remote = "remote" + key(target),
       bodies = "bodies" + key(target);
-    let base = state.get<Base>(k);
-    // A retry continues the interrupted run, so its source is the reference.
+    const base = state.get<Base>(k);
+    // A retry continues the interrupted or cancelled run, so its source is the
+    // reference. Without a baseline it compares directly with SAP, so files
+    // that run already uploaded are skipped and none of them is a conflict.
     let planned = state.get<Source>("src" + k);
     if (op === "retry") {
       const last = history().find(
         (h) => h.root === root && key(h.target) === key(target),
       );
       if (!last || last.result === "Verified") {
-        void w.showWarningMessage("No interrupted deployment for this target.");
+        void w.showWarningMessage(
+          "No interrupted or cancelled deployment for this target.",
+        );
         return;
       }
       planned = last.source;
-      if (!base && last.mode === "Full" && !fresh)
-        base = { index: {}, build: "" };
     }
     target.request = chosen
       ? chosen.request
@@ -1188,7 +1206,7 @@ export function activate(ctx: v.ExtensionContext) {
     // A target that was last planned from the other source gets a preview
     // first, so the differences are seen before anything is uploaded.
     const switched =
-      sourceSwitched(source, planned, !!base) &&
+      sourceSwitched(source, planned, !!base || op === "retry") &&
       !["Preview", "Reconcile"].includes(wanted);
     const mode = switched ? "Preview" : wanted;
     const sim = live
@@ -1218,9 +1236,17 @@ export function activate(ctx: v.ExtensionContext) {
           source === "dist"
             ? "Building the application with UI5 tooling"
             : "Building Component-preload.js with UI5 tooling",
+        cancellable: true,
       },
       // Pinned: the configuration is read again there and must still agree.
-      () => prepare(root, source, true),
+      // Nothing has been written yet: a cancel stops the build at once.
+      async (_, token) => {
+        const stop = new AbortController();
+        token.onCancellationRequested(() => stop.abort());
+        const built = await prepare(root, source, true, stop.signal);
+        if (token.isCancellationRequested) throw new Cancelled();
+        return built;
+      },
     );
     const remoteIndex = await w.withProgress(
       {
@@ -1228,8 +1254,13 @@ export function activate(ctx: v.ExtensionContext) {
         title: live
           ? "Reading " + bsp + " from SAP"
           : "Reading simulated " + bsp,
+        cancellable: true,
       },
-      () => repo.inventory(),
+      async (_, token) => {
+        const index = await repo.inventory(() => token.isCancellationRequested);
+        if (token.isCancellationRequested) throw new Cancelled();
+        return index;
+      },
     );
     // Like Eclipse's team provider: with no earlier deployment from this
     // workspace, compare directly with the files on SAP and upload only the
@@ -1399,7 +1430,11 @@ export function activate(ctx: v.ExtensionContext) {
           " in the build output left out, never uploaded"
         : "") +
       (direct
-        ? "\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten."
+        ? "\nCompared directly with the files on SAP (" +
+          (op === "retry"
+            ? "continuing the last deployment"
+            : "first deployment from this workspace") +
+          "). Files that differ are overwritten."
         : "") +
       "\n" +
       plural(p.upload.length, "file") +
@@ -1578,19 +1613,65 @@ export function activate(ctx: v.ExtensionContext) {
           ...catalog(),
           { label: bsp, description, pkg },
         ]);
-      const verified = await w.withProgress(
+      // Practice runs are paced so that progress and Cancel can be seen.
+      if (sim) sim.pace = simPace(p.upload.length);
+      let uploaded = () => {};
+      const uploading = new Promise<boolean>(
+        (done) => (uploaded = () => done(false)),
+      );
+      let running!: Promise<Base>;
+      const settled = await w.withProgress(
         {
           location: v.ProgressLocation.Notification,
           title: live ? "Deploying to " + bsp : "Simulating deployment",
+          cancellable: true,
         },
-        (progress) =>
-          deploy(repo, target, bundle.files, p, j, async () => {
+        (progress, token) => {
+          const report = () =>
             progress.report({
-              message: j.completed.length + "/" + p.upload.length,
+              message:
+                j.completed.length +
+                "/" +
+                p.upload.length +
+                (token.isCancellationRequested
+                  ? " · stopping after the current file"
+                  : ""),
             });
-            await save();
-          }),
+          token.onCancellationRequested(report);
+          running = deploy(
+            repo,
+            target,
+            bundle.files,
+            p,
+            j,
+            async () => {
+              report();
+              await save();
+              if (j.completed.length === p.upload.length) uploaded();
+            },
+            () => token.isCancellationRequested,
+          );
+          return Promise.race([
+            running.then(
+              () => true,
+              () => true,
+            ),
+            uploading,
+          ]);
+        },
       );
+      // Every file is on SAP now, so the verification offers no Cancel.
+      const verified = settled
+        ? await running
+        : await w.withProgress(
+            {
+              location: v.ProgressLocation.Notification,
+              title: live
+                ? "Verifying " + bsp + " on SAP"
+                : "Verifying simulated " + bsp,
+            },
+            () => running,
+          );
       counts.set(root, 0);
       await state.update(k, verified);
       await state.update("src" + k, source);
@@ -1635,6 +1716,58 @@ export function activate(ctx: v.ExtensionContext) {
         )
         .then((c) =>
           c === open ? v.env.openExternal(v.Uri.parse(url)) : undefined,
+        );
+    } catch (e) {
+      if (!(e instanceof Cancelled)) throw e;
+      // Stopped between two files: every file is either uploaded and read
+      // back or untouched. The baseline stays as it was.
+      const left = p.upload.filter((n) => !j.completed.includes(n));
+      counts.set(root, left.length);
+      if (preview) cache.clear(preview.conn, preview.ts);
+      preview = undefined;
+      views[2].set([
+        {
+          label: "Continue Deployment",
+          description:
+            plural(left.length, "file") + " not uploaded yet · " + where,
+          icon: "debug-continue",
+          command: "fdm.retry",
+          args: [{ label: "", root }],
+        },
+        ...group(
+          "Uploaded",
+          j.completed.map((n) => ({
+            label: n,
+            description: "stays on " + (live ? "SAP" : "simulated SAP"),
+            icon: "pass",
+          })),
+          "cloud-upload",
+          true,
+          "not undone",
+        ),
+        ...group(
+          "Not uploaded",
+          left.map((n) => ({ label: n, icon: "circle-outline" })),
+          "circle-slash",
+          true,
+        ),
+      ]);
+      const text = cancelText(
+        j.completed.length,
+        p.upload.length,
+        bsp,
+        Object.hasOwn(remoteIndex, preloadName),
+      );
+      output.appendLine(text);
+      const go = "Continue Deployment";
+      void w
+        .showInformationMessage(text, go, "Show Changes")
+        .then((c) =>
+          c === go
+            ? v.commands.executeCommand("fdm.retry", { label: "", root })
+            : c === "Show Changes"
+              ? v.commands.executeCommand("fdm2.focus")
+              : undefined,
         );
     } finally {
       j.end = new Date().toISOString();
@@ -1735,6 +1868,11 @@ export function activate(ctx: v.ExtensionContext) {
   }
   const fail = (e: unknown) => {
     if (e === cancel) return;
+    // Stopped by the user before the first write: not an error.
+    if (e instanceof Cancelled) {
+      output.appendLine("Cancelled. Nothing was uploaded.");
+      return;
+    }
     const msg = shown(e);
     output.appendLine(msg);
     const cause = e instanceof Error ? e.cause : undefined;
