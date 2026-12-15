@@ -352,3 +352,28 @@ test("stored mode from the ETag: timestamp = text, GUID = binary", () => {
   a.equal(fsx.storedAsBinary("0200002497011FE1BE86BC5935BEB34F"), true);
   a.equal(fsx.storedAsBinary('W/"abc"'), undefined);
 });
+test("loopback inventory: a cancel stops between two reads, nothing is returned", async (t) => {
+  const { Cancelled } = require("../out/build");
+  const { session, seen } = await server(t);
+  const all = async () => {
+    seen.length = 0;
+    await fsx.inventory(session, "ZAPP", true);
+    return seen.length;
+  };
+  const total = await all();
+  for (const after of [0, 1, total - 1]) {
+    seen.length = 0;
+    await a.rejects(
+      fsx.inventory(session, "ZAPP", true, () => seen.length >= after),
+      Cancelled,
+    );
+    a.equal(seen.length, after);
+  }
+  a.ok(seen.every((x) => x.startsWith("GET ")));
+  // Not cancelled: the complete snapshot, as before.
+  a.equal(
+    Object.keys((await fsx.inventory(session, "ZAPP", true, () => false)).index)
+      .length,
+    Object.keys(remote).length,
+  );
+});

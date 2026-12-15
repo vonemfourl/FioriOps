@@ -571,3 +571,248 @@ test("release gate: preview and baseline adoption of a transportable target stil
   );
   a.equal(sap.params.length, 0);
 });
+
+// ---- Safe cancel (spec 004), against the filestore mock only --------------
+const { Cancelled } = require("../out/build");
+const fileWrites = (sap) => sap.log.filter((x) => !x.endsWith("(folder)"));
+const changed = {
+  ...app,
+  "controller/A.controller.js": "a2",
+  "controller/B.controller.js": "b2",
+  "view/Main.view.xml": "<v2/>",
+  [preload]: "p2",
+};
+const fresh = (sap) =>
+  new FilestoreRepository(sap, "ZAPP", { pkg: "$TMP" }, "Test app");
+/** Deploy and cancel once `n` files are completed. */
+async function cancelAfter(repo, f, p, n, t = target) {
+  const journal = j();
+  await a.rejects(
+    deploy(
+      repo,
+      t,
+      f,
+      p,
+      journal,
+      async () => {},
+      () => journal.completed.length >= n,
+    ),
+    Cancelled,
+  );
+  a.equal(journal.result, "Cancelled");
+  a.deepEqual(journal.uncertain, []);
+  a.deepEqual(journal.failed, []);
+  a.deepEqual(journal.completed, p.upload.slice(0, n));
+  return journal;
+}
+test("new BSP: cancel before the first file creates nothing; cancel after two, retry uploads only the rest", async () => {
+  const sap = fakeSap();
+  const f1 = files(app);
+  let repo = fresh(sap);
+  const p1 = plan(f1, "b", await repo.inventory(), undefined, true);
+  await cancelAfter(repo, f1, p1, 0);
+  a.deepEqual(sap.log, []);
+  await cancelAfter(repo, f1, p1, 2);
+  a.deepEqual(
+    fileWrites(sap),
+    p1.upload.slice(0, 2).map((n) => "POST " + n),
+  );
+  a.equal(sap.files.has(preload), false);
+  // Retry as the extension plans it: a new session, no baseline (a cancelled
+  // run never sets one), Incremental compared directly with SAP.
+  sap.log.length = 0;
+  repo = fresh(sap);
+  const remote = await repo.inventory();
+  const retry = plan(f1, "b", remote, { index: remote, build: "" });
+  a.deepEqual(retry.conflicts, []);
+  a.deepEqual(retry.upload, p1.upload.slice(2));
+  const journal = j();
+  await deploy(repo, target, f1, retry, journal, async () => {});
+  a.equal(journal.result, "Verified");
+  a.deepEqual(
+    fileWrites(sap),
+    p1.upload.slice(2).map((n) => "POST " + n),
+  );
+  a.ok(!sap.log.includes("POST <app> (folder)"));
+  for (const [n, b] of f1) a.equal(hash(sap.files.get(n).bytes), hash(b));
+});
+test("existing BSP with a baseline: cancel after one file, retry uploads the other three", async () => {
+  const sap = fakeSap();
+  let repo = fresh(sap);
+  const f1 = files(app);
+  const base = await deploy(
+    repo,
+    target,
+    f1,
+    plan(f1, "b", await repo.inventory(), undefined, true),
+    j(),
+    async () => {},
+  );
+  sap.log.length = 0;
+  const f2 = files(changed);
+  const p2 = plan(f2, "b", await repo.inventory(), base);
+  a.equal(p2.upload.length, 4);
+  await cancelAfter(repo, f2, p2, 1);
+  a.deepEqual(sap.log, ["PUT " + p2.upload[0]]);
+  // The old preload is still the one on SAP.
+  a.equal(hash(sap.files.get(preload).bytes), hash(Buffer.from("p1")));
+  sap.log.length = 0;
+  repo = fresh(sap);
+  // Same baseline: the cancelled run did not update it.
+  const retry = plan(f2, "b", await repo.inventory(), base);
+  a.deepEqual(retry.conflicts, []);
+  a.deepEqual(retry.upload, p2.upload.slice(1));
+  const journal = j();
+  await deploy(repo, target, f2, retry, journal, async () => {});
+  a.equal(journal.result, "Verified");
+  a.deepEqual(
+    sap.log,
+    p2.upload.slice(1).map((n) => "PUT " + n),
+  );
+});
+test("existing BSP without a baseline, Full: cancelled, then continued without conflicts", async () => {
+  const sap = fakeSap();
+  let repo = fresh(sap);
+  const f1 = files(app);
+  await deploy(
+    repo,
+    target,
+    f1,
+    plan(f1, "b", await repo.inventory(), undefined, true),
+    j(),
+    async () => {},
+  );
+  // Another workspace: no baseline, Full deployment of changed files.
+  sap.log.length = 0;
+  repo = fresh(sap);
+  const f2 = files(changed);
+  const full = plan(f2, "b", await repo.inventory(), undefined, true);
+  a.equal(full.upload.length, 6);
+  await cancelAfter(repo, f2, full, 3);
+  a.equal(sap.log.length, 3);
+  sap.log.length = 0;
+  repo = fresh(sap);
+  const remote = await repo.inventory();
+  const retry = plan(f2, "b", remote, { index: remote, build: "" });
+  a.deepEqual(retry.conflicts, []);
+  // Only files that still differ: the uploaded ones are not sent again.
+  a.ok(retry.upload.every((n) => !full.upload.slice(0, 3).includes(n)));
+  a.equal(retry.upload.at(-1), preload);
+  const journal = j();
+  await deploy(repo, target, f2, retry, journal, async () => {});
+  a.equal(journal.result, "Verified");
+  a.deepEqual(
+    sap.log,
+    retry.upload.map((n) => "PUT " + n),
+  );
+  for (const [n, b] of f2) a.equal(hash(sap.files.get(n).bytes), hash(b));
+});
+test("cancel while a file is being written: the write is not aborted and the file is read back", async () => {
+  const sap = fakeSap();
+  const repo = fresh(sap);
+  const f1 = files(app);
+  const p1 = plan(f1, "b", await repo.inventory(), undefined, true);
+  const second = p1.upload[1];
+  let stop = false,
+    readBack = 0;
+  const write = sap.write,
+    read = sap.read;
+  sap.write = async function (method, u, body, ifMatch) {
+    // Cancel is pressed while the second file is on the wire.
+    if (u.includes("type=file") && u.includes(second.split("/").pop()))
+      stop = true;
+    return write.call(this, method, u, body, ifMatch);
+  };
+  sap.read = async function (u) {
+    if (stop && u.includes(encodeURIComponent("ZAPP/" + second))) readBack++;
+    return read.call(this, u);
+  };
+  const journal = j();
+  await a.rejects(
+    deploy(
+      repo,
+      target,
+      f1,
+      p1,
+      journal,
+      async () => {},
+      () => stop,
+    ),
+    Cancelled,
+  );
+  a.deepEqual(journal.completed, p1.upload.slice(0, 2));
+  a.deepEqual(journal.uncertain, []);
+  a.equal(readBack, 1);
+  a.equal(hash(sap.files.get(second).bytes), hash(f1.get(second)));
+  a.deepEqual(
+    fileWrites(sap),
+    p1.upload.slice(0, 2).map((n) => "POST " + n),
+  );
+});
+test("cancel during the inventory before the first write: no write, Cancelled", async () => {
+  const sap = fakeSap();
+  const repo = fresh(sap);
+  const f1 = files(app);
+  await deploy(
+    repo,
+    target,
+    f1,
+    plan(f1, "b", await repo.inventory(), undefined, true),
+    j(),
+    async () => {},
+  );
+  sap.log.length = 0;
+  const f2 = files(changed);
+  const p2 = plan(f2, "b", await repo.inventory(), {
+    index: await repo.inventory(),
+    build: "b",
+  });
+  let reads = 0,
+    seen = 0;
+  const read = sap.read;
+  sap.read = async function (u) {
+    reads++;
+    return read.call(this, u);
+  };
+  const journal = j();
+  await a.rejects(
+    deploy(
+      repo,
+      target,
+      f2,
+      p2,
+      journal,
+      async () => {},
+      // validate() reads once; stop two reads into the inventory.
+      () => reads >= 3 && ((seen = seen || reads), true),
+    ),
+    Cancelled,
+  );
+  a.equal(reads, seen);
+  a.deepEqual(sap.log, []);
+  a.deepEqual([journal.result, journal.completed], ["Cancelled", []]);
+});
+test("cancelled deployment in a transport request: uploads stay recorded, the request is only ever a corrNr", async () => {
+  const sap = fakeSap();
+  const t = { ...target, pkg: "ZDEMO", request: "D01K900002" };
+  const repo = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "ZDEMO", request: "D01K900002" },
+    "Test app",
+    false,
+    true,
+  );
+  const f1 = files(app);
+  await cancelAfter(
+    repo,
+    f1,
+    plan(f1, "b", await repo.inventory(), undefined, true),
+    2,
+    t,
+  );
+  a.ok(sap.params.length > 2);
+  a.ok(sap.params.every((x) => x.corrNr === "D01K900002"));
+  // Creates only: no delete, no release, nothing but the filestore.
+  a.ok(sap.log.every((x) => x.startsWith("POST ")));
+});

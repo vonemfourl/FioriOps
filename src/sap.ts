@@ -6,6 +6,7 @@
 // planned expectation before writing, and the write carries the ETag of
 // that same read, so a concurrent change fails instead of being lost.
 import { check, digest } from "./build";
+import type { IsCancelled } from "./build";
 import type { Index, RepositoryAdapter, Target } from "./core";
 import * as fsx from "./filestore";
 import {
@@ -89,8 +90,8 @@ export class FilestoreRepository implements RepositoryAdapter {
           ". Choose one of your modifiable requests for this package.",
       );
   }
-  async inventory(): Promise<Index> {
-    const inv = await fsx.inventory(this.s, this.bsp, true);
+  async inventory(isCancelled?: IsCancelled): Promise<Index> {
+    const inv = await fsx.inventory(this.s, this.bsp, true, isCancelled);
     this.exists = inv.exists;
     this.folders = new Set(inv.folders);
     return inv.index;
