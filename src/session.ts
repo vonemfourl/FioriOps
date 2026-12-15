@@ -17,12 +17,13 @@ export type Profile = {
   timeout: number;
   ca: string;
 };
+export const CLIENT_RE = /^\d{3}$/;
 export function validate(p: Profile) {
   const u = new URL(p.url);
   check(
     u.protocol === "https:" &&
       u.origin === p.url &&
-      /^\d{3}$/.test(p.client) &&
+      CLIENT_RE.test(p.client) &&
       p.user &&
       !p.user.includes(":") &&
       p.timeout >= 1000 &&

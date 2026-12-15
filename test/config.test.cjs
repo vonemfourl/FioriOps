@@ -2,8 +2,22 @@ const { test } = require("node:test"),
   a = require("node:assert/strict"),
   fs = require("node:fs/promises"),
   path = require("node:path");
-const { globToRegExp, matcher, loadConfig } = require("../out/config");
-const { prepare, bundled, preload } = require("../out/build");
+const {
+  globToRegExp,
+  matcher,
+  loadConfig,
+  FORBIDDEN,
+  NO_CREDENTIALS,
+  shared,
+  settle,
+  hint,
+  stale,
+  deviations,
+  byClient,
+  leading,
+} = require("../out/config");
+const { Simulator } = require("../out/core");
+const { prepare, snapshot, bundled, preload } = require("../out/build");
 
 test("glob semantics: folder, any depth, single segment", () => {
   const m = matcher(["test/", "*.md", "libs/*.js", "a/**/b.js", "x?.json"]);
@@ -37,6 +51,361 @@ test("config validation", async (t) => {
   await a.rejects(loadConfig(dir), /Unknown keys/);
   await write('{"preloadExclude":["../x"]}');
   await a.rejects(loadConfig(dir), /Invalid pattern/);
+});
+const inDir = async (t) => {
+  const dir = await fs.mkdtemp(path.resolve("test/tmp-cfg-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return {
+    dir,
+    load: async (o) => {
+      await fs.writeFile(
+        path.join(dir, "fdm.config.json"),
+        typeof o === "string" ? o : JSON.stringify(o),
+      );
+      return loadConfig(dir);
+    },
+  };
+};
+test("shared target keys: valid values, upper case for names", async (t) => {
+  const { load } = await inDir(t);
+  const old = {
+    exclude: ["test/"],
+    preloadExclude: ["libs/"],
+    source: "dist",
+    includeDebugSources: false,
+    includeSourceMaps: true,
+    flpIntent: "Travel-approve",
+  };
+  // A file with only the earlier keys gives the object it always gave.
+  a.deepEqual(await load(old), old);
+  a.deepEqual(await load({ exclude: ["a/"] }), {
+    exclude: ["a/"],
+    preloadExclude: [],
+  });
+  a.equal(shared(await load(old)), undefined);
+  const full = {
+    ...old,
+    bsp: "ZFIORI_TRAVEL",
+    package: "ZFIORI_PKG",
+    description: "Travel Expense Approval",
+    client: "100",
+    language: "EN",
+  };
+  a.deepEqual(await load(full), full);
+  a.deepEqual(shared(await load(full)), {
+    bsp: "ZFIORI_TRAVEL",
+    package: "ZFIORI_PKG",
+    description: "Travel Expense Approval",
+    client: "100",
+  });
+  a.deepEqual(
+    await load({ bsp: "/ns/zapp", package: "$tmp", language: "de" }),
+    {
+      exclude: [],
+      preloadExclude: [],
+      bsp: "/NS/ZAPP",
+      package: "$TMP",
+      language: "DE",
+    },
+  );
+  for (const [k, v] of [
+    ["bsp", "Z1"],
+    ["bsp", "ZABCDEFGHIJKLMN"],
+    ["package", "/NS/PKG"],
+    ["package", "Z" + "A".repeat(29)],
+    ["description", "x"],
+    ["description", "d".repeat(60)],
+    ["client", "000"],
+    ["language", "fr"],
+  ])
+    a.ok(await load({ [k]: v }), k + " " + v);
+});
+test("shared target keys: an invalid value names the key, never the value", async (t) => {
+  const { load } = await inDir(t);
+  const bad = {
+    bsp: [
+      "",
+      "ZABCDEFGHIJKLMNO",
+      "Z APP",
+      "Z-APP",
+      "../x",
+      "/NS/",
+      1,
+      null,
+      ["ZAPP"],
+    ],
+    package: ["", "$", "Z PKG", "Z" + "A".repeat(30), "/NS/", true, {}],
+    description: ["", "   ", "d".repeat(61), 5, null, ["x"]],
+    client: [100, "1", "1000", "1 0", "abc", "", null],
+    language: ["", "E", "ENG", "E1", 1, null],
+  };
+  for (const [k, values] of Object.entries(bad))
+    for (const v of values) {
+      const e = await load({ [k]: v }).then(
+        () => undefined,
+        (x) => x,
+      );
+      a.ok(e, k + " " + JSON.stringify(v));
+      a.ok(
+        e.message.startsWith("Invalid " + k + " in fdm.config.json. Use "),
+        e.message,
+      );
+      a.equal(e.cause, undefined);
+      if (typeof v === "string" && v.trim().length > 3)
+        a.ok(!e.message.includes(v), e.message);
+    }
+  // Still rejected: a key that is neither a setting nor a forbidden one.
+  await a.rejects(load({ appIndex: true }), /^Error: Unknown keys in/);
+  await a.rejects(load({ sid: "D01" }), /^Error: Unknown keys in/);
+});
+test("credential keys are rejected first, by name, in any letter case", async (t) => {
+  const { dir, load } = await inDir(t);
+  a.equal(
+    NO_CREDENTIALS,
+    "Credentials must not be placed in fdm.config.json; use Add SAP Connection (SecretStorage)",
+  );
+  a.deepEqual(FORBIDDEN, [
+    "password",
+    "passphrase",
+    "secret",
+    "token",
+    "user",
+    "username",
+    "auth",
+    "credentials",
+  ]);
+  const sentinel = "S3ntinel-" + "hunter2-do-not-leak";
+  const lines = [];
+  const real = { log: console.log, error: console.error, warn: console.warn };
+  for (const k of Object.keys(real))
+    console[k] = (...x) => lines.push(x.join(" "));
+  t.after(() => Object.assign(console, real));
+  const cases = (k) => [
+    k,
+    k.toUpperCase(),
+    k[0].toUpperCase() + k.slice(1),
+    [...k].map((c, i) => (i % 2 ? c.toUpperCase() : c)).join(""),
+  ];
+  for (const key of FORBIDDEN)
+    for (const k of cases(key))
+      for (const file of [
+        { [k]: sentinel },
+        { [k]: { nested: sentinel } },
+        // Before any other processing: the other faults are not reported.
+        { exclude: "bad", zzz: 1, bsp: "not valid", [k]: sentinel },
+        { bsp: "ZAPP", package: "$TMP", [k]: sentinel },
+      ]) {
+        const e = await load(file).then(
+          () => undefined,
+          (x) => x,
+        );
+        a.ok(e, k);
+        a.equal(e.message, NO_CREDENTIALS, k);
+        a.equal(e.cause, undefined);
+        a.ok(
+          !(e.stack + JSON.stringify(e) + Object.values(e).join()).includes(
+            sentinel,
+          ),
+        );
+      }
+  // Through the build, the way Preview and Deploy read the file.
+  await fs.writeFile(
+    path.join(dir, "fdm.config.json"),
+    JSON.stringify({ PassWord: sentinel }),
+  );
+  for (const run of [() => prepare(dir), () => snapshot(dir)]) {
+    const e = await run().then(
+      () => undefined,
+      (x) => x,
+    );
+    a.equal(e.message, NO_CREDENTIALS);
+    a.ok(!String(e.stack).includes(sentinel));
+  }
+  a.ok(!lines.join("\n").includes(sentinel));
+  // Only the top level counts, and only whole names.
+  await a.rejects(load({ passwords: 1 }), /^Error: Unknown keys in/);
+  a.ok(await load({ description: "token user password" }));
+  // A broken file names no content either.
+  const e = await load('{"password":"' + sentinel + '",').catch((x) => x);
+  a.equal(e.message, "Invalid JSON in fdm.config.json");
+  a.ok(!String(e.stack).includes(sentinel) && e.cause === undefined);
+});
+test("precedence: typed, remembered, file, default", () => {
+  const all = {
+    typed: "ZTYPED",
+    remembered: "ZMINE",
+    file: "ZFILE",
+    seen: "ZFILE",
+    fallback: "ZDEF",
+  };
+  a.deepEqual(settle(all), { value: "ZTYPED", from: "typed" });
+  a.deepEqual(settle({ ...all, typed: undefined }), {
+    value: "ZMINE",
+    from: "remembered",
+    other: "ZFILE",
+  });
+  a.deepEqual(settle({ remembered: "ZMINE", fallback: "ZDEF" }), {
+    value: "ZMINE",
+    from: "remembered",
+  });
+  a.deepEqual(settle({ remembered: "ZSAME", file: "ZSAME" }), {
+    value: "ZSAME",
+    from: "remembered",
+  });
+  a.deepEqual(settle({ file: "ZFILE", fallback: "ZDEF" }), {
+    value: "ZFILE",
+    from: "file",
+  });
+  a.deepEqual(settle({ fallback: "ZDEF" }), { value: "ZDEF", from: "default" });
+  a.deepEqual(settle({}), { value: "", from: "default" });
+  a.deepEqual(settle({ typed: "", remembered: "", file: "" }), {
+    value: "",
+    from: "default",
+  });
+  // The file was changed after the choice was made, or the choice is older
+  // than the file: its value comes first and the remembered one is named.
+  for (const seen of ["ZOLDFILE", undefined])
+    a.deepEqual(settle({ remembered: "ZMINE", file: "ZFILE", seen }), {
+      value: "ZFILE",
+      from: "file",
+      other: "ZMINE",
+    });
+  // What the user types wins over a disagreement too.
+  a.deepEqual(
+    settle({ typed: "ZT", remembered: "ZMINE", file: "ZFILE", seen: "ZOLD" }),
+    { value: "ZT", from: "typed" },
+  );
+  a.equal(hint(settle({ file: "ZFILE" })), ". Proposed by fdm.config.json");
+  a.equal(
+    hint(settle({ remembered: "ZMINE", file: "ZFILE" })),
+    ". fdm.config.json now names ZFILE; last used here: ZMINE",
+  );
+  a.equal(
+    hint(settle({ remembered: "ZMINE", file: "ZFILE", seen: "ZFILE" })),
+    ". Used last time; fdm.config.json names ZFILE",
+  );
+  for (const c of [{}, { remembered: "ZMINE" }, { typed: "ZT", file: "ZF" }])
+    a.equal(hint(settle(c)), "");
+});
+test("a remembered selection is not reused once the file names another target", () => {
+  const config = {
+    exclude: [],
+    preloadExclude: [],
+    bsp: "ZNEW",
+    package: "ZPKG",
+    description: "New",
+    client: "100",
+  };
+  const mine = { bsp: "ZOLD", package: "$TMP", description: "Old" };
+  a.deepEqual(stale(config, mine), ["bsp", "package", "description"]);
+  a.deepEqual(stale(config, { ...mine, client: "200" }), [
+    "bsp",
+    "package",
+    "description",
+    "client",
+  ]);
+  // Shown once: the same file values next to the same choices stay quiet.
+  a.deepEqual(stale(config, { ...mine, client: "200" }, shared(config)), []);
+  a.deepEqual(stale(config, mine, { ...shared(config), bsp: "ZBEFORE" }), [
+    "bsp",
+  ]);
+  a.deepEqual(stale(config, shared(config)), []);
+  // Nothing remembered (Simulation has no client), or a file without targets.
+  a.deepEqual(stale(config, { bsp: "ZNEW", package: "ZPKG" }), []);
+  a.deepEqual(stale({ exclude: [], preloadExclude: [] }, mine), []);
+});
+test("the summary names file values the target differs from", () => {
+  const config = {
+    exclude: [],
+    preloadExclude: [],
+    bsp: "ZFILE",
+    package: "ZPKG",
+    client: "100",
+    description: "x",
+  };
+  a.deepEqual(
+    deviations(config, { bsp: "ZFILE", package: "ZPKG", client: "100" }),
+    [],
+  );
+  a.deepEqual(
+    deviations(config, { bsp: "ZMINE", package: "$TMP", client: "200" }),
+    ["bsp ZFILE", "package ZPKG", "client 100"],
+  );
+  // Simulation has no client to compare.
+  a.deepEqual(deviations(config, { bsp: "ZFILE", package: "$TMP" }), [
+    "package ZPKG",
+  ]);
+  a.deepEqual(
+    deviations({ exclude: [], preloadExclude: [] }, { bsp: "Z", package: "P" }),
+    [],
+  );
+});
+test("proposals in the pickers: matching client and file value first", () => {
+  const list = [
+    { id: 1, client: "200" },
+    { id: 2, client: "100" },
+    { id: 3, client: "300" },
+    { id: 4, client: "100" },
+  ];
+  a.deepEqual(
+    byClient(list, "100").map((x) => x.id),
+    [2, 4, 1, 3],
+  );
+  for (const none of ["999", undefined])
+    a.deepEqual(byClient(list, none), list);
+  const items = [
+    { label: "ZFIORI", description: "Gateway applications" },
+    { label: "$TMP", description: "Local objects" },
+  ];
+  a.deepEqual(leading(items, "$TMP"), [
+    {
+      label: "$TMP",
+      description: "Local objects",
+      detail: "from fdm.config.json",
+    },
+    items[0],
+  ]);
+  const add = (label) => ({ label, description: "" });
+  a.deepEqual(leading(items, "ZFIORI_PKG", add), [
+    { label: "ZFIORI_PKG", description: "", detail: "from fdm.config.json" },
+    ...items,
+  ]);
+  a.deepEqual(leading(items, "ZFIORI_PKG"), items);
+  a.deepEqual(leading(items, undefined, add), items);
+  a.equal(items[1].detail, undefined, "the listed items are not changed");
+});
+test("Simulation accepts the package a project file names", async () => {
+  const target = (pkg) => ({
+    system: "SIM",
+    client: "000",
+    user: "Developer",
+    bsp: "ZFIORI_TRAVEL",
+    pkg,
+    request: "SIMK1",
+  });
+  const request = {
+    label: "SIMK1",
+    status: "Modifiable",
+    type: "Workbench",
+    task: "Developer",
+    pkg: "ZFIORI_PKG",
+  };
+  await new Simulator("ZFIORI_PKG", "Travel", [request]).validate(
+    target("ZFIORI_PKG"),
+  );
+  await a.rejects(
+    new Simulator("ZFIORI_PKG", "Travel", [request]).validate(target("ZFIORI")),
+    /Package mismatch/,
+  );
+  await a.rejects(
+    new Simulator("bad name", "Travel", [request]).validate(target("bad name")),
+    /Package mismatch/,
+  );
+  // A transportable package still needs one of its own modifiable requests.
+  await a.rejects(
+    new Simulator("ZFIORI_PKG", "Travel", []).validate(target("ZFIORI_PKG")),
+    /Released or unsuitable transport/,
+  );
 });
 test("real UI5 build: deploy exclusion and preload-only exclusion", async (t) => {
   const dir = await fs.mkdtemp(path.resolve("test/tmp-x-"));

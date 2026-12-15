@@ -13,9 +13,16 @@
 //                 are deployed unless false, .map files only when true.
 // flpIntent:      "SemanticObject-action", the Fiori Launchpad target opened
 //                 after a deployment in place of the manifest's first inbound.
+// bsp, package, description, client: the target the team shares. The wizard
+//                 proposes them; they never answer a prompt or a confirmation.
+// language:       validated and kept; nothing reads it yet.
+// Credentials never belong here: a file with one of FORBIDDEN is rejected.
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { check } from "./build";
+import { packageName } from "./cts";
+import { bspDescription, bspName } from "./filestore";
+import { CLIENT_RE } from "./session";
 
 export const CONFIG_FILE = "fdm.config.json";
 const MAX_PATTERNS = 200;
@@ -29,6 +36,12 @@ export type DeployConfig = {
   includeDebugSources?: boolean;
   includeSourceMaps?: boolean;
   flpIntent?: string;
+  /** Upper case, as the wizard turns a typed name. */
+  bsp?: string;
+  package?: string;
+  description?: string;
+  client?: string;
+  language?: string;
 };
 const KEYS = [
   "exclude",
@@ -37,7 +50,28 @@ const KEYS = [
   "includeDebugSources",
   "includeSourceMaps",
   "flpIntent",
+  "bsp",
+  "package",
+  "description",
+  "client",
+  "language",
 ];
+/** Top-level keys that would hold a secret, compared in lower case. */
+export const FORBIDDEN = [
+  "password",
+  "passphrase",
+  "secret",
+  "token",
+  "user",
+  "username",
+  "auth",
+  "credentials",
+];
+export const NO_CREDENTIALS =
+  "Credentials must not be placed in " +
+  CONFIG_FILE +
+  "; use Add SAP Connection (SecretStorage)";
+const FROM_FILE = "from " + CONFIG_FILE;
 /** Semantic object, hyphen, action: letters, digits and underscores only. */
 export const FLP_INTENT = /^[A-Za-z0-9_]{1,30}-[A-Za-z0-9_]{1,60}$/;
 
@@ -106,8 +140,16 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
   } catch {
     throw Error("Invalid JSON in " + CONFIG_FILE);
   }
+  const plain = raw !== null && typeof raw === "object" && !Array.isArray(raw);
+  const o = (plain ? raw : {}) as Record<string, unknown>;
+  // Before anything else, and by name only: the value is never looked at.
+  check(
+    !Object.keys(o).some((k) => FORBIDDEN.includes(k.toLowerCase())),
+    NO_CREDENTIALS,
+  );
+  check(plain, "Unknown keys in " + CONFIG_FILE);
   const list = (k: string) => {
-    const v = (raw as Record<string, unknown>)[k] ?? [];
+    const v = o[k] ?? [];
     check(
       Array.isArray(v) &&
         v.length <= MAX_PATTERNS &&
@@ -118,17 +160,13 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     return v as string[];
   };
   check(
-    raw !== null &&
-      typeof raw === "object" &&
-      !Array.isArray(raw) &&
-      Object.keys(raw).every((k) => KEYS.includes(k)),
+    Object.keys(o).every((k) => KEYS.includes(k)),
     "Unknown keys in " + CONFIG_FILE,
   );
   const config: DeployConfig = {
     exclude: list("exclude"),
     preloadExclude: list("preloadExclude"),
   };
-  const o = raw as Record<string, unknown>;
   if (o.source !== undefined) {
     check(
       SOURCES.includes(o.source as Source),
@@ -148,5 +186,154 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     );
     config.flpIntent = o.flpIntent;
   }
+  // The rules of the wizard and of the requests to SAP, so a value from the
+  // file and a typed one are judged alike. The message never holds the value.
+  const named = (k: string, use: string, rule: (x: string) => unknown) => {
+    const x = o[k];
+    let ok = typeof x === "string";
+    try {
+      if (ok) rule(x as string);
+    } catch {
+      ok = false;
+    }
+    check(ok, "Invalid " + k + " in " + CONFIG_FILE + ". " + use);
+    return x as string;
+  };
+  if (o.bsp !== undefined)
+    config.bsp = named(
+      "bsp",
+      "Use a BSP application name of up to 15 letters, digits and underscores, for example ZFIORI_TRAVEL.",
+      (x) => bspName(x.toUpperCase()),
+    ).toUpperCase();
+  if (o.package !== undefined)
+    config.package = named(
+      "package",
+      "Use an ABAP package name, for example ZFIORI_PKG or $TMP.",
+      (x) => packageName(x.toUpperCase()),
+    ).toUpperCase();
+  if (o.description !== undefined)
+    config.description = named(
+      "description",
+      "Use 1 to 60 characters.",
+      bspDescription,
+    );
+  if (o.client !== undefined)
+    config.client = named(
+      "client",
+      'Use three digits in quotes, for example "100".',
+      (x) => check(CLIENT_RE.test(x), ""),
+    );
+  if (o.language !== undefined)
+    config.language = named(
+      "language",
+      'Use a two-letter language key, for example "EN".',
+      (x) => check(/^[A-Za-z]{2}$/.test(x), ""),
+    ).toUpperCase();
   return config;
+}
+
+/** The target values of the file that the wizard proposes. */
+export type Shared = Pick<
+  DeployConfig,
+  "bsp" | "package" | "description" | "client"
+>;
+const SHARED = ["bsp", "package", "description", "client"] as const;
+/** The file's target values, to store next to the choices made with them. */
+export function shared(config: DeployConfig): Shared | undefined {
+  const s: Shared = {};
+  for (const k of SHARED) if (config[k] !== undefined) s[k] = config[k];
+  return Object.keys(s).length ? s : undefined;
+}
+export type Choice = {
+  value: string;
+  from: "typed" | "remembered" | "file" | "default";
+  /** The candidate that lost, when the remembered and the file's differ. */
+  other?: string;
+};
+/**
+ * One target value by precedence: what the user types or picks now, the
+ * choice remembered for this application, the file, the default. A
+ * remembered choice only wins over the file while the file still says what
+ * it said when the choice was made (`seen`): once the file names something
+ * else, its value comes first and the remembered one is named next to it.
+ */
+export function settle(c: {
+  typed?: string;
+  remembered?: string;
+  file?: string;
+  seen?: string;
+  fallback?: string;
+}): Choice {
+  if (c.typed) return { value: c.typed, from: "typed" };
+  if (c.remembered && c.file && c.remembered !== c.file)
+    return c.file !== c.seen
+      ? { value: c.file, from: "file", other: c.remembered }
+      : { value: c.remembered, from: "remembered", other: c.file };
+  if (c.remembered) return { value: c.remembered, from: "remembered" };
+  if (c.file) return { value: c.file, from: "file" };
+  return { value: c.fallback ?? "", from: "default" };
+}
+/** Addition to a prompt that says where its proposed value comes from. */
+export function hint(c: Choice) {
+  return c.from === "file"
+    ? c.other
+      ? ". " +
+        CONFIG_FILE +
+        " now names " +
+        c.value +
+        "; last used here: " +
+        c.other
+      : ". Proposed by " + CONFIG_FILE
+    : c.from === "remembered" && c.other
+      ? ". Used last time; " + CONFIG_FILE + " names " + c.other
+      : "";
+}
+/**
+ * Keys whose value in the file changed since the remembered choices were made
+ * and now differs from them. Such choices are not reused without asking.
+ */
+export function stale(config: DeployConfig, remembered: Shared, seen?: Shared) {
+  return SHARED.filter(
+    (k) =>
+      settle({ remembered: remembered[k], file: config[k], seen: seen?.[k] })
+        .other !== undefined && config[k] !== seen?.[k],
+  );
+}
+/** What the file names that the target of this run is not, for the summary. */
+export function deviations(
+  config: DeployConfig,
+  target: { bsp: string; package: string; client?: string },
+) {
+  return (["bsp", "package", "client"] as const)
+    .filter(
+      (k) =>
+        config[k] !== undefined &&
+        target[k] !== undefined &&
+        config[k] !== target[k],
+    )
+    .map((k) => k + " " + config[k]);
+}
+/** Connections of the project's client first, otherwise in their order. */
+export function byClient<T extends { client: string }>(
+  list: T[],
+  client?: string,
+) {
+  return [
+    ...list.filter((x) => x.client === client),
+    ...list.filter((x) => x.client !== client),
+  ];
+}
+/**
+ * Quick pick items with the file's value first and marked. A value that is
+ * not listed is added when `add` builds its item.
+ */
+export function leading<T extends { label: string }>(
+  items: T[],
+  label: string | undefined,
+  add?: (label: string) => T,
+): (T & { detail?: string })[] {
+  const hit = items.find((x) => x.label === label) ?? (label && add?.(label));
+  return hit
+    ? [{ ...hit, detail: FROM_FILE }, ...items.filter((x) => x !== hit)]
+    : items;
 }

@@ -37,6 +37,11 @@ export function bspName(name: string) {
   );
   return name;
 }
+/** Description of a new BSP application: SAP keeps at most 60 characters. */
+export function bspDescription(text: string) {
+  check(text.trim() && text.length <= 60, "Invalid description");
+  return text;
+}
 /** URL of a BSP-relative path ("" is the application root). */
 export function contentUrl(bsp: string, rel = "") {
   if (rel) safe(rel);
@@ -304,7 +309,7 @@ export async function createApp(
   at: Placement,
 ) {
   bspName(bsp);
-  check(description.trim() && description.length <= 60, "Invalid description");
+  bspDescription(description);
   return ok(
     await w.write(
       "POST",
