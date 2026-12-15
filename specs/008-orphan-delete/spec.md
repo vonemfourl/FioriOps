@@ -115,6 +115,7 @@ The developer deletes several files and the network fails or SAP rejects one of 
 - The delete request described in the plan is an assumption. It has not been tried on the target system.
 - [NEEDS CLARIFICATION: if SAP does not reject a deletion made against a stale version, a short gap remains between the re-read and the deletion. The project owner must decide whether that gap is acceptable before shipping.]
 - The plan's technical design mentions optional clean-up of empty folders. The review requirement to leave folders in place takes precedence for this version.
+- The edge cases for an expired session and for a file removed by someone else before confirmation are not stated in the plan. They follow from the re-read before deletion and from existing sign-in behaviour, and need review.
 - Deletion can be exercised in automated tests without VS Code and without a real SAP system, and adds no runtime dependencies.
 - Deletion uses the existing connection and its stored secret; no new credentials are introduced.
 

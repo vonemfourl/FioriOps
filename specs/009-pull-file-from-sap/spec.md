@@ -61,8 +61,8 @@ Several files conflict. The developer pulls all of them with one action on the *
 
 - The remote path would leave the project (contains `..`), contains control characters, ends in a dot or space, or uses a Windows reserved device name (`CON`, `NUL`, `AUX`, `COM1` and so on): the file is rejected and nothing is written.
 - The target file or any existing folder above it is a symbolic link or a Windows directory junction: the file is rejected and nothing is written.
-- The session has expired: the normal sign-in error is shown and no local file is changed.
-- The write is interrupted: the local file keeps its previous content or has the new content, never a partial file.
+- The session has expired: the normal sign-in error is shown and no local file is changed (existing behaviour, not restated in the plan).
+- The write is interrupted: when the file is replaced as a whole, it keeps its previous content or has the new content. With a direct write a partial file is possible (see FR-006).
 - In a pull of several files, one file is rejected or fails: [NEEDS CLARIFICATION: the plan does not say whether the remaining files are still pulled or the whole action stops.]
 - No baseline exists yet for the target when a file is pulled: [NEEDS CLARIFICATION: the plan describes updating one entry of an existing baseline only.]
 
@@ -75,13 +75,12 @@ Several files conflict. The developer pulls all of them with one action on the *
 - **FR-003**: Before any local file is written, the system MUST show a confirmation listing the exact local paths that will be overwritten or created. Without confirmation nothing is written.
 - **FR-004**: The system MUST reject remote paths that contain path traversal, control characters, trailing dots or spaces, or Windows reserved device names.
 - **FR-005**: The system MUST refuse to write when the target file or any existing parent folder is a symbolic link or a Windows directory junction.
-- **FR-006**: A local file MUST be replaced as a whole. A failed write MUST NOT leave a partial file.
+- **FR-006**: A local file MUST be written only after the confirmation. The plan prefers replacing the file as a whole, so that a failed write leaves no partial file, and also allows a direct write after confirmation.
 - **FR-007**: After a successful pull, the stored baseline MUST be updated for the pulled file only, so that the file no longer shows as a conflict.
 - **FR-008**: A pull MUST NOT change the content or the reported state of any other local file.
 - **FR-009**: After a pull, **Changes to Deploy** MUST be refreshed to show the new state.
 - **FR-010**: Pulling MUST NOT change anything on SAP.
 - **FR-011**: The path checks and the write MUST be verifiable by automated tests without VS Code, covering traversal paths, Windows reserved names, links and junctions, and valid overwrites.
-- **FR-012**: Content read from SAP for a pull MUST NOT be written to logs or history.
 
 ### Key Entities
 

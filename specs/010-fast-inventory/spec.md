@@ -26,7 +26,23 @@ A developer on a slow corporate VPN previews and deploys an application with abo
 
 ---
 
-### User Story 2 - Unchanged files are not downloaded again (Priority: P2)
+### User Story 2 - Deployment safety is unchanged (Priority: P2)
+
+The speed-up must not weaken what makes a deployment trustworthy: uploads happen one at a time in a fixed order, and every uploaded file is read back in full.
+
+**Why this priority**: A faster tool that verifies less would be a regression. This story is the guard for stories 1 and 3 and must be delivered with the first of them.
+
+**Independent Test**: Deploy against a test server that records request order and headers, and check the upload order and the final read-back requests.
+
+**Acceptance Scenarios**:
+
+1. **Given** a deployment with several files, **When** it uploads, **Then** folder creation, file uploads and the final preload upload happen strictly one at a time, with the preload last.
+2. **Given** a file was just uploaded, **When** it is verified, **Then** it is read back in full without a version-tag check, even if a remembered entry exists.
+3. **Given** a deployment is interrupted, **When** the history is read, **Then** the record of completed and uncertain files is as exact as it is today.
+
+---
+
+### User Story 3 - Unchanged files are not downloaded again (Priority: P3)
 
 After the first inventory, the extension remembers a version tag (ETag) and a content hash for each file on SAP. On the next inventory it asks SAP whether each file still has that version. For unchanged files SAP answers without sending the file.
 
@@ -42,23 +58,7 @@ After the first inventory, the extension remembers a version tag (ETag) and a co
 
 ---
 
-### User Story 3 - Deployment safety is unchanged (Priority: P1)
-
-The speed-up must not weaken what makes a deployment trustworthy: uploads happen one at a time in a fixed order, and every uploaded file is read back in full.
-
-**Why this priority**: A faster tool that verifies less would be a regression. This story is the guard for stories 1 and 2.
-
-**Independent Test**: Deploy against a test server that records request order and headers, and check the upload order and the final read-back requests.
-
-**Acceptance Scenarios**:
-
-1. **Given** a deployment with several files, **When** it uploads, **Then** folder creation, file uploads and the final preload upload happen strictly one at a time, with the preload last.
-2. **Given** a file was just uploaded, **When** it is verified, **Then** it is read back in full without a version-tag check, even if a remembered entry exists.
-3. **Given** a deployment is interrupted, **When** the history is read, **Then** the record of completed and uncertain files is as exact as it is today.
-
----
-
-### User Story 4 - Importing an application is faster (Priority: P3)
+### User Story 4 - Importing an application is faster (Priority: P4)
 
 A developer imports an existing BSP application into a new local project. Files are downloaded several at a time and the progress display stays correct.
 

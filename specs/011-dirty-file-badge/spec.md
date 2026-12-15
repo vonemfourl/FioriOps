@@ -107,7 +107,7 @@ During development against a `$TMP` application, a developer uploads only the fi
 
 - The plan does not mention a confirmation for the quick upload. One is required here because the product confirms every remote change; the 1-second target is measured after the user confirms.
 - [NEEDS CLARIFICATION: the plan does not say whether a quick upload updates the baseline for that file or adds a history entry.]
-- The behaviours for an application without a baseline and for a folder that is not a UI5 project are not stated in the plan; the edge cases above describe the least surprising behaviour and need review.
+- The plan states none of the edge cases above except the single recalculation after a burst of changes. The others (no baseline, excluded files, a folder that is not a UI5 project, links or unreadable files, an editor file outside the source folder) describe the least surprising behaviour and need review.
 - The indicator covers the standard `webapp` source folder only.
 - The plan also lists an editor context menu entry; it is assumed to be the entry point for the quick upload.
 - The plan defines no "Additional Requirements" or "Done When" list for this feature. The acceptance scenarios are derived from its technical design and verification section.

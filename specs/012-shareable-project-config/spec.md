@@ -27,11 +27,11 @@ A team keeps the deployment target of an application (BSP application name, ABAP
 
 ---
 
-### User Story 2 - Credentials cannot be put into the shared file (Priority: P1)
+### User Story 2 - Credentials cannot be put into the shared file (Priority: P2)
 
 A developer adds a password or user name to `fdm.config.json` by mistake. The extension refuses to use the file and explains where credentials belong.
 
-**Why this priority**: The file is meant to be committed. Accepting credentials in it would lead to secrets in Git, which the product must prevent.
+**Why this priority**: The file is meant to be committed. Accepting credentials in it would lead to secrets in Git, which the product must prevent. It ships together with story 1.
 
 **Independent Test**: Add each forbidden key to the file in turn and check that Preview and Deploy stop with the stated message.
 
@@ -42,7 +42,7 @@ A developer adds a password or user name to `fdm.config.json` by mistake. The ex
 
 ---
 
-### User Story 3 - Take over settings from another deployment tool (Priority: P2)
+### User Story 3 - Take over settings from another deployment tool (Priority: P3)
 
 A project already has deployment settings for SAP Fiori tools (`ui5-deploy.yaml`) or for the community deployer (`.nwabaprc`, or its section in `package.json`). The developer imports them into `fdm.config.json` with one action instead of retyping them.
 

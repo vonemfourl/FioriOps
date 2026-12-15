@@ -36,7 +36,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 
 ## Groups
 
-The factory builds one group after another, in this order. Inside a group, jobs that touch different files run side by side.
+The factory builds one job at a time, because nearly every feature changes the same two files (`src/extension.ts` and `package.json`).
 
 | Group | Theme | Specs | Why they belong together |
 | :-- | :-- | :-- | :-- |
@@ -48,7 +48,34 @@ The factory builds one group after another, in this order. Inside a group, jobs 
 | F | Project setup and launch | 012, 013, 014 | Config in the repository, modern builds, opening the app afterwards |
 | G | Transports and GA | 017, 018 | Transport visibility and the checks left before 1.0 |
 
-Build order of the groups: B and C first (the gate makes every later build safe to share, and the diff helps judge conflicts), then D, A, E, F, G. Group A's code job (001) can start at any time; 006 waits for the audit and 007 for the demo recording.
+Build order of the groups: B and C first (the gate makes every later build safe to share, and the diff helps judge conflicts), then D, A, E, F, G. 006 waits for the audit and 007 for the demo recording.
+
+## Triage: what is relevant and buildable now
+
+Not everything in the two source files is required. Each spec was checked on 2026-12-15 against three questions: is the problem real in the current code, can it be built without an owner decision, and can it be proven here with local mock servers (no SAP system is reachable from the build environment). Only parts that pass all three are built in this run. Nothing is written to `TEST-RESULTS.md` for behaviour that was only tested against mocks.
+
+| # | Verdict | Built in this run | Left out, and why |
+| :-- | :-- | :-- | :-- |
+| 001 | Accept, rescoped | Publish script, accurate description, categories and keywords, repository links, PNG icon, internal documents kept out of the VSIX, legacy "(Simulation)" commands removed, changelog contradiction, public README with non-affiliation note | Publisher ID, licence, final display name, `private` flag, Open VSX: owner decisions. "Not in git yet" in the checklist is out of date |
+| 002 | Accept, rescoped | The release gate: live deployment to a transportable package is refused until the live test is recorded; `$TMP`, Preview and baseline adoption are unaffected | The 11 live scenarios: need SAP approval and a system |
+| 003 | Accept | All of it | Nothing |
+| 004 | Accept | All of it | Nothing |
+| 005 | Accept, rescoped | Recognising a browser sign-in page, a redirect and a proxy that asks for authentication, with clear messages; stating the limits in the README and the connection wizard | The four proxy cases: a manual test on a corporate network. No proxy code is written before that test |
+| 006 | Wait | Nothing yet | Written from the audit, which runs after the build step |
+| 007 | Wait | Nothing yet | Done in the demo step, after the features exist |
+| 008 | Wait | Nothing | Deletion is recorded as "never used"; needs the owner's approval and a live test of `DELETE` |
+| 009 | Accept | All of it | Nothing |
+| 010 | Accept, rescoped | Bounded parallel reads | Reusing digests by ETag: wrong if SAP ever keeps an ETag for changed content, so it waits for a live check |
+| 011 | Later | Nothing | Almost all of it is editor UI, which the gate cannot exercise; planned for v0.4 |
+| 012 | Accept, rescoped | Shared target settings in the project config, with credentials rejected | Import from `ui5-deploy.yaml` and `.nwabaprc`: later, once the config format has been used |
+| 013 | Accept, rescoped | Launch options that match the app (standalone page or Launchpad) instead of a link that returns 404 | App index recalculation: unverified request, needs approval and a live check |
+| 014 | Later | Nothing | Planned for v0.5; depends on 012 |
+| 015 | Later | Nothing | Planned for v0.5; changes the URL guards and should follow the audit |
+| 016 | Wait | Nothing | Each sign-in method must be confirmed on a real system first, and needs a security review |
+| 017 | Wait | Nothing | Depends on the 002 live test |
+| 018 | Later | Nothing | Planned for v1.0; supported SAP releases not decided |
+
+Build queue for this run, in order: 002, 003, 004, 005, 001, 013, 009, 010, 012.
 
 ## Not planned
 

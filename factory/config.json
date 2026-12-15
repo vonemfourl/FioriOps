@@ -1,6 +1,6 @@
 {
   "mode": "local",
-  "concurrency": 3,
+  "concurrency": 1,
   "max_rounds": 3,
   "base_branch": "claude/eager-fermi-n7qh4l",
   "merge_method": "merge",

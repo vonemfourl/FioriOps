@@ -5,7 +5,7 @@ Specs in `specs/` are built by a pipeline of agents, following ZazenCodes' [Soft
 ```
 spec (specs/NNN-name/spec.md)
         ▼
-intake ── NEEDS-INFO → waits for the owner's decision
+intake ── WAIT       → waits for the owner's decision
         │  REJECT     → not built, reason recorded
         ▼ ACCEPT, maybe rescoped; rates risk and surfaces
 builder → commits on the job's branch, in its own git worktree
@@ -26,7 +26,7 @@ The upstream factory takes its work from GitHub issues labelled `factory`, opens
 | :-- | :-- |
 | A job is a GitHub issue | A job is a spec in `specs/` |
 | spec-writer agent writes `spec.md` | The Spec Kit spec is the job's spec |
-| Builder pushes `factory/<job>` and opens a draft PR | Builder commits on a local `factory/<job>` branch in a worktree; nothing is pushed |
+| Builder pushes `factory/<job>` and opens a draft PR | Builder commits on a local `factory/<job>` branch in a worktree, one job at a time; only the working branch is pushed |
 | Approver's APPROVE merges the PR into `main` | APPROVE merges the job into the working branch; the owner decides what reaches `main` |
 | `factory/bin/*` scripts keep `job.json` | The orchestrating session keeps `job.json`; the upstream scripts are GPLv3 and are not copied in |
 

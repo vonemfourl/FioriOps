@@ -16,3 +16,10 @@ SHA256SUMS
 .env.*
 samples/**
 MARKETPLACE-CHECKLIST.md
+specs/**
+factory/**
+docs/**
+.specify/**
+.claude/**
+AGENTS.md
+CLAUDE.md
