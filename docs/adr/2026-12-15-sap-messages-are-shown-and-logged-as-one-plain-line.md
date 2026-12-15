@@ -2,7 +2,7 @@
 
 ## Decision
 
-- The message SAP returns for a refused request (the ADT exception text of a failed write, the texts of the transport check) may reach the output channel and an error notification, but only after `plain()` in `src/names.ts` has reduced it to one bounded line: no line breaks, no control or format characters, no square brackets.
+- The message SAP returns for a refused request (the ADT exception text of a failed write, the texts of the transport check) may reach the output channel and an error notification, but only after `plain()` in `src/names.ts` has reduced it to one bounded line: no line breaks, no control or format characters, no square brackets, and `://` written as `: //`. That is what "no link syntax" in principle V means: a bracket link cannot form in a notification, and the output view does not turn an address into a link.
 - Everything else from a response body stays out of messages and logs, as before.
 - Principle V of the constitution says this in so many words (version 1.0.1). Before, it said only "raw server output is never shown or logged", while the code logged up to 300 characters of the ADT message with its line breaks (audit finding SA-06).
 
