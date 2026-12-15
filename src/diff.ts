@@ -1,7 +1,7 @@
 // Local vs. SAP comparison, without vscode: reading one remote file, the
 // stale-preview and text/binary decisions, line-ending normalisation, the
 // in-memory store behind the read-only documents and their URIs.
-import { check, digest, hash, isText, safe } from "./build";
+import { check, digest, hash, isText, preload, safe } from "./build";
 import { ByteReader, contentUrl } from "./filestore";
 import { MAX_BYTES } from "./session";
 
@@ -42,6 +42,33 @@ export function parse(u: { path: string; query: string }): Ref {
     bsp: decodeURIComponent(bsp),
     ts: Number(ts[1]),
     name,
+  };
+}
+
+/** The parts of a preview that say which files its rows stand for. */
+export type Previewed = {
+  root: string;
+  source: string;
+  index: Record<string, string>;
+  files: Map<string, Buffer>;
+};
+/**
+ * The previewed file a row argument names, undefined for anything else: a
+ * row of another application or an earlier preview, or a name that was
+ * never listed. `onDisk`: the file exists under webapp/ and can be opened.
+ */
+export function rowFile(pv: Previewed | undefined, r: unknown) {
+  const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
+  if (
+    !pv ||
+    root !== pv.root ||
+    typeof file !== "string" ||
+    !(pv.files.has(file) || Object.hasOwn(pv.index, file))
+  )
+    return undefined;
+  return {
+    name: file,
+    onDisk: pv.source !== "dist" && file !== preload && pv.files.has(file),
   };
 }
 

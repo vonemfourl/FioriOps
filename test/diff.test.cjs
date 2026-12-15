@@ -135,6 +135,48 @@ test("binary files never become a text comparison", () => {
   );
 });
 
+test("row commands act only on files of the current preview", () => {
+  const pv = {
+    root: "/w/app",
+    source: "webapp",
+    index: { "a.js": "h", "kept.js": "h", [preload]: "h" },
+    files: new Map([
+      ["a.js", Buffer.from("x")],
+      ["new.js", Buffer.from("x")],
+      [preload, Buffer.from("x")],
+    ]),
+  };
+  const row = (file, root = "/w/app") => d.rowFile(pv, { root, file });
+  a.deepEqual(row("a.js"), { name: "a.js", onDisk: true });
+  a.deepEqual(row("new.js"), { name: "new.js", onDisk: true });
+  a.deepEqual(row("kept.js"), { name: "kept.js", onDisk: false });
+  a.deepEqual(row(preload), { name: preload, onDisk: false });
+  a.deepEqual(
+    d.rowFile({ ...pv, source: "dist" }, { root: "/w/app", file: "a.js" }),
+    {
+      name: "a.js",
+      onDisk: false,
+    },
+  );
+  // Never a row: other names, traversal, inherited keys, other roots, no preview.
+  for (const file of [
+    "never.js",
+    "../../etc/passwd",
+    "a.js/../../x",
+    "__proto__",
+    "constructor",
+    "toString",
+    "",
+    undefined,
+    7,
+  ])
+    a.equal(row(file), undefined, String(file));
+  a.equal(row("a.js", "/w/other"), undefined);
+  a.equal(d.rowFile(pv, { file: "a.js" }), undefined);
+  a.equal(d.rowFile(undefined, { root: "/w/app", file: "a.js" }), undefined);
+  a.equal(d.rowFile(pv, undefined), undefined);
+  a.equal(d.rowFile(pv, "a.js"), undefined);
+});
 test("the cache tells an empty document from a missing one", () => {
   const c = new d.Cache(),
     ref = { conn: "c1", bsp: "ZAPP", ts: 1, name: "a.js" };
