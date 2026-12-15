@@ -1,1 +1,1 @@
-{"id":"010-fast-inventory","spec":"specs/010-fast-inventory/spec.md","stage":"build","round":1,"risk":"medium","surfaces":["protocol"],"reviewers":["code"],"branch":"factory/010-fast-inventory","base":"claude/eager-fermi-n7qh4l"}
+{"id":"010-fast-inventory","spec":"specs/010-fast-inventory/spec.md","stage":"merged","round":1,"risk":"medium","surfaces":["protocol"],"reviewers":["code"],"branch":"factory/010-fast-inventory","base":"claude/eager-fermi-n7qh4l"}
