@@ -217,6 +217,62 @@ Patterns are relative to `webapp/` (in build-files mode: to the build output, wh
 
 Preload exclusions are passed to the UI5 build as `builder.componentPreload.excludes`, through a temporary copy of `ui5.yaml`. Your file is never modified, and specVersion 2.3 or later is required. After the build, the preload is checked; if an excluded module is still bundled, the build fails. Changing the file changes the build fingerprint, so the next run re-uploads Component-preload.js.
 
+## Shared deployment target: fdm.config.json
+
+The same file can name the target of the application, so that everyone who clones the repository is offered the same BSP application and package instead of typing them:
+
+```json
+{
+  "bsp": "ZFIORI_TRAVEL",
+  "package": "ZFIORI_PKG",
+  "description": "Travel Expense Approval",
+  "client": "100",
+  "language": "EN",
+  "exclude": ["test/", "**/*.md"]
+}
+```
+
+All keys are optional. A file without them behaves as before.
+
+- `bsp`: the BSP application name. Up to 15 letters, digits and underscores, optionally after a `/NAMESPACE/` prefix. Proposed as the BSP name.
+- `package`: the ABAP package, for example `"ZFIORI_PKG"` or `"$TMP"`. Proposed for a new BSP. An existing BSP keeps the package it has on SAP, whatever the file says.
+- `description`: 1 to 60 characters. Proposed as the description when the BSP is created.
+- `client`: three digits in quotes, for example `"100"`. Saved connections with this client are listed first.
+- `language`: a two-letter language key such as `"EN"`. It is checked and accepted, but nothing uses it yet: the sign-in and the requests to SAP do not send a language.
+
+`bsp`, `package` and `language` may be written in lower case; they are used in upper case, like a typed name. The values are checked with the rules that apply to typed values. An invalid one stops the run before the build and before any request to SAP, with a message that names the key, for example "Invalid client in fdm.config.json. Use three digits in quotes, for example "100"."
+
+**Never put credentials in this file.** It is meant to be committed. A file that has one of the keys `password`, `passphrase`, `secret`, `token`, `user`, `username`, `auth` or `credentials` (in any upper or lower case) is rejected as a whole with "Credentials must not be placed in fdm.config.json; use Add SAP Connection (SecretStorage)". The value of such a key is not read, shown or logged. The user name and the password belong to the connection (**Add SAP Connection**), which stays on your machine.
+
+### What the file changes in the deployment dialog
+
+The values are proposals. They fill in or put first what the dialog asks; they never answer a question for you.
+
+- **Deploy to which system?** With `"client": "200"`, connections whose client is 200 are listed first and marked "client 200 from fdm.config.json". If no saved connection has that client, the list is as before and the box says "fdm.config.json expects client 200; no saved connection has it". The file never creates or changes a connection, and it has no key for the system ID.
+- **BSP application name** (live): the box holds the name from the file, with "Proposed by fdm.config.json". Press Enter to accept it or type another name.
+- **Package for the new BSP** (live): the package from the file is the first entry, marked "from fdm.config.json".
+- **Description for the new BSP**: the box holds the description from the file.
+- **Simulation**: the package from the file is the first entry of the package list (it is added to the simulated packages when it is not ZFIORI or $TMP). A simulated BSP with the name from the file is the first entry of the BSP list; if there is none yet, choose **New BSP**, and the name box holds the name from the file. A Simulation BSP name has to start with Z.
+
+Everything that protects SAP stays as it is: the confirmation before a deployment, the check that an existing BSP belongs to the package, the transport request question, the refusal of transportable packages in this build, and the preview that is forced after the deployment source changed. No value in the file skips any of them.
+
+### Which value is used
+
+From strongest to weakest:
+
+1. What you type or pick in the dialog now.
+2. The choice remembered for this application: the row buttons and **Deploy N files** after a preview reuse the last system, BSP, package and description, and the BSP name box holds the name used last on that system.
+3. The values in `fdm.config.json`.
+4. The defaults of the extension (an empty box, the lists in their usual order).
+
+A remembered choice wins over the file only as long as the file still says what it said when you made that choice. When `bsp`, `package`, `description` or `client` in the file was changed afterwards (for example by a colleague) and now differs from your remembered choice, the remembered choice is not reused silently: the next run asks again from the system list on, once. The BSP name box then holds the file's name and says "fdm.config.json now names ZNEW; last used here: ZOLD". Whatever you answer is remembered, and the question is not repeated until the file changes again.
+
+If you deliberately keep a target other than the one in the file, every summary and confirmation says so in a line such as "fdm.config.json names bsp ZFIORI_TRAVEL, package ZFIORI_PKG, not this target." The same line appears when an existing BSP is in another package than the file names. The target that is deployed to is always the one shown in the confirmation.
+
+Changing any value in the file changes the build fingerprint, like every change to this file, so the next run uploads Component-preload.js again.
+
+The proposals are covered by unit tests and by Simulation. They have not been run against a live SAP system.
+
 ## File policy
 
 This section describes source files. For build files see "Source files or build files".
