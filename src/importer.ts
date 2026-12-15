@@ -1,10 +1,12 @@
 // Import an existing BSP application from SAP into a new local folder.
 // SAP side: GET requests only (filestore listing and file reads).
 // Local side: writes only inside a folder that does not exist yet, never
-// overwrites (flag "wx"), and rejects names that Windows would map to devices.
+// overwrites (flag "wx"), and rejects names that Windows would map to devices
+// and names that local tools read as configuration or code (src/names.ts).
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { check, digest } from "./build";
+import { Cancelled, check, digest } from "./build";
+import type { IsCancelled } from "./build";
 import {
   ByteReader,
   list,
@@ -14,6 +16,13 @@ import {
   MAX_TOTAL_BYTES,
   READ_LIMIT,
 } from "./filestore";
+import {
+  FORMAT,
+  UNSAFE_NAME,
+  housekeeping,
+  printable,
+  refuseToolNames,
+} from "./names";
 
 // Also with spaces before the extension ("NUL .txt"), as Windows reads them.
 const WINDOWS_RESERVED =
@@ -31,10 +40,11 @@ export function localSafe(rel: string) {
           s !== "." &&
           s !== ".." &&
           !/[<>:"|?*\\\x00-\x1f\x7f-\x9f]/.test(s) &&
+          !FORMAT.test(s) &&
           !/[. ]$/.test(s) &&
           !WINDOWS_RESERVED.test(s),
       ),
-    "Unsafe remote file name: " + rel.slice(0, 120),
+    UNSAFE_NAME + ": " + printable(rel),
   );
 }
 
@@ -47,6 +57,8 @@ export type ImportResult = {
   index: Record<string, string>;
   id?: string;
   generated: string[];
+  /** SAP repository settings files that were left on SAP, not imported. */
+  skipped: string[];
   /** True when the BSP looks like build output rather than sources. */
   built: boolean;
 };
@@ -68,36 +80,67 @@ export async function importBsp(
   dest: string,
   progress: (done: number, total: number) => void = () => {},
   limit = READ_LIMIT,
+  isCancelled: IsCancelled = () => false,
 ): Promise<ImportResult> {
   bspName(bsp);
   await absentOrEmpty(dest);
-  const listing = await list(s, bsp, advertised, undefined, limit);
+  const listing = await list(s, bsp, advertised, isCancelled, limit);
   check(listing, "BSP application not found");
-  check(listing.files.length, "BSP application has no files");
-  listing.files.forEach(localSafe);
+  // Every name is judged before the first folder is created.
+  const skipped = listing.files.filter(housekeeping),
+    files = listing.files.filter((f) => !housekeeping(f));
+  check(files.length, "BSP application has no files");
+  refuseToolNames(files);
+  files.forEach(localSafe);
   const lower = new Set<string>();
-  for (const f of listing.files) {
-    check(!lower.has(f.toLowerCase()), "Case-colliding remote files: " + f);
+  for (const f of files) {
+    check(
+      !lower.has(f.toLowerCase()),
+      "Case-colliding remote files: " + printable(f),
+    );
     lower.add(f.toLowerCase());
   }
   const web = path.join(dest, "webapp");
   let bytes = 0,
     done = 0;
+  // From here on the folder is this import's own: it was absent or empty.
+  // A cancel removes what was written; other failures leave it for a look.
+  const existed = await fs.stat(dest).then(
+    () => true,
+    () => false,
+  );
   await fs.mkdir(web, { recursive: true });
   // Files finish in any order: the count is of files written so far.
-  const digests = await mapLimit(listing.files, limit, async (f) => {
-    const body = (await readFile(s, bsp, f)).body;
-    bytes += body.length;
-    check(bytes <= MAX_TOTAL_BYTES, "Response too large");
-    const file = path.join(web, ...f.split("/"));
-    check(file.startsWith(web + path.sep), "Unsafe remote file name: " + f);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, body, { flag: "wx" });
-    progress(++done, listing.files.length);
-    return digest(body);
-  });
+  let digests: string[];
+  try {
+    digests = await mapLimit(
+      files,
+      limit,
+      async (f) => {
+        const body = (await readFile(s, bsp, f)).body;
+        bytes += body.length;
+        check(bytes <= MAX_TOTAL_BYTES, "Response too large");
+        const file = path.join(web, ...f.split("/"));
+        check(
+          file.startsWith(web + path.sep),
+          UNSAFE_NAME + ": " + printable(f),
+        );
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, body, { flag: "wx" });
+        progress(++done, files.length);
+        return digest(body);
+      },
+      isCancelled,
+    );
+    // The scaffolding below is not written after a cancel either.
+    if (isCancelled()) throw new Cancelled();
+  } catch (e) {
+    if (e instanceof Cancelled)
+      await fs.rm(existed ? web : dest, { recursive: true, force: true });
+    throw e;
+  }
   const index: Record<string, string> = Object.create(null);
-  listing.files.forEach((f, i) => (index[f] = digests[i]));
+  files.forEach((f, i) => (index[f] = digests[i]));
   const generated: string[] = [];
   let id: string | undefined;
   try {
@@ -132,15 +175,16 @@ export async function importBsp(
     );
     generated.push("ui5.yaml", "package.json");
   }
-  const built = listing.files.some((f) => /-dbg\.js$/.test(f));
+  const built = files.some((f) => /-dbg\.js$/.test(f));
   return {
     bsp,
     dest,
-    files: listing.files.length,
+    files: files.length,
     bytes,
     index,
     id,
     generated,
+    skipped,
     built,
   };
 }

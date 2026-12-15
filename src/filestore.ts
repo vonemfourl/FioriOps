@@ -9,6 +9,7 @@ import { Cancelled, check, digest, isText, safe } from "./build";
 import type { IsCancelled } from "./build";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
+import { FORMAT, UNSAFE_NAME } from "./names";
 
 export const FILESTORE = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 export const FILESTORE_TERM = "filestore-ui5-bsp";
@@ -51,7 +52,8 @@ export function contentUrl(bsp: string, rel = "") {
 }
 /**
  * Parse one complete Atom listing. Rejects unclosed or paged feeds, titles
- * outside the application and unsafe paths.
+ * outside the application, unsafe paths and names with format characters
+ * (direction marks, zero-width characters).
  */
 export function parseListing(xml: string, bsp: string): Node[] {
   const nodes: Node[] = [];
@@ -83,6 +85,8 @@ export function parseListing(xml: string, bsp: string): Node[] {
       );
       const path = full.slice(prefix.length);
       safe(path);
+      // Such a name would be shown other than it is, in every list.
+      check(!FORMAT.test(path), UNSAFE_NAME);
       nodes.push({ path, type: entry.term });
       check(nodes.length <= MAX_NODES, "Too many objects");
       entry = undefined;

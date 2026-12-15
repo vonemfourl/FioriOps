@@ -330,8 +330,9 @@ test("stage(): links, unsafe names and missing files in a build output folder", 
   await write("sub/a.d.ts");
   await write("sub/.npmrc");
   await write("sub/id.pem");
-  // test, localService, node_modules, dist and coverage are skipped at the
-  // top level only: a bundled dependency below another folder is deployed.
+  // test, localService, dist and coverage are skipped at the top level only:
+  // a bundled dependency below another folder is deployed. node_modules is
+  // left out at every level, as in webapp/: an import would refuse it.
   for (const d of ["test", "localService", "node_modules", "dist", "coverage"])
     for (const at of [d, "thirdparty/pkg/" + d]) {
       await fs.mkdir(path.join(out, at), { recursive: true });
@@ -349,7 +350,6 @@ test("stage(): links, unsafe names and missing files in a build output folder", 
       "thirdparty/pkg/coverage/x.js",
       "thirdparty/pkg/dist/x.js",
       "thirdparty/pkg/localService/x.js",
-      "thirdparty/pkg/node_modules/x.js",
       "thirdparty/pkg/test/x.js",
     ],
   );

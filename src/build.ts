@@ -14,6 +14,7 @@ import {
   matcher,
   ui5Pattern,
 } from "./config";
+import { toolName } from "./names";
 export const hash = (b: string | Buffer) =>
   createHash("sha256").update(b).digest("hex");
 export const preload = "Component-preload.js";
@@ -85,8 +86,9 @@ export async function snapshot(root: string) {
       safe(n);
       const st = await fs.lstat(p);
       check(!st.isSymbolicLink(), "Linked source file");
+      // toolName: dot names and what an import or a pull would refuse.
       if (
-        name.startsWith(".") ||
+        toolName(n) ||
         SKIPPED.includes(name) ||
         /(-dbg\.js|\.map|Component-preload\.js|\.pem|\.key|\.p12)$/i.test(name)
       )
@@ -156,8 +158,9 @@ const DEBUG = /-dbg(\.[a-z]+)?\.js$/i;
 const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 /**
  * Files to deploy from a UI5 build output folder ("dist" mode), under the
- * same rules as snapshot(): unsafe paths and links stop the run; dot names
- * and secret-type files are never staged; the user's exclude patterns apply.
+ * same rules as snapshot(): unsafe paths and links stop the run; dot names,
+ * the other names of toolName() (which an import or a pull would refuse) and
+ * secret-type files are never staged; the user's exclude patterns apply.
  * The SKIPPED names are left out at the top level only, because a build that
  * bundles npm modules writes paths such as thirdparty/<package>/dist/x.js.
  * TypeScript files are never staged; `omitted` lists them.
@@ -170,7 +173,7 @@ export async function stage(dest: string, config: DeployConfig) {
     "build output",
     (name, n, folder) => {
       if (
-        name.startsWith(".") ||
+        toolName(n) ||
         (n === name && SKIPPED.includes(name)) ||
         SECRET.test(name)
       )
