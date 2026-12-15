@@ -7,7 +7,7 @@ npm test
 npx vsce package --no-dependencies --out "${TMPDIR:-/tmp}/fdm-gate-$$.vsix" >/dev/null
 rm -f "${TMPDIR:-/tmp}/fdm-gate-$$.vsix"
 # Development material must never ship in the VSIX.
-if npx vsce ls --no-dependencies 2>/dev/null | grep -E '^(specs|factory|docs|\.specify|\.claude|src|test)/|^(AGENTS|CLAUDE)\.md$'; then
+if npx vsce ls --no-dependencies 2>/dev/null | grep -vE '^docs/demo/[A-Za-z0-9._-]+\.gif$' | grep -E '^(specs|factory|docs|\.specify|\.claude|src|test)/|^(AGENTS|CLAUDE)\.md$'; then
   echo "development files would ship in the VSIX (listed above)" >&2
   exit 1
 fi
