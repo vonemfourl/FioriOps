@@ -1,7 +1,7 @@
 const v = require("vscode"),
   assert = require("node:assert/strict");
 exports.run = async () => {
-  const ext = v.extensions.getExtension("KeiVi.fioriops");
+  const ext = v.extensions.getExtension("keivi.fioriops");
   const api = await ext.activate();
   await api.refresh;
   assert.equal(api.views.length, 4);

@@ -12,7 +12,7 @@
   },
   "displayName": "FioriOps",
   "description": "Build. Sync. Deploy. Intelligent source-based deployment and transport management for SAP Fiori, from VS Code to an SAP ABAP system. In this version live deployment is limited to local objects ($TMP); transport support is built but switched off.",
-  "publisher": "KeiVi",
+  "publisher": "keivi",
   "license": "MIT",
   "icon": "icon.png",
   "categories": [
@@ -29,11 +29,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/vonemfourl/Fiori-Deployment-Manager"
+    "url": "https://github.com/vonemfourl/FioriOps"
   },
-  "homepage": "https://github.com/vonemfourl/Fiori-Deployment-Manager#readme",
+  "homepage": "https://github.com/vonemfourl/FioriOps#readme",
   "bugs": {
-    "url": "https://github.com/vonemfourl/Fiori-Deployment-Manager/issues"
+    "url": "https://github.com/vonemfourl/FioriOps/issues"
   },
   "engines": {
     "vscode": "^1.96.0"

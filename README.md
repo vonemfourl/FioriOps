@@ -170,7 +170,7 @@ Read the log, the history and a diagnostics report before you share them. Delete
 - [User guide](USER-GUIDE.md)
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [Changes](CHANGELOG.md)
-- Source and problem reports: https://github.com/vonemfourl/Fiori-Deployment-Manager (the repository is not public yet). Read a log or diagnostics report before you attach it.
+- Source and problem reports: https://github.com/vonemfourl/FioriOps. Read a log or diagnostics report before you attach it.
 - Report a security problem privately: on the repository's **Security** tab choose **Report a vulnerability**. Do not put details of a security problem into a public issue.
 
 ## Licence
