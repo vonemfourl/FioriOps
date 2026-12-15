@@ -13,40 +13,40 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 
 ## Priority list
 
-| # | Spec | Source | Release | Group | Needs before it can be built |
-| :-- | :-- | :-- | :-- | :-- | :-- |
-| 001 | [Marketplace readiness](001-marketplace-readiness/spec.md) | Checklist | v0.3 | A | Owner decisions: publisher ID, licence, final name, where to publish |
-| 002 | [Transport release gate and live test](002-transport-release-gate/spec.md) | Feature 12 | v0.3 | B | Gate: nothing. Live test: SAP approval, disposable BSP and package |
-| 003 | [Local vs. SAP diff viewer](003-sap-diff-viewer/spec.md) | Feature 1 | v0.3 | C | Nothing |
-| 004 | [Safe cancel during deployment](004-safe-cancel/spec.md) | Feature 13 | v0.3 | B | Nothing |
-| 005 | [Proxy check and clear sign-in limits](005-proxy-and-sign-in-limits/spec.md) | Feature 14 | v0.3 | D | Messages: nothing. Proxy cases: a manual test on a corporate network |
-| 006 | [Security hardening](006-security-hardening/spec.md) | Checklist, `SECURITY.md`, audit | v0.3 | A | The security audit (runs after the build step) |
-| 007 | [Listing material and demo videos](007-listing-and-demo-media/spec.md) | Checklist | v0.3 | A | 001 and the features being shown |
-| 008 | [Opt-in deletion of old SAP files](008-orphan-delete/spec.md) | Feature 3 | v0.3 if approved | B | Decision change (deletion is "never used" today) and a live test of `DELETE` |
-| 009 | [Pull files from SAP](009-pull-file-from-sap/spec.md) | Feature 2 | v0.3 | C | 003 |
-| 010 | [Fast inventory](010-fast-inventory/spec.md) | Feature 8 | v0.4 | E | Nothing |
-| 011 | [Local change badge and Explorer actions](011-dirty-file-badge/spec.md) | Feature 9 | v0.4 | E | Nothing |
-| 012 | [Shareable project config](012-shareable-project-config/spec.md) | Feature 10 | v0.4 | F | Nothing |
-| 013 | [App index and Launchpad launch](013-app-index-and-flp-launch/spec.md) | Feature 4 | v0.3 or v0.4 | F | Launch links: nothing. App index call: a live check |
-| 014 | [Deploy source files or build files](014-dist-build-mode/spec.md) | Feature 5 | v0.3 (moved up) | F | Nothing |
-| 015 | [Reverse-proxy base paths and logon language](015-base-path-and-language/spec.md) | Feature 7 | v0.5 | D | Nothing |
-| 016 | [Enterprise sign-in](016-enterprise-sign-in/spec.md) | Feature 6 | v0.5 to v1.0 | D | A real system per sign-in method, and a security review |
-| 017 | [Transport inspector view](017-transport-inspector/spec.md) | Feature 11 | v1.0 | G | 002 live test |
-| 018 | [GA polish](018-ga-polish/spec.md) | Codex suggestions, Phase 4 | v1.0 | G | Supported SAP releases decided |
+| #   | Spec                                                                              | Source                          | Release          | Group | Needs before it can be built                                                 |
+| :-- | :-------------------------------------------------------------------------------- | :------------------------------ | :--------------- | :---- | :--------------------------------------------------------------------------- |
+| 001 | [Marketplace readiness](001-marketplace-readiness/spec.md)                        | Checklist                       | v0.3             | A     | Owner decisions: publisher ID, licence, final name, where to publish         |
+| 002 | [Transport release gate and live test](002-transport-release-gate/spec.md)        | Feature 12                      | v0.3             | B     | Gate: nothing. Live test: SAP approval, disposable BSP and package           |
+| 003 | [Local vs. SAP diff viewer](003-sap-diff-viewer/spec.md)                          | Feature 1                       | v0.3             | C     | Nothing                                                                      |
+| 004 | [Safe cancel during deployment](004-safe-cancel/spec.md)                          | Feature 13                      | v0.3             | B     | Nothing                                                                      |
+| 005 | [Proxy check and clear sign-in limits](005-proxy-and-sign-in-limits/spec.md)      | Feature 14                      | v0.3             | D     | Messages: nothing. Proxy cases: a manual test on a corporate network         |
+| 006 | [Security hardening](006-security-hardening/spec.md)                              | Checklist, `SECURITY.md`, audit | v0.3             | A     | The security audit (runs after the build step)                               |
+| 007 | [Listing material and demo videos](007-listing-and-demo-media/spec.md)            | Checklist                       | v0.3             | A     | 001 and the features being shown                                             |
+| 008 | [Opt-in deletion of old SAP files](008-orphan-delete/spec.md)                     | Feature 3                       | v0.3 if approved | B     | Decision change (deletion is "never used" today) and a live test of `DELETE` |
+| 009 | [Pull files from SAP](009-pull-file-from-sap/spec.md)                             | Feature 2                       | v0.3             | C     | 003                                                                          |
+| 010 | [Fast inventory](010-fast-inventory/spec.md)                                      | Feature 8                       | v0.4             | E     | Nothing                                                                      |
+| 011 | [Local change badge and Explorer actions](011-dirty-file-badge/spec.md)           | Feature 9                       | v0.4             | E     | Nothing                                                                      |
+| 012 | [Shareable project config](012-shareable-project-config/spec.md)                  | Feature 10                      | v0.4             | F     | Nothing                                                                      |
+| 013 | [App index and Launchpad launch](013-app-index-and-flp-launch/spec.md)            | Feature 4                       | v0.3 or v0.4     | F     | Launch links: nothing. App index call: a live check                          |
+| 014 | [Deploy source files or build files](014-dist-build-mode/spec.md)                 | Feature 5                       | v0.3 (moved up)  | F     | Nothing                                                                      |
+| 015 | [Reverse-proxy base paths and logon language](015-base-path-and-language/spec.md) | Feature 7                       | v0.5             | D     | Nothing                                                                      |
+| 016 | [Enterprise sign-in](016-enterprise-sign-in/spec.md)                              | Feature 6                       | v0.5 to v1.0     | D     | A real system per sign-in method, and a security review                      |
+| 017 | [Transport inspector view](017-transport-inspector/spec.md)                       | Feature 11                      | v1.0             | G     | 002 live test                                                                |
+| 018 | [GA polish](018-ga-polish/spec.md)                                                | Codex suggestions, Phase 4      | v1.0             | G     | Supported SAP releases decided                                               |
 
 ## Groups
 
 The factory builds one job at a time, because nearly every feature changes the same two files (`src/extension.ts` and `package.json`).
 
-| Group | Theme | Specs | Why they belong together |
-| :-- | :-- | :-- | :-- |
-| A | Release readiness | 001, 006, 007 | What a stranger sees and trusts before installing: identity, licence, listing, security |
-| B | Safe deployment | 002, 004, 008 | Everything that changes or stops a write on SAP |
-| C | Review and sync | 003, 009 | Seeing what differs on SAP and bringing it into the project |
-| D | Connectivity and sign-in | 005, 015, 016 | Reaching SAP on corporate networks |
-| E | Speed and feedback | 010, 011 | Faster previews and knowing when there is something to deploy |
-| F | Project setup and launch | 012, 013, 014 | Config in the repository, modern builds, opening the app afterwards |
-| G | Transports and GA | 017, 018 | Transport visibility and the checks left before 1.0 |
+| Group | Theme                    | Specs         | Why they belong together                                                                |
+| :---- | :----------------------- | :------------ | :-------------------------------------------------------------------------------------- |
+| A     | Release readiness        | 001, 006, 007 | What a stranger sees and trusts before installing: identity, licence, listing, security |
+| B     | Safe deployment          | 002, 004, 008 | Everything that changes or stops a write on SAP                                         |
+| C     | Review and sync          | 003, 009      | Seeing what differs on SAP and bringing it into the project                             |
+| D     | Connectivity and sign-in | 005, 015, 016 | Reaching SAP on corporate networks                                                      |
+| E     | Speed and feedback       | 010, 011      | Faster previews and knowing when there is something to deploy                           |
+| F     | Project setup and launch | 012, 013, 014 | Config in the repository, modern builds, opening the app afterwards                     |
+| G     | Transports and GA        | 017, 018      | Transport visibility and the checks left before 1.0                                     |
 
 Build order of the groups: B and C first (the gate makes every later build safe to share, and the diff helps judge conflicts), then D, A, E, F, G. 006 waits for the audit and 007 for the demo recording.
 
@@ -54,28 +54,47 @@ Build order of the groups: B and C first (the gate makes every later build safe 
 
 Not everything in the two source files is required. Each spec was checked on 2026-12-15 against three questions: is the problem real in the current code, can it be built without an owner decision, and can it be proven here with local mock servers (no SAP system is reachable from the build environment). Only parts that pass all three are built in this run. Nothing is written to `TEST-RESULTS.md` for behaviour that was only tested against mocks.
 
-| # | Verdict | Built in this run | Left out, and why |
-| :-- | :-- | :-- | :-- |
-| 001 | Accept, rescoped | Publish script, accurate description, categories and keywords, repository links, PNG icon, internal documents kept out of the VSIX, legacy "(Simulation)" commands removed, changelog contradiction, public README with non-affiliation note | Publisher ID, licence, final display name, `private` flag, Open VSX: owner decisions. "Not in git yet" in the checklist is out of date |
-| 002 | Accept, rescoped | The release gate: live deployment to a transportable package is refused until the live test is recorded; `$TMP`, Preview and baseline adoption are unaffected | The 11 live scenarios: need SAP approval and a system |
-| 003 | Accept | All of it | Nothing |
-| 004 | Accept | All of it | Nothing |
-| 005 | Accept, rescoped | Recognising a browser sign-in page, a redirect and a proxy that asks for authentication, with clear messages; stating the limits in the README and the connection wizard | The four proxy cases: a manual test on a corporate network. No proxy code is written before that test |
-| 006 | Wait | Nothing yet | Written from the audit, which runs after the build step |
-| 007 | Wait | Nothing yet | Done in the demo step, after the features exist |
-| 008 | Wait | Nothing | Deletion is recorded as "never used"; needs the owner's approval and a live test of `DELETE` |
-| 009 | Accept | All of it | Nothing |
-| 010 | Accept, rescoped | Bounded parallel reads | Reusing digests by ETag: wrong if SAP ever keeps an ETag for changed content, so it waits for a live check |
-| 011 | Later | Nothing | Almost all of it is editor UI, which the gate cannot exercise; planned for v0.4 |
-| 012 | Accept, rescoped | Shared target settings in the project config, with credentials rejected | Import from `ui5-deploy.yaml` and `.nwabaprc`: later, once the config format has been used |
-| 013 | Accept, rescoped | Launch options that match the app (standalone page or Launchpad) instead of a link that returns 404 | App index recalculation: unverified request, needs approval and a live check |
-| 014 | Accept (owner request, 2026-12-15) | Choosing source files or build files when deploying, remembered per application; build files staged from the project's own UI5 build with the same safety rules | Live check that a build-output deployment runs on a real system |
-| 015 | Later | Nothing | Planned for v0.5; changes the URL guards and should follow the audit |
-| 016 | Wait | Nothing | Each sign-in method must be confirmed on a real system first, and needs a security review |
-| 017 | Wait | Nothing | Depends on the 002 live test |
-| 018 | Later | Nothing | Planned for v1.0; supported SAP releases not decided |
+| #   | Verdict                            | Built in this run                                                                                                                                                                                                                            | Left out, and why                                                                                                                      |
+| :-- | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| 001 | Accept, rescoped                   | Publish script, accurate description, categories and keywords, repository links, PNG icon, internal documents kept out of the VSIX, legacy "(Simulation)" commands removed, changelog contradiction, public README with non-affiliation note | Publisher ID, licence, final display name, `private` flag, Open VSX: owner decisions. "Not in git yet" in the checklist is out of date |
+| 002 | Accept, rescoped                   | The release gate: live deployment to a transportable package is refused until the live test is recorded; `$TMP`, Preview and baseline adoption are unaffected                                                                                | The 11 live scenarios: need SAP approval and a system                                                                                  |
+| 003 | Accept                             | All of it                                                                                                                                                                                                                                    | Nothing                                                                                                                                |
+| 004 | Accept                             | All of it                                                                                                                                                                                                                                    | Nothing                                                                                                                                |
+| 005 | Accept, rescoped                   | Recognising a browser sign-in page, a redirect and a proxy that asks for authentication, with clear messages; stating the limits in the README and the connection wizard                                                                     | The four proxy cases: a manual test on a corporate network. No proxy code is written before that test                                  |
+| 006 | Wait                               | Nothing yet                                                                                                                                                                                                                                  | Written from the audit, which runs after the build step                                                                                |
+| 007 | Wait                               | Nothing yet                                                                                                                                                                                                                                  | Done in the demo step, after the features exist                                                                                        |
+| 008 | Wait                               | Nothing                                                                                                                                                                                                                                      | Deletion is recorded as "never used"; needs the owner's approval and a live test of `DELETE`                                           |
+| 009 | Accept                             | All of it                                                                                                                                                                                                                                    | Nothing                                                                                                                                |
+| 010 | Accept, rescoped                   | Bounded parallel reads                                                                                                                                                                                                                       | Reusing digests by ETag: wrong if SAP ever keeps an ETag for changed content, so it waits for a live check                             |
+| 011 | Later                              | Nothing                                                                                                                                                                                                                                      | Almost all of it is editor UI, which the gate cannot exercise; planned for v0.4                                                        |
+| 012 | Accept, rescoped                   | Shared target settings in the project config, with credentials rejected                                                                                                                                                                      | Import from `ui5-deploy.yaml` and `.nwabaprc`: later, once the config format has been used                                             |
+| 013 | Accept, rescoped                   | Launch options that match the app (standalone page or Launchpad) instead of a link that returns 404                                                                                                                                          | App index recalculation: unverified request, needs approval and a live check                                                           |
+| 014 | Accept (owner request, 2026-12-15) | Choosing source files or build files when deploying, remembered per application; build files staged from the project's own UI5 build with the same safety rules                                                                              | Live check that a build-output deployment runs on a real system                                                                        |
+| 015 | Later                              | Nothing                                                                                                                                                                                                                                      | Planned for v0.5; changes the URL guards and should follow the audit                                                                   |
+| 016 | Wait                               | Nothing                                                                                                                                                                                                                                      | Each sign-in method must be confirmed on a real system first, and needs a security review                                              |
+| 017 | Wait                               | Nothing                                                                                                                                                                                                                                      | Depends on the 002 live test                                                                                                           |
+| 018 | Later                              | Nothing                                                                                                                                                                                                                                      | Planned for v1.0; supported SAP releases not decided                                                                                   |
 
 Build queue for this run, in order: 002, 014, 003, 004, 005, 001, 013, 009, 010, 012. 014 was moved up at the owner's request and comes before the diff viewer so that later jobs are built knowing both sources.
+
+## Status after the build run (2026-12-15)
+
+All ten jobs of the queue are merged; the records are in `factory/jobs/<job>/`. Nothing below was run against a real SAP system or in a desktop VS Code: the evidence is `node:test` against local mock servers and a browser-hosted editor in Simulation.
+
+| #   | State               | What ships, and what is held back                                                                                                |
+| :-- | :------------------ | :------------------------------------------------------------------------------------------------------------------------------- |
+| 002 | Built               | Live deployment to transportable packages is switched off by a build-time constant until the live test is recorded               |
+| 014 | Built               | Source files or build files; `.ts` files in build output are left out and counted; no TypeScript project was run                 |
+| 003 | Built               | Compare with SAP and Review Conflicts                                                                                            |
+| 004 | Built               | Cancel, Continue Deployment; a retry without a baseline compares directly with SAP (ADR)                                         |
+| 005 | Built, rescoped     | Clear messages for redirects, sign-in pages (reads only) and proxy 407; no proxy case tested                                     |
+| 001 | Built, rescoped     | Mechanical listing items; owner decisions are listed in `PUBLISHING.md`                                                          |
+| 013 | Built, rescoped     | Launch options; the Launchpad address and `sap-ui-debug=true` were never opened against a real system; no application index call |
+| 009 | Built               | Pull one file or all conflicting files; Windows junctions not executed                                                           |
+| 010 | Built, switched off | Parallel reads exist behind a constant; live reads stay one at a time until a live run is recorded                               |
+| 012 | Built, rescoped     | Target settings in `fdm.config.json`, credential keys rejected; no import from other tools' files                                |
+
+Next: 006 (from the audit in `docs/SECURITY-AUDIT.md`), then 007 (demo media).
 
 ## Not planned
 
