@@ -6,7 +6,7 @@ const { parseCheck, checkBody } = require("../out/cts");
 const wrap = (data) =>
   `<?xml version="1.0" encoding="utf-8"?><asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA>${data}</DATA></asx:values></asx:abap>`;
 const hdr = (n, text = "t") =>
-  `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>CL5</TARSYSTEM><AS4USER>u</AS4USER><AS4DATE>2026-11-17</AS4DATE><AS4TIME>01:49:15</AS4TIME><AS4TEXT>${text}</AS4TEXT><CLIENT>100</CLIENT><REPOID/></REQ_HEADER>`;
+  `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>QAS</TARSYSTEM><AS4USER>u</AS4USER><AS4DATE>2026-11-17</AS4DATE><AS4TIME>01:49:15</AS4TIME><AS4TEXT>${text}</AS4TEXT><CLIENT>100</CLIENT><REPOID/></REQ_HEADER>`;
 
 test("local package needs no request", () => {
   const r = parseCheck(
@@ -30,8 +30,8 @@ test("transportable package lists modifiable requests", () => {
   a.deepEqual(
     r.requests.map((x) => [x.number, x.text, x.target]),
     [
-      ["DEVK903016", "Test UI5", "CL5"],
-      ["DEVK902999", "A & B", "CL5"],
+      ["DEVK903016", "Test UI5", "QAS"],
+      ["DEVK902999", "A & B", "QAS"],
     ],
   );
 });
