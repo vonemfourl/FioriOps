@@ -16,7 +16,7 @@ bash factory/checks.sh    # everything the factory gate runs, with the 150-line 
 
 ## Layout
 
-- `src/extension.ts` is the only file that imports `vscode`: command registration, views, the views and the editor adapter of the `Ui` port (`src/ui.ts`). Every flow is headless behind that port.
+- `src/extension.ts` is the only file that imports `vscode`: command registration, the views and the editor adapter of the `Ui` port (`src/ui.ts`). Every flow is headless behind that port.
 - `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `pull.ts`, `config.ts`, `launch.ts`, `xml.ts`, `names.ts`, `cookies.ts`, `ui5deploy.ts` (reader for `ui5-deploy.yaml`), `appindex.ts` (application index), `deployment.ts` (the deploy flow: target, plan, preview or deployment, behind the `Ui` port of `ui.ts`), `rowcommands.ts` (compare, open and pull from a row of Changes to Deploy), `importflow.ts` (import a BSP into a new folder), `connections.ts` (add, edit, test and delete connections; diagnostics), `flow.ts` (modes, review record, rows and texts of a deployment), `diagnostics.ts` (read-only system report) are the headless engine.
 - `test/commands.test.cjs` runs the registered commands in an in-memory editor (`test/vscode-fake.cjs`) against Simulation.
 - `docs/scorecard.md` is the fixed quality rubric; `specs/021-quality-plan/plan.md` the current quality plan.
