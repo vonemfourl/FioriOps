@@ -64,7 +64,8 @@ async function exercise(api) {
   assert.equal(api.profiles().length, 1);
   assert.ok(!JSON.stringify(api.profiles()).includes(pass));
   await exec("manage", 0, "Delete", "Continue");
-  assert.equal(api.profiles().length, 0);
+  // Once seen to fail in CI (run 49895136548) with nothing logged: show why.
+  assert.equal(api.profiles().length, 0, JSON.stringify(errors));
   await exec("test");
   assert.match(errors.pop(), /Add a connection/);
   await exec(

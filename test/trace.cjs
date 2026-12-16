@@ -24,7 +24,12 @@ function trace(ed, root, seen = [], profile = { url: "\0" }) {
       )
       .replace(/ in \d+(\.\d+)? ?m?s\b/g, " in <ms>")
       // Simulated request numbers carry the time they were made.
-      .replace(/\bSIMK\d{13}\b/g, "SIMK<time>");
+      .replace(/\bSIMK\d{13}\b/g, "SIMK<time>")
+      // Windows paths below a cleaned folder read as on Linux.
+      .replace(
+        /(<(?:root|workspace|tmp)>)((?:\\[^\s\\'",;)]+)+)/g,
+        (_, at, p) => at + p.replace(/\\/g, "/"),
+      );
   const rows = (list) =>
     list.map((r) => ({
       label: clean(r.label),
