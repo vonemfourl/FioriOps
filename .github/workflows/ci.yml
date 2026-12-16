@@ -27,3 +27,22 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: bash factory/checks.sh
         shell: bash
+  # The editor host test (test/host.cjs) in a downloaded stable VS Code under
+  # a virtual display. Locally test/run.cjs never downloads: CODE_BIN names
+  # an installed editor; here the download is this job's explicit step.
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx tsc
+      - name: Download VS Code
+        run: |
+          echo "CODE_BIN=$(node -e "require('@vscode/test-electron').downloadAndUnzipVSCode('stable').then(p => console.log(p))")" >> "$GITHUB_ENV"
+      - run: xvfb-run -a npm run host
