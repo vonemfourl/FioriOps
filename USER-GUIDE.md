@@ -34,7 +34,9 @@ Add a connection with **Add SAP Connection** and check it with **Test SAP Connec
 1. **System.** Select the connection.
 2. **BSP application.** Enter an existing name, or a new one to create the application. A new application also needs a description.
 3. **Package.** An existing application keeps its package. For a new one, choose `$TMP` for local development, a package you used before, **Enter package name…** or **Search packages on SAP…**.
-4. **Transport request.** Needed when you deploy to a transportable package. Choose one of your modifiable requests, enter a number, or choose **Create new transport request…**. If the application is already recorded in an open request, FioriOps uses that request.
+4. **Transport request.** Needed when you deploy to a transportable package. FioriOps asks for it only after the preview of the plan, when files are to be uploaded: a preview, a plan with conflicts or a plan with nothing to upload never creates a request. Choose one of your modifiable requests, enter a number, or choose **Create new transport request…**. If the application is already recorded in an open request, FioriOps uses that request.
+
+Transport deployment is experimental: it is tested against SAP service mocks and in Simulation, not yet on a real system.
 
 FioriOps never releases a transport request. After the first deployment, check in SE09 or SE10 that the request contains your objects, and release it there when you are ready.
 
@@ -45,18 +47,21 @@ FioriOps never releases a transport request. After the first deployment, check i
 | Group | Meaning |
 | --- | --- |
 | Upload | New or different files that will be uploaded |
-| Conflicts | Files that were changed on SAP since your last deployment |
+| Conflicts | Files that were changed on SAP since your last deployment. They are not uploaded unless you deploy Full |
 | Kept on SAP | Files that exist only on SAP. They are never deleted |
-| Unchanged | Files that are the same on both sides |
+| Unchanged | Files that are the same on both sides now, including files you changed that SAP already has |
+| Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed |
 
-Select **Deploy … files** in the message to continue with the same target. Nothing is uploaded until you confirm the summary.
+Select **Deploy … files** in the message or in **Changes to Deploy** to deploy exactly what the preview listed. If anything changed since the preview (a file on SAP, a local file, the target, the source or the build), FioriOps uploads nothing and says "The deployment plan changed. Review the files again." Nothing is uploaded until you confirm the summary.
 
 ### Full or incremental
 
 - **Deploy Changed Files (Incremental)** uploads the files that differ. If there are conflicts, it uploads nothing. Pull the SAP version, or deploy Full to overwrite it.
 - **Deploy All Files (Full)** uploads every file and overwrites the versions on SAP, conflicts included. **Review Conflicts** in the confirmation stops the deployment and shows the files.
 
-**The first incremental deployment to an existing application** has no earlier deployment to compare with. It uploads every file that differs from SAP, including files a colleague changed. Review the list before you confirm.
+**The first incremental deployment to an existing application** has no earlier deployment to compare with. It uploads every file that differs from SAP, including files a colleague changed. Review the list before you confirm. Started from the preview's **Deploy … files** button, it uploads only if SAP still holds what the preview showed.
+
+An application imported with **Import BSP Application from SAP** keeps the state of the import as its baseline, also when you open it in a new window or add it to the workspace.
 
 If your files already match SAP, **Use SAP Version as Baseline (No Upload)** records that state as your last deployment without uploading anything.
 
@@ -65,7 +70,7 @@ If your files already match SAP, **Use SAP Version as Baseline (No Upload)** rec
 1. FioriOps builds `Component-preload.js` with your project's UI5 tooling.
 2. It reads each file again immediately before writing, and stops if the file was changed on SAP.
 3. It uploads the files one at a time and reads each one back. `Component-preload.js` is always last.
-4. It checks the complete application and marks the deployment **Verified**.
+4. It checks the complete application and marks the deployment **Verified**. Verified means every uploaded file was read back from SAP and matched yours. It does not check the contents of the transport request, the application index or that the application starts.
 5. It asks SAP to recalculate the [application index](#application-index).
 
 Text files are stored on SAP as page fragments, and images, fonts and other binary files as MIME objects. Differences in line endings are ignored.

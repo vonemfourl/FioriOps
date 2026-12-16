@@ -1,0 +1,63 @@
+diff --git a/README.md b/README.md
+index a195e3c..d637c59 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,7 @@
+ 
+ FioriOps compares your project with the version on SAP, shows you exactly what will change, and uploads only the files that differ. Every uploaded file is read back and compared with your file.
+ 
+-> **Preview release.** The clips below are recorded in Simulation. Automated tests use local SAP service mocks. Live SAP compatibility and transport recording have not yet been confirmed on a real system. Start with Simulation. For a live evaluation, use a disposable application on a development system. Deployments have no automatic rollback. Deployment to transportable packages is experimental.
++> **Preview release.** The clips below are recorded in Simulation. Automated tests use local SAP service mocks. Live SAP compatibility and transport recording have not yet been confirmed on a real system. Start with Simulation. For a live evaluation, use a disposable application on a development system. Deployments have no automatic rollback. Live deployment is only for local objects (package `$TMP`) until deployment with transport requests has passed its live test.
+ 
+ **Why FioriOps**
+ 
+@@ -150,7 +150,7 @@ In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**
+ - **Sign-in:** SAP user name and password only. Outbound proxies are not supported.
+ - **Full deployments overwrite.** Deploy All Files (Full) replaces every file, including files changed on SAP. The first incremental deployment to an existing application replaces every file that differs. Review the preview before you confirm.
+ - **Nothing is deleted on SAP.** Files you remove locally stay on SAP and are listed under **Kept on SAP**. There is no rollback.
+-- **Transports:** experimental, tested against mocks only. FioriOps does not release requests. Release them in SE09 or SE10, and check there that the request holds your objects.
++- **Transports:** switched off. On SAP, FioriOps deploys only for local objects (package `$TMP`) until deployment with transport requests has passed its live test. Simulation shows the transport steps.
+ - **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
+ - **Import and pull** refuse files that local tools would run or read as configuration, such as `package.json` and `*.config.js`. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).
+ - **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. FioriOps checks every file before the first upload and names the ones it cannot deploy.
+diff --git a/package.json b/package.json
+index 05c61b3..4efabc7 100644
+--- a/package.json
++++ b/package.json
+@@ -11,7 +11,7 @@
+     "typescript": "5.9.3"
+   },
+   "displayName": "FioriOps",
+-  "description": "Deploy SAP Fiori and SAPUI5 apps to SAP ABAP systems from VS Code. Preview changes, upload only what changed, compare with SAP, resolve conflicts. Preview release: tested with Simulation and SAP service mocks; transport deployment is experimental.",
++  "description": "Deploy SAP Fiori and SAPUI5 apps to SAP ABAP systems from VS Code. Preview changes, upload only what changed, compare with SAP, resolve conflicts. Preview release: tested with Simulation and SAP service mocks; live deployment only for local objects ($TMP) until the transport test passes.",
+   "publisher": "keivi",
+   "license": "MIT",
+   "icon": "icon.png",
+diff --git a/src/cts.ts b/src/cts.ts
+index f0ba8fd..fdef0d9 100644
+--- a/src/cts.ts
++++ b/src/cts.ts
+@@ -31,7 +31,7 @@ const MAX_FIELD = 256;
+ export const MAX_CHECK_BYTES = 1024 * 1024;
+ // Release gate, open since 0.3.1 by owner decision (2026-12-16). Set
+ // this to false to refuse every change that needs a transport request. Not a setting.
+-export const TRANSPORT_DEPLOY: boolean = true;
++export const TRANSPORT_DEPLOY: boolean = false;
+ export const gated = (pkg: string) =>
+   "Transportable deployment is switched off in this build: package " +
+   pkg +
+diff --git a/test/sap.test.cjs b/test/sap.test.cjs
+index 12a3dce..80ea2e5 100644
+--- a/test/sap.test.cjs
++++ b/test/sap.test.cjs
+@@ -475,8 +475,8 @@ const GATED = {
+   message:
+     /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/,
+ };
+-test("release gate: the shipped constant is on and there is no setting for it", () => {
+-  a.equal(require("../out/cts").TRANSPORT_DEPLOY, true);
++test("release gate: the shipped constant is off and there is no setting for it", () => {
++  a.equal(require("../out/cts").TRANSPORT_DEPLOY, false);
+   const { contributes } = require("../package.json");
+   a.equal(contributes.configuration, undefined);
+   // The refusal is on the allowlist of messages shown to the user.

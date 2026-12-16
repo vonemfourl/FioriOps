@@ -85,3 +85,188 @@ test("preview, then a teammate changes SAP: the reviewed Deploy changes nothing"
       );
     });
 });
+
+/** Preview, change something, then press the tree's Deploy: nothing happens. */
+async function staleAfter(change) {
+  const { ed, root, st } = await setup();
+  await preview(ed, root);
+  const row = deployRow(ed);
+  const before = st.get(remoteKey);
+  await change({ ed, root, st });
+  const after = st.get(remoteKey);
+  ed.answers.push("Continue");
+  await ed.run(row.command, ...row.args);
+  a.deepEqual(st.get(remoteKey), after, "no file written");
+  a.equal(st.get("history", []).length, 0, "no deployment ran");
+  a.equal(st.get(key({ ...target }, root)), undefined, "no baseline");
+  a.ok(
+    ed.messages.some((m) => m.text.startsWith(STALE)),
+    JSON.stringify(ed.messages.map((m) => m.text)),
+  );
+  return { ed, before };
+}
+
+test("the reviewed Deploy refuses every change after the preview", async (t) => {
+  const edit =
+    (f) =>
+    async ({ st }) =>
+      st.update(remoteKey, f({ ...st.get(remoteKey) }));
+  await t.test("a file added on SAP", () =>
+    staleAfter(edit((r) => ({ ...r, "extra.js": "x" }))),
+  );
+  await t.test("a file deleted on SAP", () =>
+    staleAfter(
+      edit((r) => {
+        delete r["manifest.json"];
+        return r;
+      }),
+    ),
+  );
+  await t.test("a local edit", () =>
+    staleAfter(({ root }) =>
+      fs.promises.appendFile(
+        path.join(root, "webapp", "Component.js"),
+        "\n// edited\n",
+      ),
+    ),
+  );
+  await t.test("another target", () =>
+    staleAfter(async ({ st, root }) => {
+      await st.update("catalog", [
+        ...st.get("catalog"),
+        { label: "ZOTHER", description: "Other", pkg: "$TMP" },
+      ]);
+      await st.update("sel" + root, { ...st.get("sel" + root), bsp: "ZOTHER" });
+    }),
+  );
+  await t.test("another deployment source", () =>
+    staleAfter(async ({ st, root }) =>
+      st.update("sel" + root, { ...st.get("sel" + root), source: "dist" }),
+    ),
+  );
+  await t.test("an old notification after a newer preview", async () => {
+    const { ed, root, st } = await setup();
+    await preview(ed, root);
+    const old = notification(ed);
+    await ed.run("fdm.preview", { label: "", root });
+    a.equal(
+      ed.messages.filter((m) => /^Ready to deploy/.test(m.text)).length,
+      2,
+    );
+    ed.answers.push("Continue");
+    await ed.click(old, old.buttons[0]);
+    a.equal(st.get("history", []).length, 0);
+    a.ok(ed.messages.some((m) => m.text.startsWith(STALE)));
+  });
+});
+
+test("an unchanged review deploys once; its button is then used up", async () => {
+  const { ed, root, st } = await setup();
+  await preview(ed, root);
+  const row = deployRow(ed);
+  const local = digest(
+    fs.readFileSync(path.join(root, "webapp", "Component.js")),
+  );
+  ed.answers.push("Continue");
+  await ed.run(row.command, ...row.args);
+  a.equal(ed.answers.length, 0);
+  a.equal(st.get(remoteKey)["Component.js"], local);
+  a.equal(st.get("history")[0].result, "Verified");
+  await ed.run(row.command, ...row.args);
+  a.equal(st.get("history").length, 1, "the second press deploys nothing");
+  a.ok(ed.messages.some((m) => m.text.startsWith(STALE)));
+});
+
+test("Deploy from the Command Palette still compares directly and says it overwrites", async () => {
+  const { ed, root, st } = await setup();
+  await preview(ed, root);
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "Component.js": "teammate-2",
+  });
+  ed.answers.push(0, "Simulation", 0, "$TMP", BSP, "Incremental", "Continue");
+  await ed.run("fdm.deploy");
+  a.equal(ed.answers.length, 0);
+  const confirm = ed.messages.find((m) => m.detail && m.text.startsWith("Run"));
+  a.match(confirm.detail, /Files that differ are overwritten/);
+  a.equal(st.get("history")[0].result, "Verified");
+});
+
+test("Simulation, transportable package: Preview creates no request; Deploy asks for it after the plan", async () => {
+  const { ed, root, st } = await setup();
+  ed.answers.push("Simulation", 0, "ZFIORI", "New BSP", "ZNEW", "New app");
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.answers.length, 0);
+  a.ok(!ed.asked.some((q) => /transport/i.test(q.title)), "no request asked");
+  a.equal(st.get("requests", []).length, 0);
+  ed.answers.push("Create simulated request", "Demo", "Continue", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages.map((m) => m.text)));
+  const [h] = st.get("history");
+  a.equal(h.result, "Verified");
+  a.match(h.target.request, /^SIMK/);
+  a.equal(st.get("requests").length, 1);
+});
+
+test("a file that cannot be uploaded stops the run before any request or write", async () => {
+  const { ed, root, st } = await setup();
+  // Valid files first, the empty one last in the upload order.
+  fs.writeFileSync(path.join(root, "webapp", "zz-empty.txt"), "");
+  ed.answers.push("Simulation", 0, "ZFIORI", "New BSP", "ZBAD", "Bad app");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, "no request or confirmation asked");
+  a.equal(st.get("requests", []).length, 0);
+  a.equal(st.get("history", []).length, 0);
+  a.ok(
+    ed.messages.some((m) =>
+      /^Some files cannot be uploaded: zz-empty\.txt \(empty\)/.test(m.text),
+    ),
+  );
+  a.equal(ed.rows()[0].label, "Cannot deploy");
+});
+
+test("an import's baseline reaches the folder's other workspace, and a teammate's edit then blocks", async () => {
+  const { ed, root, st } = await setup();
+  const { hash } = require("../out/build");
+  // As an import in another window records it: SAP's files at the import.
+  await ed.ctx.globalState.update("handoff" + hash(fs.realpathSync(root)), {
+    ...target,
+    index: st.get(remoteKey),
+    ts: Date.now(),
+  });
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "Component.js": "teammate-2",
+  });
+  await preview(ed, root);
+  a.ok(st.get(key(target, root)), "the imported baseline is used");
+  a.equal(
+    ed.ctx.globalState.keys().filter((k) => k.startsWith("handoff")).length,
+    0,
+  );
+  const rows = ed.rows();
+  a.match(rows[0].label, /changed on SAP/);
+  a.equal(
+    deployRow(ed),
+    undefined,
+    "nothing to deploy while the conflict stands",
+  );
+});
+
+test("an existing baseline is never replaced by an import's", async () => {
+  const { ed, root, st } = await setup();
+  const { hash } = require("../out/build");
+  const mine = { index: { "x.js": "1" }, build: "b" };
+  await st.update(key(target, root), mine);
+  await ed.ctx.globalState.update("handoff" + hash(fs.realpathSync(root)), {
+    ...target,
+    index: {},
+    ts: Date.now(),
+  });
+  await preview(ed, root);
+  a.deepEqual(st.get(key(target, root)), mine);
+  a.equal(
+    ed.ctx.globalState.keys().filter((k) => k.startsWith("handoff")).length,
+    0,
+  );
+});

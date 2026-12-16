@@ -90,7 +90,8 @@ function editor(folder, global = new Memento()) {
     trees = {};
   const answer = (kind, title, items) => {
     asked.push({ kind, title });
-    if (!answers.length) throw Error("No scripted answer for " + kind + ": " + title);
+    if (!answers.length)
+      throw Error("No scripted answer for " + kind + ": " + title);
     const a = answers.shift();
     return typeof a === "function" ? a(items, title) : a;
   };
@@ -168,7 +169,9 @@ function editor(folder, global = new Memento()) {
       findFiles: async (include) => {
         const files = walk(folder).map((p) => p.split(path.sep).join("/"));
         const want = include.replace(/^\*\*\//, "");
-        return files.filter((p) => p.endsWith("/" + want)).map((p) => Uri.file(p));
+        return files
+          .filter((p) => p.endsWith("/" + want))
+          .map((p) => Uri.file(p));
       },
       registerTextDocumentContentProvider: () => ({ dispose() {} }),
       updateWorkspaceFolders: () => true,

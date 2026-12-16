@@ -32,4 +32,6 @@ The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) is still
 2. Run the eleven scenarios. After each deployment check the request in SE09 or SE10: the BSP application and its files are recorded in it.
 3. Record in `TEST-RESULTS.md`: SAP_BASIS and SAP_UI versions, the date, the outcome of every scenario, every refusal SAP gave, and the FioriOps output log without host and user names.
 
-Until that record exists, README, user guide and listing say that transport deployment was not run on a real system. If a scenario fails, set the constant back to `false` and release that.
+Until that record exists, README, user guide and listing say that transport deployment was not run on a real system. If a scenario fails, set the constant back to `false` and release that: `specs/020-reliability-0.3.3/close-transport-gate.patch` holds that change with its listing wording, and `test/package.test.cjs` checks that it still applies.
+
+Since 0.3.3 a transport request is chosen or created only after the plan, when files are to be uploaded. Add to the scenarios: a Preview and a plan with only conflicts create no request; a request created and then not used (cancel at the confirmation) is reported as empty.

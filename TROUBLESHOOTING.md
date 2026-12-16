@@ -34,6 +34,7 @@ Run **FioriOps: Show FioriOps Log** to see the details of the last run.
 | BSP … belongs to package … | The application exists in another package. Choose that package. |
 | Package … was not found on SAP | Check the name in SE80, or choose **Search packages on SAP…**. |
 | Transportable deployment is switched off in this build | You have version 0.3.0 or earlier. Update the extension. |
+| Transport request … was created for this deployment, but no file was uploaded into it | The deployment stopped after the request was created. Deploy again into the same request, or delete the empty request in SE09 or SE10. |
 
 ## Deployment
 
@@ -41,6 +42,8 @@ Run **FioriOps: Show FioriOps Log** to see the details of the last run.
 | --- | --- |
 | Conflict | The file was changed on SAP. Compare it, then pull the SAP version or deploy Full to overwrite it. |
 | Remote changed. Preview again. | Someone changed the application after your preview. Run the preview again. |
+| The deployment plan changed. Review the files again. | Something changed between the preview and **Deploy … files**: a file on SAP or in your project, the target, the source or the build. Nothing was sent. Select **Preview Again**. |
+| Some files cannot be uploaded | The named files are empty or larger than 16 MiB as stored on SAP. Add content to an empty file or remove it; leave large files out with `exclude` in `fdm.config.json`. Nothing was sent. |
 | Upload interrupted | Run **Retry Interrupted Deployment** with the same target. |
 | Cancelled: … files were uploaded | The uploaded files stay on SAP. Choose **Continue Deployment** to upload the rest. |
 | Cancel does not stop at once | The current file is finished and checked first. |

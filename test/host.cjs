@@ -99,21 +99,22 @@ async function exercise(api) {
       require("path").resolve(__dirname, "../evidence/simulation.png"),
     ]);
   }
-  await exec("incremental", 0, 0, 0, 0, 0, 1);
+  await exec("incremental", 0, 0, 0, 0, 0);
   assert.ok(
     notices.some((s) => s.includes("up to date")),
     JSON.stringify({ notices, errors, warnings }),
   );
   assert.equal(api.history().length, 1);
   // Remaining commands: root, target, source (0 = source files, 1 = build
-  // files), package, BSP, request (+ mode/confirm).
-  await exec("preview", 0, 0, 0, 0, 0, 1);
-  await exec("deploy", 0, 0, 0, 0, 0, 1, "Preview");
-  await exec("reconcile", 0, 0, 0, 0, 0, 1, "Continue");
+  // files), package, BSP (+ mode/confirm). The transport request is asked
+  // only once a plan writes something (0.3.3).
+  await exec("preview", 0, 0, 0, 0, 0);
+  await exec("deploy", 0, 0, 0, 0, 0, "Preview");
+  await exec("reconcile", 0, 0, 0, 0, 0, "Continue");
   await exec("retry", 0, 0, 0, 0, 0);
   // Build files for the same target: the preview lists the built files and
   // nothing is deployed.
-  await exec("preview", 0, 0, 1, 0, 0, 1);
+  await exec("preview", 0, 0, 1, 0, 0);
   assert.ok(
     api.views[2].rows.some((r) =>
       r.children?.some((c) => c.label === "Component-dbg.js" && !c.command),

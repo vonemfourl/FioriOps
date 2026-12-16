@@ -116,6 +116,18 @@ test("listing metadata", () => {
   a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
   a.match(pkg.description, /Preview release/);
   a.match(pkg.description, /mocks/);
+  // The closed state is prepared as a patch for the owner (spec 020): it
+  // applies to this tree and carries the closed-gate wording.
+  const patch = read("specs/020-reliability-0.3.3/close-transport-gate.patch");
+  a.match(patch, /^\+export const TRANSPORT_DEPLOY: boolean = false;$/m);
+  a.match(patch, /^\+.*only for local objects \(package `\$TMP`\)/m);
+  a.match(patch, /^\+  "description": .*\(\$TMP\)/m);
+  if (require("../out/cts").TRANSPORT_DEPLOY)
+    require("node:child_process").execFileSync("git", [
+      "apply",
+      "--check",
+      "specs/020-reliability-0.3.3/close-transport-gate.patch",
+    ]);
   if (!require("../out/cts").TRANSPORT_DEPLOY) {
     a.match(pkg.description, /\$TMP/);
     a.match(readme, /only for local objects \(package `\$TMP`\)/);

@@ -1,5 +1,15 @@
 # Change log
 
+## Unreleased (proposed 0.3.3)
+
+- **Deploy exactly what you previewed.** The **Deploy … files** button of a preview now uploads only if nothing changed since the preview: not on SAP, not in your project, not the target, source or build. Otherwise nothing is sent and you are asked to review again. Before, a first deployment to an existing application could overwrite a colleague's change made after the preview.
+- **Checks before anything is written.** Empty files and files too large to read back are named before the first upload, and nothing is sent.
+- **Transport requests are chosen after the plan.** A preview, a plan with conflicts or a plan with nothing to upload never creates a request. A request created for a deployment that then stops is reported as empty.
+- **A more accurate Changes to Deploy.** A file changed only on SAP is listed only under Conflicts. A file deleted on both sides is no longer listed as kept on SAP. An application that already matches SAP uploads nothing, `Component-preload.js` included.
+- **Imported applications keep their baseline** when opened in a new window or added to the workspace.
+- **Pull keeps file permissions** of the files it replaces.
+- **Clear test status.** The listing says again that the clips are recorded in Simulation, that tests use SAP service mocks, that transport deployment is experimental, and what "Verified" covers.
+
 ## 0.3.2 • 2026-12-16
 
 - TypeScript applications: if you choose source files, FioriOps now tells you to choose build files instead.
