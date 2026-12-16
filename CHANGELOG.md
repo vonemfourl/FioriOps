@@ -3,6 +3,9 @@
 ## 0.3.1 • unreleased
 
 - **Deployment to transportable packages is switched on** (owner decision, 2026-12-16). A transportable package asks for one of your modifiable transport requests, or creates one after a confirmation, and every write carries the request. Until 0.3.0 this was refused. It is covered by automated tests against local mocks and by Simulation only; it has not been run on a real SAP system, and `TEST-RESULTS.md` says so. The extension never releases a request. After the first deployment check in SE09 or SE10 that the objects are in the request.
+- README and user guide now state the live check of 0.3.0 (text and binary storage on one system, `TEST-RESULTS.md`).
+- **Add SAP Connection guides you.** Eight numbered boxes, each with an example (`https://sap.example.com:44300`, `100`, …) and a check while you type, so a wrong address or client is caught in its own box instead of after the password. The empty **SAP Connections** view says what you need and points to Simulation.
+- **Shorter listing.** The introduction is a short description and a status table; the demo clips recorded in Simulation are removed until clips recorded against a real SAP system replace them.
 - The listing description no longer says that transport support is switched off.
 - A fifth demo clip, recorded in Simulation: deploy into a transport request.
 

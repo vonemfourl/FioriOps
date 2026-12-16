@@ -105,8 +105,8 @@ test("listing metadata", () => {
     a.match(pkg.description, /\$TMP/);
     a.match(read("README.md"), /only for local objects \(package `\$TMP`\)/);
   } else {
-    a.match(pkg.description, /mocks and Simulation only/);
-    a.match(read("README.md"), /never on a real system/);
+    a.match(pkg.description, /tested against mocks only/);
+    a.match(read("README.md"), /never on a real system yet/);
   }
 });
 

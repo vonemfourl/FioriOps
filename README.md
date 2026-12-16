@@ -2,49 +2,21 @@
 
 **Build. Sync. Deploy.** Intelligent source-based deployment and transport management for SAP Fiori.
 
-Deploy SAP Fiori and SAPUI5 applications from VS Code to an SAP ABAP system. The application is stored as a BSP application in the SAPUI5 ABAP repository, file by file, through the ADT UI5 filestore: you see which files would be uploaded before anything is written, and an incremental deployment uploads only the files that differ.
+Deploy SAP Fiori and SAPUI5 applications from VS Code to an SAP ABAP system, file by file. FioriOps shows which files would change before anything is written, uploads only the files that differ, stops when a file was changed on SAP since your last deployment, and reads every uploaded file back to verify it.
 
-This extension is an independent project. It is not affiliated with, sponsored by or endorsed by SAP SE. SAP, SAP Fiori, SAPUI5 and ABAP are trademarks or registered trademarks of SAP SE.
+| What                                                       | Status                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| Deploy to local objects (`$TMP`)                           | Run on one SAP system (one release)                               |
+| Deploy to a transportable package with a transport request | New in 0.3.1. Tested against mocks only, never on a real system yet |
+| Sign-in                                                    | SAP user name and password. No SSO, no client certificates          |
 
-> **Preview release.** Live deployment to local objects (package `$TMP`) was run against one SAP system. Deployment to a transportable package with a transport request is switched on since 0.3.1, but has only been tested against local mocks and in Simulation, never on a real system: try it first on a development system with a package and a request you can throw away. Sign-in is by SAP user name and password only. An earlier build was run against one SAP system (incremental deployment, conflict, interruption and retry on an existing application). Not yet run on a real system with this version: creating a new BSP application through the extension, a whole deployment with text files stored in text mode, and the current sign-in handling. If you deploy with it you are among the first, so use an application you can throw away. See [What has been tested](#what-has-been-tested-and-how) and [Known limits](#known-limits).
+Try it on a development system first. FioriOps never deletes files on SAP and never releases a transport request. Details: [What has been tested](#what-has-been-tested-and-how) and [Known limits](#known-limits).
 
-**Who this version is for:** developers who deploy to a sandbox or development system and want to see and control each file. Deployment into a transport request is new and not yet proven on a real system, so this version does not yet replace your deployment to quality or production systems.
+FioriOps is an independent project. It is not affiliated with, sponsored by or endorsed by SAP SE. SAP, SAP Fiori, SAPUI5 and ABAP are trademarks or registered trademarks of SAP SE.
 
-## See it in action
+## When to use something else
 
-Four short clips of the main features, recorded in Simulation with a sample project. No SAP system is shown.
-
-### Preview before you deploy
-
-![Choose the target and the app, then check the list of files before anything is written](docs/demo/preview-before-you-deploy.gif)
-
-_Choose the target, the package and the application, then check the list of files. Nothing has been sent yet._
-
-### Deploy and verify
-
-![One confirmation, then every file is written and read back: deployed and verified](docs/demo/deploy-and-verify.gif)
-
-_One confirmation, then each file is written and read back: deployed and verified._
-
-### Deploy only what changed
-
-![After editing one file, the preview lists only the two files that differ](docs/demo/only-what-changed.gif)
-
-_Edit one file after a deployment: the preview lists the 2 files that differ, the other 10 stay untouched._
-
-### Compare with the copy on SAP
-
-![A side-by-side comparison of the local file with its copy on the simulated SAP system](docs/demo/compare-with-sap.gif)
-
-_Open any changed file next to its copy on the system before you deploy it (here the simulated system)._
-
-The clips are cut from two longer walkthroughs; those are in the repository under `docs/demo` as video files.
-
-## Why use it, and when not to
-
-**Use it for** a file-level preview before anything is sent, upload of only the files that differ, a conflict stop when a file changed on SAP since your last deployment, side-by-side comparison with SAP, pulling single files back, a readback of every uploaded file, and a practice target (Simulation) that needs no SAP system.
-
-**Keep your current tooling (for example SAP Fiori tools deployment or a command-line deployer) for** releasing transport requests (the extension never releases one), SSO or certificate sign-in, command-line or pipeline deployment (this is an editor extension only), ZIP upload through the OData repository service, and deleting files on SAP. The extension reads the target named in `ui5-deploy.yaml` only as proposals for its own dialog (see [Features](#features)); it does not read `.nwabaprc`, does not run the deployment that file configures, and does not recalculate the SAPUI5 application index, so the Launchpad may show the previous version of an application for a while.
+Use SAP Fiori tools or a command-line deployer for: releasing transport requests, SSO or certificate sign-in, CI pipelines, ZIP upload through the OData repository service, deleting files on SAP, and recalculating the SAPUI5 application index (the Launchpad may show the previous version for a while). FioriOps reads `ui5-deploy.yaml` only to pre-fill its own dialog.
 
 ## Requirements
 
@@ -63,7 +35,7 @@ The clips are cut from two longer walkthroughs; those are in the repository unde
 
 ### Against an SAP system
 
-4. Run **FioriOps: Add SAP Connection** and enter:
+4. Run **FioriOps: Add SAP Connection** (also the button in the **SAP Connections** view). Eight numbered boxes ask, each with an example, and check what you type before you go on. Nothing is sent to SAP while you add it:
    - a display name;
    - the HTTPS address of the system, without a path or trailing slash, for example `https://sap.example.com:44300`;
    - the three-digit SAP client;
@@ -87,7 +59,7 @@ The **FioriOps** icon in the Activity Bar opens four views: **Applications** (yo
 - **Conflicts.** After a deployment that ended verified, the extension remembers what it uploaded. A file that differs from yours and changed on SAP since then is a conflict. While there is one, an incremental deployment uploads nothing: pull the SAP version, or deploy Full to overwrite it. Some runs overwrite such files; see [Known limits](#known-limits).
 - **Conditional writes with readback.** Every update carries the ETag of the copy that was read in this run, so that SAP can refuse the update when the file changed in the meantime. Every uploaded file is read back and compared. What has been confirmed of the refusal on a real system is under [Known limits](#known-limits).
 - **Nothing is deleted on SAP.** Files that exist only on SAP are listed as kept. Transport requests are never released.
-- **Text and binary storage.** Text files are created in text mode and images and fonts as binary objects, decided by file extension and a UTF-8 check. Not yet confirmed for a whole deployment on a real system; see [Known limits](#known-limits).
+- **Text and binary storage.** Text files are created in text mode and images and fonts as binary objects, decided by file extension and a UTF-8 check. Recorded on one system with the published 0.3.0 package: new text files in text mode, a PNG as binary, updates that kept each file's mode; see [Known limits](#known-limits).
 - **Source files or build files.** Upload the files in `webapp/` (except those named under [File policy](USER-GUIDE.md#file-policy)) plus the generated Component-preload.js, or the output of the project's own `ui5 build`. From build files, TypeScript files are never uploaded; from source files, `.ts` files in `webapp/` are uploaded like any other file, so use build files for a TypeScript project. See [the user guide](USER-GUIDE.md#source-files-or-build-files).
 - **Compare with SAP.** Open a changed or conflicting file side by side with its copy on SAP (read-only). See [the user guide](USER-GUIDE.md#compare-a-file-with-sap).
 - **Pull single files from SAP.** Take the SAP version of a conflicting file, or a file that exists only on SAP, into your project, after a confirmation that lists the local paths. Reads only on SAP. See [the user guide](USER-GUIDE.md#pull-a-file-from-sap).
@@ -104,6 +76,7 @@ The **FioriOps** icon in the Activity Bar opens four views: **Applications** (yo
 | Area                                                                                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Live deployment of source files to `$TMP`: incremental, unchanged, conflict, interruption and retry | Run with an earlier build (before text-mode storage, Compare, Pull and Cancel) against one SAP system: one release, one UI release, user name and password. Most runs called the deployment code from a script, not through the dialog; the interruption was a simulated network failure. Through the dialog, one incremental deployment after an import was run in the editor, with the confirmations answered by the test program. Sign-in, cookie and file-name handling changed since then and have not been run against SAP. The files in these runs were stored in binary mode; this version stores text files in text mode. |
+| Text and binary storage with the published 0.3.0 package: create, update, unchanged run in `$TMP`   | Run against the same system on 2026-12-15 with the engine of the published package, driven by a script and not through the dialogs: 5 and 4 files written, all Verified, third run up to date.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Creating a new BSP application and its folders                                                      | Recorded on that system with single requests, not through the extension's deployment code. Through the dialog: Simulation only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Import from SAP                                                                                     | Run against the same system with the earlier build (read-only).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Deployment of build files, Compare with SAP, Pull, Cancel, launch options, `fdm.config.json` target | Automated tests against local mocks, and Simulation. You would be the first to use these against a real system. A real TypeScript project has not been run. Pull has not been tested on Windows.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -158,7 +131,7 @@ Read the log, the history and a diagnostics report before you share them. Delete
 - **Tested on one SAP system only**, see the table above.
 - **When files changed on SAP are overwritten.** Three kinds of run upload over a file that someone else changed on SAP, after the confirmation: Deploy All Files (Full); an incremental deployment to an existing BSP application when the extension has no record for this project folder and application (no deployment ended verified, no import, no Use SAP Version as Baseline); and a retry in the same situation. In the last two the files are compared directly with SAP, nothing is shown as a conflict and every file that differs is uploaded. Compare the files listed for upload first.
 - **The refusal of a stale update is confirmed for binary storage only.** On the tested system SAP refused an outdated update of a file stored in binary mode (HTTP 412). For a file stored in text mode, which is how this version stores text files, the one recorded attempt was accepted (HTTP 200). The file's ETag had not changed after the write before it, so the attempt does not show whether SAP protects text-mode files; treat it as unconfirmed. The extension also reads each file again immediately before it writes and stops when it changed.
-- **Text-mode storage is confirmed for one test file only.** On the tested system a text file was created in text mode and SAP converted LF to CRLF. Not yet confirmed on a real system: a whole deployment in text mode, updates of text-mode files, and how SE80 shows them. Automated tests against mocks cover the requests.
+- **Text-mode storage is confirmed on one system, for a few files.** With the published 0.3.0 package three new text files were created in text mode (SAP stores them with CRLF), one PNG as binary, and two text-mode files and one file stored as binary were updated and kept their mode; every run ended Verified. Not yet confirmed on a real system: how SE80 shows the files, and SAP's answer when a file's mode is changed.
 - **Import and pull refuse some applications.** A BSP application that holds a file local tools would read as configuration or code is not imported at all, and such a file cannot be pulled: a name starting with a dot (an import leaves `.Ui5Repository…` files at the top on SAP and reports them), `node_modules`, `package.json`, `ui5*.yaml`, a second `webapp/manifest.json` or a `*.config.js` module (also `.cjs`, `.mjs`, `.ts`). There is no override. An application deployed with this extension can be affected, because a deployment uploads `*.config.js` modules and nested manifests. A pull takes at most 20 files and 64 MiB at once.
 - **Empty files.** A 0-byte file cannot be uploaded. A live deployment that contains one stops at that file, with the files before it already uploaded. Simulation does not show this.
 - **No deletion, no rollback, no transport release.** Files removed locally stay on SAP. A cancelled or interrupted deployment leaves the files that were already uploaded; until you continue, the application may run new files with the previous Component-preload.js.

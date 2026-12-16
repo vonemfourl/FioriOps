@@ -314,3 +314,30 @@ test("the package search answer is parsed in linear time (SA-04)", () => {
     /^Error: Response too large$/,
   );
 });
+
+test("Add SAP Connection: each field says what it lacks while it is typed", () => {
+  const { fieldError } = require("../out/session");
+  a.equal(fieldError("url", "https://sap.example.com:44300"), undefined);
+  a.equal(fieldError("url", "https://sap.example.com"), undefined);
+  for (const x of [
+    "sap.example.com:44300",
+    "http://sap.example.com:44300",
+    "https://sap.example.com:44300/",
+    "https://sap.example.com:44300/sap/bc/gui",
+    "https://user:pw@sap.example.com",
+    "",
+  ])
+    a.match(fieldError("url", x), /^Like https:\/\/sap\.example\.com:44300/, x);
+  a.equal(fieldError("client", "100"), undefined);
+  for (const x of ["10", "1000", "abc", ""])
+    a.equal(fieldError("client", x), "Three digits, for example 100", x);
+  a.equal(fieldError("user", "DEVELOPER"), undefined);
+  a.ok(fieldError("user", "a:b"));
+  a.ok(fieldError("user", " "));
+  a.equal(fieldError("timeout", "15000"), undefined);
+  for (const x of ["999", "120001", "x", ""]) a.ok(fieldError("timeout", x), x);
+  a.equal(fieldError("name", "DEV 100"), undefined);
+  a.equal(fieldError("name", "  "), "Required");
+  // A password with a colon passes: it is checked as "name", only for presence.
+  a.equal(fieldError("name", "pa:ss"), undefined);
+});

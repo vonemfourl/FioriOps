@@ -11,7 +11,7 @@
     "typescript": "5.9.3"
   },
   "displayName": "FioriOps",
-  "description": "Build. Sync. Deploy. Intelligent source-based deployment and transport management for SAP Fiori, from VS Code to an SAP ABAP system: local objects ($TMP) or a transportable package with a transport request. Transport deployment is new and tested against mocks and Simulation only.",
+  "description": "Deploy SAP Fiori and SAPUI5 apps from VS Code to an SAP ABAP system, file by file: preview, upload only what changed, conflict check, readback. Transport deployment is new in 0.3.1 and tested against mocks only.",
   "publisher": "keivi",
   "license": "MIT",
   "icon": "icon.png",
@@ -324,7 +324,7 @@
       },
       {
         "view": "fdm1",
-        "contents": "Connect to an SAP system to preview, deploy and import BSP applications. Your password is kept in VS Code secret storage.\n[Add SAP Connection](command:fdm.add)"
+        "contents": "Connect to an SAP system to preview, deploy and import BSP applications. You need the system's HTTPS address (for example https://sap.example.com:44300), the client, your SAP user name and password. The password is kept in VS Code secret storage. Nothing is sent to SAP until you test, preview, deploy or import.\n[Add SAP Connection](command:fdm.add)\nNo system at hand? Choose Simulation when you preview or deploy: a practice target in this workspace."
       },
       {
         "view": "fdm2",

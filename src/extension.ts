@@ -61,7 +61,14 @@ import {
   uri,
 } from "./diff";
 import { collect, canPull, listing, patched, pullRows, write } from "./pull";
-import { Profile, SapSession, validate, message, discovery } from "./session";
+import {
+  Profile,
+  SapSession,
+  validate,
+  message,
+  discovery,
+  fieldError,
+} from "./session";
 import {
   Base,
   Index,
@@ -460,32 +467,98 @@ export function activate(ctx: v.ExtensionContext) {
       }
       if (action === "Refresh capabilities") return diagnose(p);
     }
+    // One box per field, numbered, with an example and a check while typing.
+    const title = (n: number) =>
+      (p ? "Edit SAP Connection" : "Add SAP Connection") + " (" + n + "/8)";
+    const step = async (
+      n: number,
+      field: keyof Profile,
+      prompt: string,
+      placeHolder: string,
+      value = "",
+      optional = false,
+      password = false,
+    ) => {
+      const x = required(
+        await w.showInputBox({
+          title: title(n),
+          prompt,
+          placeHolder,
+          value,
+          password,
+          ignoreFocusOut: true,
+          validateInput: (x) =>
+            optional && !x.trim() ? undefined : fieldError(field, x),
+        }),
+      );
+      return password ? x : x.trim(); // a password is taken as typed
+    };
     const next: Profile = {
       id: randomUUID(),
-      name: await input(
-        "Display name. Sign-in is by user name and password only; SSO and client certificates are not supported yet.",
+      name: await step(
+        1,
+        "name",
+        "A name for this system, shown in the list. Sign-in is by user name and password only; SSO and client certificates are not supported yet.",
+        "DEV 100 (development)",
         p?.name,
       ),
-      url: await input("HTTPS origin without trailing slash", p?.url),
-      client: await input("SAP client", p?.client),
-      sid: required(
-        await w.showInputBox({ prompt: "Optional SID", value: p?.sid }),
+      url: await step(
+        2,
+        "url",
+        "The system's HTTPS address, as in the browser for SAP GUI for HTML or the Launchpad, without the path.",
+        "https://sap.example.com:44300",
+        p?.url,
       ),
-      user: await input("Username", p?.user),
+      client: await step(
+        3,
+        "client",
+        "The SAP client you log on to.",
+        "100",
+        p?.client,
+      ),
+      sid: await step(
+        4,
+        "sid",
+        "Optional: the system ID, shown in the list only. Leave empty to skip.",
+        "DEV",
+        p?.sid,
+        true,
+      ),
+      user: await step(5, "user", "Your SAP user name.", "DEVELOPER", p?.user),
       timeout: Number(
-        await input("Timeout in ms", String(p?.timeout ?? 15000)),
+        await step(
+          6,
+          "timeout",
+          "How long to wait for one answer from SAP, in milliseconds.",
+          "15000",
+          String(p?.timeout ?? 15000),
+        ),
       ),
-      ca: required(
-        await w.showInputBox({
-          prompt: "Approved CA PEM file or blank for default trust",
-          value: p?.ca,
-        }),
+      ca: await step(
+        7,
+        "ca",
+        "Optional: a PEM file with your company's root certificate, if the system's certificate is not trusted by default. Leave empty to skip.",
+        "C:\\certs\\company-root.pem",
+        p?.ca,
+        true,
       ),
     };
     validate(next);
     await ctx.secrets.store(
       next.id,
-      await input("Password for " + next.url, "", true),
+      await step(
+        8,
+        "name",
+        "Password for " +
+          next.user +
+          " on " +
+          next.url +
+          ". Kept in VS Code secret storage, never in a file. Nothing is sent to SAP until you preview, deploy or import.",
+        "",
+        "",
+        false,
+        true,
+      ),
     );
     await g.update("connections", [
       next,

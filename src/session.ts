@@ -37,6 +37,29 @@ export function validate(p: Profile) {
     "Use HTTPS origin without trailing slash, three-digit client and timeout 1000–120000 ms",
   );
 }
+/** What a field of Add SAP Connection lacks, said while it is typed. */
+export function fieldError(field: keyof Profile, x: string) {
+  if (field === "url") {
+    let ok = false;
+    try {
+      ok = !!httpsOrigin(x);
+    } catch {} // a half-typed address is not a URL yet
+    return ok
+      ? undefined
+      : "Like https://sap.example.com:44300: HTTPS, host and port only, no path, no trailing slash";
+  }
+  if (field === "client")
+    return CLIENT_RE.test(x) ? undefined : "Three digits, for example 100";
+  if (field === "user")
+    return x.trim() && !x.includes(":")
+      ? undefined
+      : "Your SAP user name, without a colon";
+  if (field === "timeout")
+    return Number(x) >= 1000 && Number(x) <= 120000
+      ? undefined
+      : "A number from 1000 to 120000 (milliseconds)";
+  return x.trim() ? undefined : "Required";
+}
 export const discovery = "/sap/bc/adt/discovery",
   metadata = "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/$metadata";
 export type Reply = {
