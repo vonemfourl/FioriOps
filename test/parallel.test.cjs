@@ -556,7 +556,9 @@ test("import: parallel reads, progress counts 1 to N while files finish out of o
       fs.readFileSync(path.join(dir, "a", "webapp", ...rel.split("/")), "utf8"),
       text,
     );
-  a.equal(m.max, LIMIT);
+  // Parallel and within the limit. How many overlap depends on the machine
+  // (a slow CI runner once reached 5 of 6); reaching it is pinned above.
+  a.ok(m.max > 1 && m.max <= LIMIT, String(m.max));
   a.equal(m.log[1].alone, true);
   a.deepEqual(fileReads(m).sort(), names);
   a.notDeepEqual(

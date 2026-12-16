@@ -47,7 +47,16 @@ async function exercise(api) {
   async function exec(name, ...values) {
     answers.push(...values);
     await v.commands.executeCommand("fdm." + name);
-    assert.equal(answers.length, 0, JSON.stringify(errors));
+    // The connections too: a Delete once seemed undone a moment later.
+    assert.equal(
+      answers.length,
+      0,
+      JSON.stringify({
+        name,
+        errors,
+        connections: api.profiles().map((p) => p.name),
+      }),
+    );
   }
   const pass = require("crypto").randomUUID();
   await exec(
@@ -64,7 +73,8 @@ async function exercise(api) {
   assert.equal(api.profiles().length, 1);
   assert.ok(!JSON.stringify(api.profiles()).includes(pass));
   await exec("manage", 0, "Delete", "Continue");
-  // Once seen to fail in CI (run 49895136548) with nothing logged: show why.
+  // Seen twice in CI (runs 49895136548, 49902242623): the deleted
+  // connection was back, here or at the next command. Kept, with what it saw.
   assert.equal(api.profiles().length, 0, JSON.stringify(errors));
   await exec("test");
   assert.match(errors.pop(), /Add a connection/);
