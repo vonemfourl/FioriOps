@@ -1,0 +1,1 @@
+{"sap.app":{"type":"application","id":"demo.distapp","crossNavigation":{"inbounds":{"first":{"semanticObject":"SalesOrder","action":"display"},"second":{"semanticObject":"Other","action":"manage"}}}},"sap.ui5":{"rootView":{"viewName":"demo.distapp.view.Main","type":"XML"},"dependencies":{"libs":{"sap.m":{}}}}}

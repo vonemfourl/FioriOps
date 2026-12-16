@@ -2,6 +2,30 @@
 
 Windows 11 Pro, Node 24.22.1, npm 11.19.1, TypeScript 5.9.3, UI5 CLI 4.1.0. Editor host: Antigravity IDE (VS Code 1.107.0 base, Electron 39.2.3) through CODE_BIN. No VS Code download.
 
+## 0.3.3 candidate (spec 020) • 2026-12-16
+
+Linux 6.18 (cloud container), Node 22.23.5, npm 10.9.9, TypeScript 5.9.3, UI5 CLI from the locked dev dependencies. Baseline 0.3.2 at `97f93f8`. No editor host and no SAP system were available.
+
+| Command | Observed |
+| --- | --- |
+| npm ci --ignore-scripts | Clean install |
+| npm test at `97f93f8` (0.3.2) | 205 passed, 0 failed, 1 skipped (Windows-only junction test), as root with umask 0022 |
+| Regression test on 0.3.2 code (`test/commands.test.cjs`, first test) | Failed from both Deploy buttons (tree and notification): the teammate's second edit of `Component.js` on simulated SAP was overwritten with the local file. Reproduces the reported overwrite |
+| Pull mode test on 0.3.2 code | Failed: a 0640 file became 0600 under umask 0077 |
+| `bash factory/checks.sh` (lint, tsc, `npm test`, VSIX packaging and listing rules) | RESULT_GATE |
+| npm run package, `vsce ls` | Ships `out/*.js`, README, guides, change log, licence, icons and the six README clips; no tests, specs, patch or test harness |
+| npm run host | Not run: no desktop VS Code here. The scripted answers in `test/host.cjs` were changed to the new prompt order and are unverified. `test/commands.test.cjs` runs the registered commands in an in-memory editor (`test/vscode-fake.cjs`) instead |
+
+What the new tests cover, all against Simulation, loopback mocks or pure functions, never a real SAP system:
+
+- Deploy from a preview: refused after a change on SAP (edit, addition, deletion), a local edit, another target, another source, and for an old notification after a newer preview; zero writes, no history entry, no baseline. An unchanged review deploys once and its button is then void. A Command Palette deployment still compares directly and says that it overwrites.
+- Simulation with a transportable package: Preview asks for and creates no request; Full creates it after the plan. An empty file stops the run before any request or write.
+- Planner: conflicts only under Conflicts, files gone on both sides not kept, no preload upload when SAP already equals the project, a recorded build change still regenerates the preload, a preload changed on SAP uploaded only by Full.
+- Import baseline handed to another workspace store, a teammate's edit after the import then blocks; an existing baseline is never replaced.
+- Pull keeps the mode of a replaced file under umask 0022 and 0077, in child processes.
+
+Pending: the desktop editor run (Preview, both Deploy buttons, cancel, retry, import handoff through a real new window), Windows, and every live SAP check of `SAP-UAT-GUIDE.md` section D.
+
 ## Local gates
 
 | Command                                              | Observed                                                                                                                                                                                                                                                                           |
