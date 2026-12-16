@@ -85,6 +85,7 @@ function editor(folder, global = new Memento()) {
     running = new Set(),
     answers = [],
     asked = [],
+    cancel = {},
     messages = [],
     log = [],
     trees = {};
@@ -129,11 +130,20 @@ function editor(folder, global = new Memento()) {
     showErrorMessage: message("error"),
     showOpenDialog: async () => answer("open", ""),
     showTextDocument: async () => undefined,
-    withProgress: (_, task) =>
-      task(
-        { report() {} },
-        { isCancellationRequested: false, onCancellationRequested() {} },
-      ),
+    // With `cancel.after` set, Cancel counts as pressed once a progress
+    // has reported that many times (a deployment reports once per file).
+    withProgress: (_, task) => {
+      let reports = 0;
+      return task(
+        { report: () => void reports++ },
+        {
+          get isCancellationRequested() {
+            return cancel.after !== undefined && reports >= cancel.after;
+          },
+          onCancellationRequested() {},
+        },
+      );
+    },
     tabGroups: { all: [], close: async () => true },
   };
   const vscode = {
@@ -202,6 +212,7 @@ function editor(folder, global = new Memento()) {
     ctx,
     answers,
     asked,
+    cancel,
     messages,
     log,
     trees,

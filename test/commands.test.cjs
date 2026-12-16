@@ -294,3 +294,56 @@ test("a request created for a deployment that is then cancelled is reported as u
     JSON.stringify(ed.messages.map((m) => m.text)),
   );
 });
+
+test("Use SAP Version as Baseline: only when SAP holds exactly the local files", async () => {
+  const { ed, root, st } = await setup();
+  // SAP differs (Component.js): refused, no baseline.
+  ed.answers.push("Simulation", 0, "$TMP", BSP);
+  await ed.run("fdm.reconcile", { label: "", root });
+  a.equal(st.get(key(target, root)), undefined);
+  a.ok(ed.messages.some((m) => /cannot be used as the baseline/.test(m.text)));
+  // The same files on SAP: confirmed, then the baseline is SAP's index.
+  const { files } = await prepare(root, "webapp");
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "Component.js": digest(files.get("Component.js")),
+  });
+  ed.answers.push("Continue");
+  await ed.run("fdm.reconcile", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.deepEqual(st.get(key(target, root)).index, st.get(remoteKey));
+  a.equal(st.get("history", []).length, 0, "nothing was deployed");
+});
+
+test("Continue Deployment with nothing to continue says so and sends nothing", async () => {
+  const { ed, root, st } = await setup();
+  const before = st.get(remoteKey);
+  ed.answers.push("Simulation", 0, "$TMP", BSP);
+  await ed.run("fdm.retry", { label: "", root });
+  a.ok(
+    ed.messages.some(
+      (m) =>
+        m.text === "No interrupted or cancelled deployment for this target.",
+    ),
+  );
+  a.deepEqual(st.get(remoteKey), before);
+});
+
+test("Cancel after the first file: it stays, the rest is offered to continue", async () => {
+  const { ed, root, st } = await setup();
+  // deploy() reports once before the first file and once after each.
+  ed.cancel.after = 2;
+  ed.answers.push("Simulation", 0, "$TMP", BSP, "Full", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const h = st.get("history")[0];
+  a.equal(h.result, "Cancelled");
+  a.equal(h.completed.length, 1);
+  a.equal(st.get(key(target, root)), undefined, "the baseline stays as it was");
+  const rows = ed.rows();
+  a.equal(rows[0].label, "Continue Deployment");
+  a.deepEqual(rows[0].args, [{ label: "", root }]);
+  a.equal(rows[1].label, "Uploaded (1)");
+  a.match(rows[2].label, /^Not uploaded \(\d+\)$/);
+  a.ok(ed.messages.some((m) => m.buttons.includes("Continue Deployment")));
+});

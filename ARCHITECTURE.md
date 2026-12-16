@@ -12,6 +12,7 @@ flowchart TD
   end
   Run --> Config["config.ts · ui5deploy.ts (targets from fdm.config.json, ui5-deploy.yaml)"]
   Run --> Build["build.ts (snapshot, UI5 build, preload, digests)"]
+  Run --> Flow["flow.ts (mode, review record, rows, texts)"]
   Run --> Core["core.ts (plan, review check, upload check, deploy loop, Simulator)"]
   Core --> Adapter{{RepositoryAdapter}}
   Adapter --> Sim[Simulator, workspace state]
@@ -29,19 +30,20 @@ flowchart TD
 
 ## Modules
 
-| Module                                       | Owns                                                                                                                                                                                                                |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `extension.ts`                               | Commands, prompts, the four views, workspace and global state, review records, the deployment journal and history. `run()` holds the orchestration (see "A deployment").                                            |
-| `core.ts`                                    | `plan()` (what to upload, conflicts, kept and unchanged files), `reviewMismatch()`, `unfit()` (files that cannot be uploaded and verified), `deploy()` (the write loop with journal and readback), the `Simulator`. |
-| `build.ts`                                   | Local snapshot of `webapp/` or of the UI5 build output, the generated `Component-preload.js`, digests (LF/CRLF-insensitive for text), the build fingerprint.                                                        |
-| `sap.ts`                                     | `FilestoreRepository`: target validation against SAP's package and transport check, inventory, conditional writes with the ETag of a digest-checked read. Read-only for planning.                                   |
-| `filestore.ts`                               | ADT UI5 filestore requests and their limits (`MAX_NODES`, `MAX_TOTAL_BYTES`, `READ_LIMIT`).                                                                                                                         |
-| `session.ts`                                 | HTTPS with certificate checks, no redirects, CSRF token, cookies, 16 MiB reply limit, messages from an allowlist.                                                                                                   |
-| `cts.ts`                                     | Transport check, request list and creation, the release gate `TRANSPORT_DEPLOY`. Nothing releases a request.                                                                                                        |
-| `config.ts`, `ui5deploy.ts`                  | `fdm.config.json` (shared project settings) and proposals read from `ui5-deploy.yaml`.                                                                                                                              |
-| `diff.ts`, `pull.ts`, `importer.ts`          | Compare with SAP, pull files into the project, import a BSP into a new folder; hostile names refused.                                                                                                               |
-| `appindex.ts`, `launch.ts`, `diagnostics.ts` | Application index after a deployment, launch links, the read-only system report.                                                                                                                                    |
-| `names.ts`, `xml.ts`, `cookies.ts`           | Name rules, one-line plain text for messages, the XML tokenizer, the cookie jar.                                                                                                                                    |
+| Module                                       | Owns                                                                                                                                                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extension.ts`                               | Commands, prompts, the four views, workspace and global state, review records, the deployment journal and history. `run()` calls one stage after another (see "A deployment"); each stage is a function of under 150 lines. |
+| `flow.ts`                                    | What the stages compute without the editor: the mode of a command, the review record, the rows of Changes to Deploy, the plan summary and log, the Cannot deploy and Cancel views.                                          |
+| `core.ts`                                    | `plan()` (what to upload, conflicts, kept and unchanged files), `reviewMismatch()`, `unfit()` (files that cannot be uploaded and verified), `deploy()` (the write loop with journal and readback), the `Simulator`.         |
+| `build.ts`                                   | Local snapshot of `webapp/` or of the UI5 build output, the generated `Component-preload.js`, digests (LF/CRLF-insensitive for text), the build fingerprint.                                                                |
+| `sap.ts`                                     | `FilestoreRepository`: target validation against SAP's package and transport check, inventory, conditional writes with the ETag of a digest-checked read. Read-only for planning.                                           |
+| `filestore.ts`                               | ADT UI5 filestore requests and their limits (`MAX_NODES`, `MAX_TOTAL_BYTES`, `READ_LIMIT`).                                                                                                                                 |
+| `session.ts`                                 | HTTPS with certificate checks, no redirects, CSRF token, cookies, 16 MiB reply limit, messages from an allowlist.                                                                                                           |
+| `cts.ts`                                     | Transport check, request list and creation, the release gate `TRANSPORT_DEPLOY`. Nothing releases a request.                                                                                                                |
+| `config.ts`, `ui5deploy.ts`                  | `fdm.config.json` (shared project settings) and proposals read from `ui5-deploy.yaml`.                                                                                                                                      |
+| `diff.ts`, `pull.ts`, `importer.ts`          | Compare with SAP, pull files into the project, import a BSP into a new folder; hostile names refused.                                                                                                                       |
+| `appindex.ts`, `launch.ts`, `diagnostics.ts` | Application index after a deployment, launch links, the read-only system report.                                                                                                                                            |
+| `names.ts`, `xml.ts`, `cookies.ts`           | Name rules, one-line plain text for messages, the XML tokenizer, the cookie jar.                                                                                                                                            |
 
 ## A deployment
 
@@ -53,6 +55,8 @@ flowchart TD
 6. **After.** Baseline and history saved, application index recalculated, launch links offered.
 
 Preview stops after step 3 and stores the review record when it offers Deploy. Cancel stops between two files; retry continues from the journal.
+
+In `src/extension.ts` the steps are the functions `remembered`, `chooseSystem`, `chooseApp` and `targetKeys` (1), `planStage` and `modeOf` (2), the review check, `cannotUpload`, `showPlan` and `previewEnd` (3), `chooseWriter` (4), `newJournal`, `record`, `deployed` and `stopped` (5, 6), and `adopt` for Use SAP Version as Baseline.
 
 ## State
 
