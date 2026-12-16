@@ -1,3 +1,0 @@
-<mvc:View controllerName="demo.distapp.controller.Main" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
-  <Button text="{i18n>press}" press=".onPress" />
-</mvc:View>
