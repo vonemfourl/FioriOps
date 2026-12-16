@@ -24,7 +24,7 @@ Each of these blocks publishing. None was changed by the marketplace-readiness j
 
 Evidence that is missing and needs the SAP system (owner). Until it is in `TEST-RESULTS.md`, README, user guide and change log say "not in the verification record":
 
-- A live deployment with the storage mode that ships (text files in text mode, `mode()` in `src/filestore.ts`): create, update, unchanged run, ending Verified. The recorded runs do not state their storage mode, and the first recorded uploads were all `isBinary=true`.
+- Done for 0.3.0 on 2026-12-15 (`TEST-RESULTS.md`, "Live check"): create, update and unchanged run with the storage mode that ships, ending Verified. `USER-GUIDE.md` still describes it as not recorded; change that with the next version.
 - How SE80 lists and opens the deployed text files (page fragments) and binaries (MIME objects).
 - An update of a text-mode file that keeps its mode (timestamp ETag), and the EU 275 answer when the mode is changed.
 - Transport creation, selection and CTS recording (spec 002).
