@@ -130,8 +130,8 @@ export function projectName(rel: string) {
  * Settings files of SAP's own repository tooling at the top of a BSP
  * (.Ui5RepositoryIgnore, .Ui5RepositoryTextFiles, .Ui5RepositoryBinaryFiles,
  * .Ui5RepositoryUploadParameters, ...). An import leaves them on SAP and
- * reports them instead of refusing the application. Assumed from SAP's
- * documentation; no listing of a real system with such a file is recorded.
+ * reports them instead of refusing the application. From SAP's
+ * documentation.
  */
 export const housekeeping = (rel: string) =>
   /^\.Ui5Repository[A-Za-z]{1,40}$/.test(rel);

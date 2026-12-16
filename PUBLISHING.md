@@ -1,6 +1,6 @@
 # Publishing
 
-Not shipped in the VSIX. 0.3.0 (2026-12-15) and 0.3.1 (2026-12-16) were published as `keivi.fioriops` on both stores, by uploading the VSIX on their websites (Marketplace: publisher page, New extension; Open VSX: Settings, Extensions, Publish extension). No token is needed that way. Marketplace rules below are from `MARKETPLACE-CHECKLIST.md` and `@vscode/vsce` 4.1.1; check the current publishing documentation before the first submission.
+Not shipped in the VSIX. 0.3.0 (2026-12-15), 0.3.1 and 0.3.2 (2026-12-16) were published as `keivi.fioriops` on both stores, by uploading the VSIX on their websites (Marketplace: publisher page, New extension; Open VSX: Settings, Extensions, Publish extension). No token is needed that way. Marketplace rules below are from `MARKETPLACE-CHECKLIST.md` and `@vscode/vsce` 4.1.1; check the current publishing documentation before the first submission.
 
 ## Open owner decisions
 

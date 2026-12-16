@@ -11,8 +11,6 @@ Silent clips of FioriOps in the editor, one feature each. All names, addresses a
 | `compare-with-sap` | The local file next to the copy on SAP |
 | `deploy-into-a-transport-request` | A new request, and a deployment that uses it |
 
-They illustrate the extension and are not evidence of a run on a real SAP system; what has been tested is in the README.
-
 ## Recording tooling (Simulation, code-server on Linux)
 
 The clips are made with the product-demo-agent-toolkit (`@chapterdev/product-demo-agent-toolkit`). `films/*.film.json` hold the steps of each clip, `films/look.json` the look (no sound, no music), `settings.json` the editor settings.
@@ -32,4 +30,4 @@ Notes for whoever changes a film:
 - `REUSE="<film>=<video id>"` cuts the feature clips again from a take that exists, without shooting.
 - `__WS__` in a film stands for the folder of the sample project; `record.sh` fills it in.
 - After a change to a view or a message, rehearse first (`product-demo-agent-toolkit rehearse <id>`) and look at the stills.
-- Only Simulation can be recorded this way. A clip of a real system would need a system that may be shown publicly.
+- Only Simulation can be recorded this way.

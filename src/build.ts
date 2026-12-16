@@ -113,6 +113,10 @@ export async function snapshot(root: string) {
     }
   }
   await walk(web);
+  check(
+    files.has("Component.js") || !files.has("Component.ts"),
+    "This is a TypeScript application. Choose Build files (output of ui5 build) instead of source files.",
+  );
   const id = JSON.parse(files.get("manifest.json")?.toString() || "{}")[
     "sap.app"
   ]?.id;

@@ -547,3 +547,14 @@ test("switching the source for one target shows the differences and deletes noth
   a.ok(r.index["Component-dbg.js"]);
   a.equal((await run("webapp", base, false)).upload.length, 0);
 });
+test("source files of a TypeScript application: the message names the right choice", async (t) => {
+  const dir = await fixture(t);
+  await fs.rename(
+    path.join(dir, "webapp/Component.js"),
+    path.join(dir, "webapp/Component.ts"),
+  );
+  await a.rejects(
+    prepare(dir),
+    /^Error: This is a TypeScript application\. Choose Build files \(output of ui5 build\) instead of source files\.$/,
+  );
+});

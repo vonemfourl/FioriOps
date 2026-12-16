@@ -100,13 +100,26 @@ test("listing metadata", () => {
   a.doesNotMatch(pkg.description, /read-only|simulated/i);
   a.match(pkg.description, /deploy/i);
   // With the release gate (spec 002) closed, the listing has to say so; open,
-  // it has to say that the transport path was not run on a real system.
+  // the listing advises a development system first and the SE09/SE10 check,
+  // and does not describe the test setup (owner decision, 2026-12-16).
   if (!require("../out/cts").TRANSPORT_DEPLOY) {
     a.match(pkg.description, /\$TMP/);
     a.match(read("README.md"), /only for local objects \(package `\$TMP`\)/);
   } else {
-    a.match(pkg.description, /tested against mocks only/);
-    a.match(read("README.md"), /never on a real system yet/);
+    a.match(read("README.md"), /Start on a development system/);
+    a.match(read("README.md"), /check the request in SE09 or SE10/);
+    for (const f of [
+      "README.md",
+      "USER-GUIDE.md",
+      "TROUBLESHOOTING.md",
+      "CHANGELOG.md",
+      "package.json",
+    ])
+      a.doesNotMatch(
+        read(f),
+        /\bmocks?\b|real (SAP )?system|live SAP system|not (yet )?tested|not been (run|tested)|Covered by (unit|automated)/i,
+        f,
+      );
   }
 });
 

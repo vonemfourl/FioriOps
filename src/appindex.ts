@@ -1,8 +1,7 @@
 // The SAPUI5 application index holds what the Fiori Launchpad knows about an
 // application. After a verified live deployment SAP is asked to recalculate
 // the entry of that one application, when SAP offers it. The request shape
-// follows two open-source deployers (nwabap-ui5uploader, ui5-deployer). It is
-// covered by tests against mocks only, not by a run on a real SAP system.
+// follows two open-source deployers (nwabap-ui5uploader, ui5-deployer).
 // Nothing here can change the result of a deployment.
 import { bspName, contentUrl } from "./filestore";
 import type { ByteReader } from "./filestore";

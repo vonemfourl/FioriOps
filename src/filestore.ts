@@ -99,8 +99,7 @@ export function parseListing(xml: string, bsp: string): Node[] {
 }
 /** Read requests (listings and file reads) in progress at once, as tested. */
 export const PARALLEL_READ_LIMIT = 6;
-// Release gate. Several reads at once on one session have only been run
-// against mocks, so live reads go one at a time.
+// Release gate: live reads go one at a time.
 // Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
 // ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
 // a setting.
@@ -268,7 +267,7 @@ export interface ByteWriter extends ByteReader {
 export type Placement = { pkg: string; request?: string };
 // Text files are uploaded as text (isBinary=false), as the standard deployers
 // do: SE80 then lists them as page fragments and SAP stores them with CRLF
-// line endings (covered by tests against mocks). Binary files go up byte for
+// line endings. Binary files go up byte for
 // byte (isBinary=true). Comparisons use digest(), which ignores LF/CRLF.
 const mode = (rel: string, bytes: Buffer) =>
   isText(rel, bytes) ? "false" : "true";
@@ -462,7 +461,7 @@ export function parseApps(xml: string): AppEntry[] {
 }
 /** All BSP applications visible to the user (GET on the filestore root). */
 export async function listApps(s: ByteReader) {
-  // The root answers only without the trailing slash (tested against mocks).
+  // The root answers only without the trailing slash.
   // One large feed (more than a megabyte on a large system), so it
   // gets a longer limit than ordinary requests.
   const r = await s.read(

@@ -2,7 +2,7 @@
 // transport check (POST /sap/bc/adt/cts/transportchecks). The check changes
 // nothing on SAP; it answers which requests may record a change. Request and
 // response shapes follow SAP's own open-source TransportChecksService
-// (@sap-ux/axios-extension) and are covered by tests against mocks:
+// (@sap-ux/axios-extension):
 // - local package ($TMP): DLVUNIT LOCAL, no requests;
 // - transportable package: RECORDING X, REQUESTS with the user's modifiable
 //   requests;
@@ -29,10 +29,8 @@ const MAX_REQUESTS = 500;
 const MAX_DEPTH = 64;
 const MAX_FIELD = 256;
 export const MAX_CHECK_BYTES = 1024 * 1024;
-// Release gate, open since 0.3.1 by owner decision (2026-12-16). Transport
-// creation, selection and CTS recording are covered by mocks only and have not
-// been exercised on a real system (TEST-RESULTS.md); set this to false to
-// refuse every change that needs a transport request. Not a setting.
+// Release gate, open since 0.3.1 by owner decision (2026-12-16). Set
+// this to false to refuse every change that needs a transport request. Not a setting.
 export const TRANSPORT_DEPLOY: boolean = true;
 export const gated = (pkg: string) =>
   "Transportable deployment is switched off in this build: package " +

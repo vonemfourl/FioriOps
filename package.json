@@ -1,6 +1,6 @@
 {
   "name": "fioriops",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/vscode": "1.96.0",
@@ -11,7 +11,7 @@
     "typescript": "5.9.3"
   },
   "displayName": "FioriOps",
-  "description": "Deploy SAP Fiori and SAPUI5 apps from VS Code to an SAP ABAP system, file by file: preview, upload only what changed, conflict check, readback. Transport deployment is new in 0.3.1 and tested against mocks only.",
+  "description": "Deploy SAP Fiori and SAPUI5 apps to SAP ABAP systems from VS Code. Preview changes, upload only what changed, compare with SAP, resolve conflicts and deploy with transport requests.",
   "publisher": "keivi",
   "license": "MIT",
   "icon": "icon.png",
@@ -22,10 +22,12 @@
     "sap",
     "fiori",
     "ui5",
+    "sapui5",
     "abap",
     "bsp",
     "deploy",
-    "adt"
+    "adt",
+    "transport"
   ],
   "repository": {
     "type": "git",
