@@ -1,0 +1,88 @@
+// What the headless flows ask of the editor. src/extension.ts implements it
+// on VS Code; every text it shows passes guard() there (rule 6).
+import type { Row } from "./flow";
+
+/** Thrown when the user dismisses a question: the run ends without a message. */
+export const cancel = Symbol();
+export function required<T>(value: T | undefined) {
+  if (value === undefined) throw cancel;
+  return value;
+}
+/** A button of a notification: a command to run, or a link to open. */
+export type Action = {
+  label: string;
+  command?: string;
+  arg?: Row;
+  url?: string;
+};
+export type Token = {
+  isCancellationRequested: boolean;
+  onCancellationRequested(f: () => void): unknown;
+};
+export type Report = { report(o: { message: string }): void };
+/** Workspace or global state. */
+export type Store = {
+  get<T>(key: string): T | undefined;
+  get<T>(key: string, value: T): T;
+  update(key: string, value: unknown): PromiseLike<void>;
+};
+export interface Ui {
+  quickPick<T>(
+    items: readonly T[] | Promise<readonly T[]>,
+    o: {
+      title: string;
+      placeHolder?: string;
+      matchOnDescription?: boolean;
+      matchOnDetail?: boolean;
+      ignoreFocusOut?: boolean;
+    },
+  ): PromiseLike<T | undefined>;
+  inputBox(o: {
+    prompt: string;
+    value?: string;
+    password?: boolean;
+    ignoreFocusOut?: boolean;
+    validateInput?: (x: string) => string | undefined;
+  }): PromiseLike<string | undefined>;
+  /** A modal warning; the label chosen, if any. */
+  modal(
+    title: string,
+    detail: string,
+    ...actions: string[]
+  ): PromiseLike<string | undefined>;
+  /** A notification that is never awaited: its buttons are data. */
+  notify(kind: "info" | "warn", text: string, ...actions: Action[]): void;
+  progress<T>(
+    o: { title: string; cancellable?: boolean },
+    task: (progress: Report, token: Token) => PromiseLike<T>,
+  ): PromiseLike<T>;
+  /** The rows of Changes to Deploy. */
+  changes(rows: Row[]): void;
+  /** Shows Changes to Deploy. */
+  focus(): void;
+  log(line: string): void;
+  /** What a row opens for a local path. */
+  file(path: string): unknown;
+}
+export async function input(
+  ui: Ui,
+  prompt: string,
+  value = "",
+  password = false,
+) {
+  return required(
+    await ui.inputBox({
+      prompt,
+      value,
+      password,
+      ignoreFocusOut: true,
+      validateInput: (x) => (x.trim() ? undefined : "Required"),
+    }),
+  );
+}
+export async function pick(ui: Ui, title: string, items: string[]) {
+  return required(await ui.quickPick(items, { title, ignoreFocusOut: true }));
+}
+export async function confirm(ui: Ui, title: string, detail: string) {
+  if ((await ui.modal(title, detail, "Continue")) !== "Continue") throw cancel;
+}

@@ -223,12 +223,13 @@ test("real staging: index.html and the manifest are found in source and build-fi
   }
 });
 test("the editor shows the flpIntent message and offers the options by label", async () => {
-  const src = await fs.readFile("src/extension.ts", "utf8");
+  const src = await fs.readFile("src/extension.ts", "utf8"),
+    flow = await fs.readFile("src/deployment.ts", "utf8");
   const shown = RegExp(src.match(/const SHOWN =\s*\/(.+)\/;/)[1]);
   a.match(
     "Invalid flpIntent in fdm.config.json. Use SemanticObject-action.",
     shown,
   );
-  a.match(src, /launchOptions\(bundle\.files, config, \{/);
-  a.doesNotMatch(src, /Open in Browser/);
+  a.match(flow, /launchOptions\(bundle\.files, config, \{/);
+  for (const s of [src, flow]) a.doesNotMatch(s, /Open in Browser/);
 });

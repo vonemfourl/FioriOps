@@ -161,13 +161,19 @@ test("appIndex in fdm.config.json: true or false, nothing else", async (t) => {
 
 test("the editor asks only after a verified live deployment, and says so first", () => {
   const src = fs.readFileSync(
-    path.join(__dirname, "../src/extension.ts"),
+    path.join(__dirname, "../src/deployment.ts"),
     "utf8",
   );
   const gate = "if (live && config.appIndex !== false)";
   a.equal(src.split("recalculateAppIndex(client, bsp)").length, 2);
   // After the success message, so that a slow answer does not hold it back.
+  a.ok(src.indexOf('"Deployed and verified "') > 0);
   a.ok(src.indexOf(gate) > src.indexOf('"Deployed and verified "'));
+  // The deploy flow is the only caller.
+  a.doesNotMatch(
+    fs.readFileSync(path.join(__dirname, "../src/extension.ts"), "utf8"),
+    /recalculateAppIndex/,
+  );
   a.match(
     src,
     /live && config\.appIndex !== false\s*\? "\\n\\n" \+ INDEX_NOTE/,

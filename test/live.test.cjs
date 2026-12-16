@@ -139,3 +139,27 @@ test("live transport: a request created and then not used is reported", async (t
   );
   golden("live-transport-unused", trace(ed, root, seen, profile));
 });
+
+test("a notification of the deploy flow reaches the user as one plain line", async (t) => {
+  const { ed, root, profile } = await setup(t);
+  const { hash } = require("../out/build");
+  // An import's record for this folder from another client: the flow names
+  // that client in a notification, through the editor's adapter.
+  await ed.ctx.globalState.update(
+    "handoff" + hash(fs.realpathSync.native(root)),
+    {
+      system: profile.url,
+      client: "[see](https://example.invalid/x)",
+      bsp: "ZOTHER",
+      index: {},
+      ts: Date.now(),
+    },
+  );
+  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app");
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const m = ed.messages.find((x) => / was imported from ZOTHER/.test(x.text));
+  a.ok(m, JSON.stringify(ed.messages.map((x) => x.text)));
+  a.match(m.text, /client see\(https: \/\/example\.invalid\/x\)/);
+  a.doesNotMatch(m.text, /[[\]]|:\/\//);
+});
