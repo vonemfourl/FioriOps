@@ -1,0 +1,59 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "pick: Simulation · package",
+    "pick: Simulation • BSP"
+  ],
+  "messages": [
+    "warning: 1 file changed on SAP since your last deployment. Review them in Changes to Deploy. [Deploy… | Use SAP Version as Baseline]"
+  ],
+  "log": [
+    "Baseline from the import of ZREVIEW used.",
+    "",
+    "<time>  Preview · ZREVIEW on simulation · $TMP",
+    "Source: Source files (webapp/)",
+    "1 file to upload (445 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
+    "  upload  Component-preload.js  (generated)",
+    "  conflict  Component.js"
+  ],
+  "tree": [
+    {
+      "label": "1 file changed on SAP",
+      "description": "review below, then deploy Full to overwrite · source files"
+    },
+    {
+      "label": "Conflicts (1)",
+      "description": "",
+      "children": [
+        {
+          "label": "Component.js",
+          "description": "changed on SAP since your last deployment",
+          "command": "fdm.diff"
+        }
+      ]
+    },
+    {
+      "label": "Upload (1)",
+      "description": "445 B",
+      "children": [
+        {
+          "label": "Component-preload.js",
+          "description": "generated"
+        }
+      ]
+    },
+    {
+      "label": "Unchanged (1)",
+      "description": "",
+      "children": [
+        {
+          "label": "manifest.json",
+          "description": "",
+          "command": "vscode.open"
+        }
+      ]
+    }
+  ],
+  "sap": []
+}

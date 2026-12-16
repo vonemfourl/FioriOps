@@ -22,7 +22,9 @@ function trace(ed, root, seen = [], profile = { url: "\0" }) {
         /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
         "<id>",
       )
-      .replace(/ in \d+(\.\d+)? ?m?s\b/g, " in <ms>");
+      .replace(/ in \d+(\.\d+)? ?m?s\b/g, " in <ms>")
+      // Simulated request numbers carry the time they were made.
+      .replace(/\bSIMK\d{13}\b/g, "SIMK<time>");
   const rows = (list) =>
     list.map((r) => ({
       label: clean(r.label),

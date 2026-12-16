@@ -1,0 +1,30 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "pick: Simulation · package",
+    "pick: Simulation • BSP",
+    "input: New BSP name (Z…, up to 15 characters)",
+    "input: Description for the new BSP ZBAD (max 60 characters)"
+  ],
+  "messages": [
+    "warning: Some files cannot be uploaded: zz-empty.txt (empty). Give empty files content or remove them; leave files over 16 MiB out with exclude in fdm.config.json. Nothing was sent."
+  ],
+  "log": [
+    "Cannot deploy ZBAD:",
+    "  zz-empty.txt (empty)"
+  ],
+  "tree": [
+    {
+      "label": "Cannot deploy",
+      "description": "1 problem · nothing was sent",
+      "children": [
+        {
+          "label": "zz-empty.txt (empty)",
+          "description": ""
+        }
+      ]
+    }
+  ],
+  "sap": []
+}

@@ -1,0 +1,56 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "pick: Simulation · package",
+    "pick: Simulation • BSP",
+    "input: New BSP name (Z…, up to 15 characters)",
+    "input: Description for the new BSP ZNEW (max 60 characters)",
+    "pick: Simulation • Workbench transport",
+    "input: Simulated request description",
+    "modal: Create simulated transport and task?",
+    "modal: Run the simulated deployment?"
+  ],
+  "messages": [
+    "warning: Create simulated transport and task?\nDemo • ZFIORI • Developer [Continue]",
+    "warning: Run the simulated deployment?\nFull deployment · ZNEW on simulation · ZFIORI\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: SIMK<time>. Transport deployment is experimental: check the request in SE09 or SE10 afterwards. [Continue]",
+    "info: Transport request SIMK<time> was created for this deployment, but no file was uploaded into it."
+  ],
+  "log": [
+    "",
+    "<time>  Full deployment · ZNEW on simulation · ZFIORI",
+    "Source: Source files (webapp/)",
+    "3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (new)",
+    "  upload  manifest.json  (new)",
+    "  upload  Component-preload.js  (generated)",
+    "Transport request SIMK<time> was created for this deployment, but no file was uploaded into it."
+  ],
+  "tree": [
+    {
+      "label": "Full",
+      "description": "ZNEW on simulation · ZFIORI · source files"
+    },
+    {
+      "label": "Upload (3)",
+      "description": "732 B",
+      "children": [
+        {
+          "label": "Component.js",
+          "description": "new",
+          "command": "vscode.open"
+        },
+        {
+          "label": "manifest.json",
+          "description": "new",
+          "command": "vscode.open"
+        },
+        {
+          "label": "Component-preload.js",
+          "description": "generated"
+        }
+      ]
+    }
+  ],
+  "sap": []
+}

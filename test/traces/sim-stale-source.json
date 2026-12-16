@@ -1,0 +1,30 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "pick: Simulation · package",
+    "pick: Simulation • BSP"
+  ],
+  "messages": [
+    "info: Ready to deploy 2 files (source files) to ZREVIEW on simulation · $TMP. Nothing has been sent yet. [Deploy 2 files | Show Changes]",
+    "warning: The deployment plan changed. Review the files again. [Preview Again]"
+  ],
+  "log": [
+    "",
+    "<time>  Preview · ZREVIEW on simulation · $TMP",
+    "Source: Source files (webapp/)",
+    "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
+    "2 files to upload (603 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (changed)",
+    "  upload  Component-preload.js  (generated)",
+    "Deploy from the preview refused: the source is not what the preview showed. Nothing was sent."
+  ],
+  "tree": [
+    {
+      "label": "The deployment plan changed",
+      "description": "preview again",
+      "command": "fdm.preview"
+    }
+  ],
+  "sap": []
+}

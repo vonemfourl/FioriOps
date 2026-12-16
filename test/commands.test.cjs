@@ -84,11 +84,12 @@ test("preview, then a teammate changes SAP: the reviewed Deploy changes nothing"
         ed.messages.some((m) => m.text.startsWith(STALE)),
         "the user is told to review again",
       );
+      golden("sim-stale-" + entry, trace(ed, root));
     });
 });
 
 /** Preview, change something, then press the tree's Deploy: nothing happens. */
-async function staleAfter(change) {
+async function staleAfter(name, change) {
   const { ed, root, st } = await setup();
   await preview(ed, root);
   const row = deployRow(ed);
@@ -104,6 +105,7 @@ async function staleAfter(change) {
     ed.messages.some((m) => m.text.startsWith(STALE)),
     JSON.stringify(ed.messages.map((m) => m.text)),
   );
+  golden("sim-stale-" + name, trace(ed, root));
   return { ed, before };
 }
 
@@ -113,10 +115,14 @@ test("the reviewed Deploy refuses every change after the preview", async (t) => 
     async ({ st }) =>
       st.update(remoteKey, f({ ...st.get(remoteKey) }));
   await t.test("a file added on SAP", () =>
-    staleAfter(edit((r) => ({ ...r, "extra.js": "x" }))),
+    staleAfter(
+      "added",
+      edit((r) => ({ ...r, "extra.js": "x" })),
+    ),
   );
   await t.test("a file deleted on SAP", () =>
     staleAfter(
+      "deleted",
       edit((r) => {
         delete r["manifest.json"];
         return r;
@@ -124,7 +130,7 @@ test("the reviewed Deploy refuses every change after the preview", async (t) => 
     ),
   );
   await t.test("a local edit", () =>
-    staleAfter(({ root }) =>
+    staleAfter("local", ({ root }) =>
       fs.promises.appendFile(
         path.join(root, "webapp", "Component.js"),
         "\n// edited\n",
@@ -132,7 +138,7 @@ test("the reviewed Deploy refuses every change after the preview", async (t) => 
     ),
   );
   await t.test("another target", () =>
-    staleAfter(async ({ st, root }) => {
+    staleAfter("target", async ({ st, root }) => {
       await st.update("catalog", [
         ...st.get("catalog"),
         { label: "ZOTHER", description: "Other", pkg: "$TMP" },
@@ -141,7 +147,7 @@ test("the reviewed Deploy refuses every change after the preview", async (t) => 
     }),
   );
   await t.test("another deployment source", () =>
-    staleAfter(async ({ st, root }) =>
+    staleAfter("source", async ({ st, root }) =>
       st.update("sel" + root, { ...st.get("sel" + root), source: "dist" }),
     ),
   );
@@ -158,6 +164,7 @@ test("the reviewed Deploy refuses every change after the preview", async (t) => 
     await ed.click(old, old.buttons[0]);
     a.equal(st.get("history", []).length, 0);
     a.ok(ed.messages.some((m) => m.text.startsWith(STALE)));
+    golden("sim-stale-old-notification", trace(ed, root));
   });
 });
 
@@ -176,6 +183,7 @@ test("an unchanged review deploys once; its button is then used up", async () =>
   await ed.run(row.command, ...row.args);
   a.equal(st.get("history").length, 1, "the second press deploys nothing");
   a.ok(ed.messages.some((m) => m.text.startsWith(STALE)));
+  golden("sim-review-once", trace(ed, root));
 });
 
 test("Deploy from the Command Palette still compares directly and says it overwrites", async () => {
@@ -191,6 +199,7 @@ test("Deploy from the Command Palette still compares directly and says it overwr
   const confirm = ed.messages.find((m) => m.detail && m.text.startsWith("Run"));
   a.match(confirm.detail, /Files that differ are overwritten/);
   a.equal(st.get("history")[0].result, "Verified");
+  golden("sim-palette-deploy", trace(ed, root));
 });
 
 test("Simulation, transportable package: Preview creates no request; Deploy asks for it after the plan", async () => {
@@ -207,6 +216,7 @@ test("Simulation, transportable package: Preview creates no request; Deploy asks
   a.equal(h.result, "Verified");
   a.match(h.target.request, /^SIMK/);
   a.equal(st.get("requests").length, 1);
+  golden("sim-transport", trace(ed, root));
 });
 
 test("a file that cannot be uploaded stops the run before any request or write", async () => {
@@ -224,6 +234,7 @@ test("a file that cannot be uploaded stops the run before any request or write",
     ),
   );
   a.equal(ed.rows()[0].label, "Cannot deploy");
+  golden("sim-unfit", trace(ed, root));
 });
 
 test("an import's baseline reaches the folder's other workspace, and a teammate's edit then blocks", async () => {
@@ -255,6 +266,7 @@ test("an import's baseline reaches the folder's other workspace, and a teammate'
     undefined,
     "nothing to deploy while the conflict stands",
   );
+  golden("sim-import-conflict", trace(ed, root));
 });
 
 test("an existing baseline is never replaced by an import's", async () => {
@@ -276,6 +288,7 @@ test("an existing baseline is never replaced by an import's", async () => {
     ed.ctx.globalState.keys().filter((k) => k.startsWith("handoff")).length,
     0,
   );
+  golden("sim-import-kept", trace(ed, root));
 });
 
 test("a request created for a deployment that is then cancelled is reported as unused", async () => {
@@ -294,6 +307,7 @@ test("a request created for a deployment that is then cancelled is reported as u
     ),
     JSON.stringify(ed.messages.map((m) => m.text)),
   );
+  golden("sim-unused-request", trace(ed, root));
 });
 
 test("Use SAP Version as Baseline: only when SAP holds exactly the local files", async () => {
