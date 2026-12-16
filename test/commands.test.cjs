@@ -22,7 +22,7 @@ function workspace() {
   fs.symlinkSync(
     path.resolve("node_modules"),
     path.join(root, "node_modules"),
-    "dir",
+    process.platform === "win32" ? "junction" : "dir",
   );
   return { ws, root };
 }

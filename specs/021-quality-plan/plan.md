@@ -6,16 +6,18 @@ Status: proposed · Baseline: 0.3.3 candidate on `main` · Measured with `docs/s
 
 The 6.5 for 0.3.2 and the 5.5 for the 0.3.3 candidate came from two graders with two different rubrics; the second was told to be adversarial and to give 8 or more only with strong evidence. Neither number says how 0.3.3 compares with 0.3.2. From now on both versions are scored with the same rubric and prompt in the same session (`docs/scorecard.md`), and the plan below names evidence, not promised numbers: an LLM grader moves by about a point on its own.
 
+Measured baseline (same rubric, fresh graders, 2026-12-16): 0.3.2 scores 4.8, the 0.3.3 candidate 5.1. The details are in the record of `docs/scorecard.md`.
+
 ## What holds the score down
 
 The categories with the lowest scores share four causes. Three can be fixed in this repository; one needs the owner's SAP system.
 
-| Cause | Categories it holds down | Who |
-| --- | --- | --- |
-| No recorded run on a real SAP system, no editor host run since 0.2.0, nothing on Windows | Production readiness, Testing, Product, Security | Owner's laptop |
-| All orchestration in one ~1,170-line `run()`; deploy flow 56% covered | Architecture, Code quality, Testing, Developer experience | Here |
-| No CI | Testing, Production readiness | Here (workflow file), owner (repository setting) |
-| Every deployment reads every SAP file 3–4 times, one at a time | Performance, Developer experience | Here (mocks), owner (live confirmation) |
+| Cause                                                                                    | Categories it holds down                                  | Who                                              |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------ |
+| No recorded run on a real SAP system, no editor host run since 0.2.0, nothing on Windows | Production readiness, Testing, Product, Security          | Owner's laptop                                   |
+| All orchestration in one ~1,170-line `run()`; deploy flow 56% covered                    | Architecture, Code quality, Testing, Developer experience | Here                                             |
+| No CI                                                                                    | Testing, Production readiness                             | Here (workflow file), owner (repository setting) |
+| Every deployment reads every SAP file 3–4 times, one at a time                           | Performance, Developer experience                         | Here (mocks), owner (live confirmation)          |
 
 Stale internal records (version number, `TEST-RESULTS.md` mixing 0.2.0 and 0.3.3, `ARCHITECTURE.md`, `PUBLISHING.md`) cost Documentation points and are fixed first.
 

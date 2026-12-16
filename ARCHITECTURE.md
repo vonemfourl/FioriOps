@@ -1,40 +1,72 @@
 # Architecture
 
+FioriOps is a VS Code extension with a headless engine. Only `src/extension.ts` imports `vscode`; every other module runs under `node --test` (constitution II). There are no runtime npm dependencies (constitution I).
+
 ```mermaid
 flowchart TD
-  UI[Commands and four native views] --> Profile[Global metadata + SecretStorage]
-  Profile --> Session[HTTPS GET session]
-  Session --> Gateway[ADT and Gateway metadata]
-  UI --> Wizard[Simulation wizard]
-  Wizard --> Build[Snapshot and local UI5 CLI]
-  Build --> Stage[Original buffers plus generated preload]
-  Stage --> Plan[SHA-256 planner]
-  State[Workspace state] --> Plan
-  Plan --> Review[Review and confirm]
-  Review --> Execute[Deploy and verify]
-  Execute --> Sim[Digest repository]
-  Execute --> State
+  subgraph Editor["src/extension.ts (VS Code adapter)"]
+    Cmd[Commands and buttons] --> Run["run(): target, build, plan, confirm, deploy"]
+    Run --> Views[Applications · Connections · Changes to Deploy · History]
+    Run --> Reviews[(Review records, in memory)]
+    Run --> State[(Workspace and global state, SecretStorage)]
+  end
+  Run --> Config["config.ts · ui5deploy.ts (targets from fdm.config.json, ui5-deploy.yaml)"]
+  Run --> Build["build.ts (snapshot, UI5 build, preload, digests)"]
+  Run --> Core["core.ts (plan, review check, upload check, deploy loop, Simulator)"]
+  Core --> Adapter{{RepositoryAdapter}}
+  Adapter --> Sim[Simulator, workspace state]
+  Adapter --> Sap["sap.ts FilestoreRepository"]
+  Sap --> Fs["filestore.ts (ADT UI5 filestore: list, read, create, update)"]
+  Sap --> Cts["cts.ts (transport check, requests, release gate)"]
+  Fs --> Session["session.ts (HTTPS, CSRF, cookies.ts, bounded replies)"]
+  Cts --> Session
+  Run --> Diff["diff.ts · pull.ts · importer.ts (compare, pull, import)"]
+  Run --> After["appindex.ts · launch.ts (after a deployment)"]
+  Run --> Diag["diagnostics.ts (read-only report)"]
+  Names["names.ts · xml.ts (name rules, plain(), tokenizer)"] -.-> Fs
+  Names -.-> Diff
 ```
 
-## Responsibilities
+## Modules
 
-src/extension.ts discovers local manifests across roots, handles native prompts, connection persistence, selection and journal persistence. src/session.ts owns HTTPS and capability hints. src/build.ts owns file policy, deterministic traversal, temporary build and staged buffers. src/core.ts owns the planner, simulator, validation, transport model and write loop. No VS Code imports in core, build or session.
+| Module                                       | Owns                                                                                                                                                                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extension.ts`                               | Commands, prompts, the four views, workspace and global state, review records, the deployment journal and history. `run()` holds the orchestration (see "A deployment").                                            |
+| `core.ts`                                    | `plan()` (what to upload, conflicts, kept and unchanged files), `reviewMismatch()`, `unfit()` (files that cannot be uploaded and verified), `deploy()` (the write loop with journal and readback), the `Simulator`. |
+| `build.ts`                                   | Local snapshot of `webapp/` or of the UI5 build output, the generated `Component-preload.js`, digests (LF/CRLF-insensitive for text), the build fingerprint.                                                        |
+| `sap.ts`                                     | `FilestoreRepository`: target validation against SAP's package and transport check, inventory, conditional writes with the ETag of a digest-checked read. Read-only for planning.                                   |
+| `filestore.ts`                               | ADT UI5 filestore requests and their limits (`MAX_NODES`, `MAX_TOTAL_BYTES`, `READ_LIMIT`).                                                                                                                         |
+| `session.ts`                                 | HTTPS with certificate checks, no redirects, CSRF token, cookies, 16 MiB reply limit, messages from an allowlist.                                                                                                   |
+| `cts.ts`                                     | Transport check, request list and creation, the release gate `TRANSPORT_DEPLOY`. Nothing releases a request.                                                                                                        |
+| `config.ts`, `ui5deploy.ts`                  | `fdm.config.json` (shared project settings) and proposals read from `ui5-deploy.yaml`.                                                                                                                              |
+| `diff.ts`, `pull.ts`, `importer.ts`          | Compare with SAP, pull files into the project, import a BSP into a new folder; hostile names refused.                                                                                                               |
+| `appindex.ts`, `launch.ts`, `diagnostics.ts` | Application index after a deployment, launch links, the read-only system report.                                                                                                                                    |
+| `names.ts`, `xml.ts`, `cookies.ts`           | Name rules, one-line plain text for messages, the XML tokenizer, the cookie jar.                                                                                                                                    |
 
-## State transitions
+## A deployment
 
-```mermaid
-stateDiagram-v2
-  [*] --> Prepared
-  Prepared --> Reviewed
-  Reviewed --> Pending: confirmed
-  Pending --> Uncertain: journal intent
-  Uncertain --> Pending: digest verified
-  Uncertain --> Interrupted: error
-  Interrupted --> Prepared: fresh inventory
-  Pending --> Verified: final inventory matches
-  Verified --> [*]
-```
+1. **Target.** System (a connection or Simulation), source (`webapp/` or build output), BSP, package. Remembered per application; `fdm.config.json` outranks the remembered target once it changes (ADR of 2026-12-15).
+2. **Planning, read-only.** A read-only repository validates the target, the project is built, SAP's files are read (inventory) and `plan()` compares local, SAP and the baseline (the state of the last verified deployment). Without a baseline, SAP's files are the comparison (ADR of 2026-12-15).
+3. **Checks before anything is created.** A Deploy button of a preview carries the id of its review record; the run must produce the same plan (`reviewMismatch()`) or nothing is sent. `unfit()` names empty and oversized files. Conflicts and a missing baseline stop an incremental run.
+4. **Transport request.** Only now, for a plan that writes: chosen or created (with its own confirmation), the release gate checked first. The writing repository is made for that request and validated.
+5. **Confirmation**, then `deploy()`: the inventory is read again and must equal the planned one; each file is read, compared with the planned digest, written with that read's ETag, and read back; `Component-preload.js` goes last; a final inventory must match the plan. The journal records every file as uncertain before its write, so an interruption is resolved by digest on retry.
+6. **After.** Baseline and history saved, application index recalculated, launch links offered.
 
-Baseline identity hashes system, client, BSP and local root. Inventory identity omits root to surface edits by other projects in this workspace. The build fingerprint covers Node version, CLI entry and manifest, ui5.yaml, optional ui5-local.yaml, project manifest and common lockfiles. Every preview rebuilds to expose additional output changes. Installed transitive trees and arbitrary external custom task inputs are not exhaustively fingerprinted.
+Preview stops after step 3 and stores the review record when it offers Deploy. Cancel stops between two files; retry continues from the journal.
 
-The wizard serializes commands within one extension host. The simulator persists digests and journal separately. A crash can leave an in-progress record. Retry rereads inventory and plans from verified state. A committed write with lost acknowledgment is recognized by hash. No cross-window mutex or durable transaction is assumed. Production needs shared target locks and explicit multi-user consistency checks. Memory scales with staged bytes. Whole-state saves per operation favor recovery over throughput.
+## State
+
+| Where           | What                                                                                                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Global state    | Connections (no secrets), recent packages and requests, import handoffs (baseline digests waiting for a folder opened in another window, 30 days).               |
+| SecretStorage   | Passwords.                                                                                                                                                       |
+| Workspace state | Per application: remembered target, baseline (`key(target, root)`: system, client, BSP, folder), source, history (100 entries), Simulation's files and requests. |
+| Memory only     | Review records of the latest preview per application; comparison documents.                                                                                      |
+
+No file content, password or token is stored in state, history or logs (constitution V).
+
+## Limits of the design
+
+- One operation at a time per editor window; no lock across windows or users. SAP's ETags and the pre-write inventory catch concurrent changes; nothing prevents them.
+- Reads go one at a time (`READ_LIMIT = 1`) until parallel reads pass their live run. A deployment reads every file of the BSP up to three times: planning, before the first write, final check.
+- Memory grows with the size of the application (all files are held as buffers).

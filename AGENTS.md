@@ -17,7 +17,9 @@ bash factory/checks.sh    # everything the factory gate runs
 ## Layout
 
 - `src/extension.ts` is the only file that imports `vscode`: commands, views, prompts, state.
-- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `pull.ts`, `config.ts`, `launch.ts`, `xml.ts`, `names.ts`, `cookies.ts`, `ui5deploy.ts` (reader for `ui5-deploy.yaml`) are the headless engine.
+- `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `pull.ts`, `config.ts`, `launch.ts`, `xml.ts`, `names.ts`, `cookies.ts`, `ui5deploy.ts` (reader for `ui5-deploy.yaml`), `appindex.ts` (application index), `diagnostics.ts` (read-only system report) are the headless engine.
+- `test/commands.test.cjs` runs the registered commands in an in-memory editor (`test/vscode-fake.cjs`) against Simulation.
+- `docs/scorecard.md` is the fixed quality rubric; `specs/021-quality-plan/plan.md` the current quality plan.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
 - `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
 - `.vscodeignore` is an allowlist: a file ships in the VSIX only when it is named there. `PUBLISHING.md` holds the publishing steps and the open owner decisions.
@@ -51,6 +53,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A changed `fdm.config.json` outranks the remembered target once; a retry keeps its target: `docs/adr/2026-12-15-a-changed-project-file-outranks-the-remembered-target-once.md`
 - `ui5-deploy.yaml` is the lowest-ranked source of proposals, read by a built-in reader: `docs/adr/2026-12-15-ui5-deploy-yaml-is-the-lowest-ranked-source-of-proposals.md`
 - A message from SAP is shown and logged only as one bounded plain line: `docs/adr/2026-12-15-sap-messages-are-shown-and-logged-as-one-plain-line.md`
-- Transport deployment ships switched on before its live test, labelled as mock-tested only: `docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`
 - Transport deployment ships switched on before its live test, labelled as mock-tested only: `docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`
 - Older decisions are in `DECISION-LOG.md`.

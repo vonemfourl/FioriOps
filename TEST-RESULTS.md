@@ -1,6 +1,16 @@
-# Verification report • 0.2.0
+# Verification report
 
-Windows 11 Pro, Node 24.22.1, npm 11.19.1, TypeScript 5.9.3, UI5 CLI 4.1.0. Editor host: Antigravity IDE (VS Code 1.107.0 base, Electron 39.2.3) through CODE_BIN. No VS Code download.
+One section per version, newest first. Everything that talks to SAP is covered by `node:test` against local HTTPS mocks and by Simulation; see "Real SAP systems" for live evidence.
+
+## Real SAP systems
+
+This repository holds no record of a run on a real SAP system, and no such run is claimed. Everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
+
+## Limits of this evidence
+
+- The editor test answers the confirmation dialogs itself, because the editor refuses modal dialogs under test automation.
+- While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
+- No penetration test, and no SAP security sign-off.
 
 ## 0.3.3 candidate (spec 020) • 2026-12-16
 
@@ -26,7 +36,11 @@ What the new tests cover, all against Simulation, loopback mocks or pure functio
 
 Pending: the desktop editor run (Preview, both Deploy buttons, cancel, retry, import handoff through a real new window), Windows, and every live SAP check of `SAP-UAT-GUIDE.md` section D.
 
-## Local gates
+## 0.2.0
+
+Windows 11 Pro, Node 24.22.1, npm 11.19.1, TypeScript 5.9.3, UI5 CLI 4.1.0. Editor host: Antigravity IDE (VS Code 1.107.0 base, Electron 39.2.3) through CODE_BIN. No VS Code download.
+
+### Local gates
 
 | Command                                              | Observed                                                                                                                                                                                                                                                                           |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,13 +50,3 @@ Pending: the desktop editor run (Preview, both Deploy buttons, cancel, retry, im
 | npm run host (Antigravity)                           | Two consecutive runs: exit 0, all 17 commands exercised in simulation, including the offline diagnostics report. One earlier run failed once, when a profile delete did not persist after a slow host start; it was not reproduced in 3 further runs and the root cause is unknown |
 | npm audit, npm audit --omit=dev                      | 0 vulnerabilities                                                                                                                                                                                                                                                                  |
 | npm run package; antigravity-ide --install-extension | fiori-deploy-manager-0.2.0.vsix installed, listed as internal-tools.fiori-deploy-manager@0.2.0. The VSIX contains no .env, samples or evidence                                                                                                                                     |
-
-## Real SAP systems
-
-This repository holds no record of a run on a real SAP system, and no such run is claimed. Everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
-
-## Limits of this evidence
-
-- The editor test answers the confirmation dialogs itself, because the editor refuses modal dialogs under test automation.
-- While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
-- No penetration test, and no SAP security sign-off.

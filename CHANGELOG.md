@@ -1,6 +1,6 @@
 # Change log
 
-## Unreleased (proposed 0.3.3)
+## 0.3.3 • unreleased
 
 - **Deploy exactly what you previewed.** The **Deploy … files** button of a preview now uploads only if nothing changed since the preview: not on SAP, not in your project, not the target, source or build. Otherwise nothing is sent and you are asked to review again. Before, a first deployment to an existing application could overwrite a colleague's change made after the preview.
 - **Checks before anything is written.** Empty files and files too large to read back are named before the first upload, and nothing is sent.
