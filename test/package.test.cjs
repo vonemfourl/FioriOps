@@ -8,7 +8,8 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 const pkg = JSON.parse(read("package.json"));
 const { commands, menus, viewsWelcome, keybindings = [] } = pkg.contributes;
 const ids = commands.map((c) => c.command);
-const src = read("src/extension.ts");
+const src = read("src/extension.ts"),
+  flow = read("src/flow.ts");
 
 test("no legacy Simulation command is contributed", () => {
   for (const c of commands) a.doesNotMatch(c.title, /\(Simulation\)/);
@@ -21,10 +22,16 @@ test("every contributed command is handled, and nothing else is", () => {
   a.equal(new Set(ids).size, ids.length);
   // Commands are registered in one loop over the manifest and dispatched by
   // run() on the name after "fdm."; an unknown name would start the wizard.
-  const run = src.slice(
-    src.indexOf("async function run(op: string"),
-    src.indexOf("const fail = "),
-  );
+  // The modes run() passes to fixedMode() in src/flow.ts count as handled.
+  const run =
+    src.slice(
+      src.indexOf("async function run(op: string"),
+      src.indexOf("const fail = "),
+    ) +
+    flow.slice(
+      flow.indexOf("export function fixedMode("),
+      flow.indexOf("/** The choices of"),
+    );
   const ops = new Set();
   for (const m of run.matchAll(/\bop === "(\w+)"/g)) ops.add(m[1]);
   for (const m of run.matchAll(/\[([^\]]*)\]\.includes\(op\)/g))
@@ -76,8 +83,8 @@ test("the pull commands show only on rows and groups that can be pulled", () => 
   ]);
   // The row contexts the manifest matches are the ones the view sets, and
   // the existing Compare and Open entries still match a pullable row.
-  a.ok(src.includes('? " pull" : ""'));
-  a.ok(src.includes('? "conflicts" : undefined'));
+  a.ok(flow.includes('? " pull" : ""'));
+  a.ok(flow.includes('? "conflicts" : undefined'));
   for (const c of ["file pull", "file open pull"]) a.match(c, /^file.* pull$/);
   a.match("file open pull", /^file open/);
   for (const c of ["file", "file open", "app", "conflicts"])

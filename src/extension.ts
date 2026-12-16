@@ -4,15 +4,7 @@ import { realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import {
-  prepare,
-  check,
-  hash,
-  isText,
-  snapshot,
-  Files,
-  Cancelled,
-} from "./build";
+import { prepare, check, hash, snapshot, Files, Cancelled } from "./build";
 import {
   CONFIG_FILE,
   DEPLOY_FILE,
@@ -72,7 +64,22 @@ import {
   rowFile,
   uri,
 } from "./diff";
-import { collect, canPull, listing, patched, pullRows, write } from "./pull";
+import { collect, listing, patched, pullRows, write } from "./pull";
+import {
+  Row,
+  SOURCES,
+  appName,
+  cancelRows,
+  fixedMode,
+  modeChoices,
+  planLog,
+  planRows,
+  planSummary,
+  plural,
+  preloadName,
+  reviewOf,
+  unfitReport,
+} from "./flow";
 import {
   Profile,
   SapSession,
@@ -153,22 +160,6 @@ type Entry = Journal & {
   planned: string[];
 };
 /** A tree row. `root` lets inline buttons know which application they act on. */
-type Row = {
-  label: string;
-  description?: string;
-  tooltip?: string;
-  icon?: string;
-  command?: string;
-  args?: unknown[];
-  context?: string;
-  root?: string;
-  /** BSP-relative path of a file row in Changes to Deploy. */
-  file?: string;
-  /** Deploy buttons of a preview: the review they deploy. */
-  review?: string;
-  children?: Row[];
-  expanded?: boolean;
-};
 class View implements v.TreeDataProvider<Row> {
   event = new v.EventEmitter<void>();
   onDidChangeTreeData = this.event.event;
@@ -213,20 +204,6 @@ type Selection = {
   /** What fdm.config.json proposed when these choices were made. */
   seen?: Shared;
 };
-// Records written before the choice existed have no source: source files.
-const SOURCES: Record<Source, { label: string; short: string; what: string }> =
-  {
-    webapp: {
-      label: "Source files (webapp/)",
-      short: "source files",
-      what: "the files in webapp/ as they are, plus the generated Component-preload.js",
-    },
-    dist: {
-      label: "Build files (output of ui5 build)",
-      short: "build files",
-      what: "what the project's UI5 build produces: minified files, -dbg.js copies and Component-preload.js",
-    },
-  };
 /** What the rows in Changes to Deploy were planned from. */
 type Preview = {
   root: string;
@@ -245,7 +222,6 @@ type Preview = {
   /** Simulation: workspace state keys of the simulated index and content. */
   sim?: { index: string; bodies: string };
 };
-const appName = (root: string) => root.split(/[\\/]/).pop() ?? root;
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     day: "numeric",
@@ -253,7 +229,6 @@ const when = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-const preloadName = "Component-preload.js";
 const STALE_PLAN = "The deployment plan changed. Review the files again.";
 /** An imported baseline waits this long for its folder to be opened. */
 const HANDOFF_DAYS = 30;
@@ -264,10 +239,6 @@ type Handoff = {
   index: Index;
   ts: number;
 };
-const kb = (bytes: number) =>
-  bytes < 1024 ? bytes + " B" : (bytes / 1024).toFixed(1) + " KB";
-const plural = (n: number, word: string) =>
-  n + " " + word + (n === 1 ? "" : "s");
 export async function projects() {
   // A manifest inside another application's webapp/ is not an application.
   return outermost(
@@ -1474,53 +1445,22 @@ export function activate(ctx: v.ExtensionContext) {
     }
     const pickMode = async () => {
       const r = required(
-        await w.showQuickPick(
-          [
-            ...(base || !fresh
-              ? [
-                  {
-                    label: "Incremental",
-                    description: base
-                      ? "upload only files that changed since the last deployment"
-                      : "upload only files that differ from the ones on SAP",
-                  },
-                ]
-              : []),
-            {
-              label: "Full",
-              description: fresh
-                ? "create " + bsp + " and upload every file"
-                : "upload every file, overwriting the SAP copy",
-            },
-            {
-              label: "Preview",
-              description: "show what would be uploaded, change nothing",
-            },
-          ],
-          {
-            title: "How should " + bsp + " be deployed?",
-            ignoreFocusOut: true,
-          },
-        ),
+        await w.showQuickPick(modeChoices(bsp, Boolean(base), fresh), {
+          title: "How should " + bsp + " be deployed?",
+          ignoreFocusOut: true,
+        }),
       );
       return typeof r === "string" ? r : r.label;
     };
     const wanted =
-      op === "deploy" && review
-        ? review.mode
-        : op === "deploy"
-          ? arg?.root && reuse && (base || !fresh)
-            ? "Incremental"
-            : arg?.root && reuse && fresh
-              ? "Full"
-              : await pickMode()
-          : op === "full"
-            ? "Full"
-            : op === "preview"
-              ? "Preview"
-              : op === "reconcile"
-                ? "Reconcile"
-                : "Incremental";
+      fixedMode(
+        op,
+        review?.mode,
+        Boolean(arg?.root),
+        Boolean(reuse),
+        Boolean(base),
+        fresh,
+      ) ?? (await pickMode());
     // A target that was last planned from the other source gets a preview
     // first, so the differences are seen before anything is uploaded.
     const switched =
@@ -1594,25 +1534,22 @@ export function activate(ctx: v.ExtensionContext) {
     // What a Deploy button of this preview would deploy, and the check that
     // such a button deploys exactly that: before anything below changes the
     // tree, the counts or the log.
-    const now = {
+    const now = reviewOf({
       root: canon,
       conn: live ? live.p.id : SIMULATION,
-      system: target.system,
-      client: target.client,
-      user: target.user,
+      target,
       bsp,
-      exists: !fresh,
+      fresh,
       pkg,
       source,
       build: bundle.build,
-      config: hash(JSON.stringify(config)),
-      base: base ? hash(JSON.stringify(base)) : "",
-      local: p.next.index,
+      config,
+      base,
+      plan: p,
       remote: remoteIndex,
-      mode:
-        mode === "Preview" ? (base || !fresh ? "Incremental" : "Full") : mode,
-      upload: p.upload,
-    };
+      mode,
+      hash,
+    });
     if (review) {
       const differs = switched ? "source" : reviewMismatch(review, now);
       if (differs) return refuse(differs);
@@ -1623,35 +1560,10 @@ export function activate(ctx: v.ExtensionContext) {
     if (bad.length) {
       counts.set(root, p.upload.length);
       conflicted.delete(root);
-      const named = bad.map(
-        (b) =>
-          (b.name ? printable(b.name) : appName(root)) + " (" + b.why + ")",
-      );
-      views[2].set([
-        {
-          label: "Cannot deploy",
-          description: plural(bad.length, "problem") + " · nothing was sent",
-          icon: "error",
-          children: [
-            ...named.slice(0, 20).map((label) => ({ label, icon: "error" })),
-            ...(named.length > 20
-              ? [{ label: "and " + (named.length - 20) + " more" }]
-              : []),
-          ],
-          expanded: true,
-        },
-      ]);
-      output.appendLine(
-        "Cannot deploy " + bsp + ":\n" + named.map((n) => "  " + n).join("\n"),
-      );
-      void w.showWarningMessage(
-        "Some files cannot be uploaded: " +
-          named.slice(0, 5).join(", ") +
-          (named.length > 5 ? " and " + (named.length - 5) + " more" : "") +
-          ". Give empty files content or remove them; leave files over 16 MiB out with exclude in " +
-          CONFIG_FILE +
-          ". Nothing was sent.",
-      );
+      const r = unfitReport(bad, root, bsp, CONFIG_FILE);
+      views[2].set(r.rows);
+      output.appendLine(r.log);
+      void w.showWarningMessage(r.warning);
       return;
     }
     const system = live ? live.p.name + " " + live.p.client : "simulation";
@@ -1663,121 +1575,22 @@ export function activate(ctx: v.ExtensionContext) {
       package: pkg,
       client: live?.p.client,
     });
-    // Build files exist only in the temporary build output: nothing to open.
-    const onDisk = (n: string) =>
-      source !== "dist" && n !== preloadName && bundle.files.has(n);
-    // In the baseline only (gone locally and on SAP): nothing to compare.
-    const listed = (n: string) =>
-      bundle.files.has(n) || Object.hasOwn(remoteIndex, n);
-    // `diff`: a click compares with SAP. Binary files never open as text.
-    // What the pull commands accept; the same record becomes the preview.
-    const pulls = {
-      root,
-      source,
-      index: remoteIndex,
-      conflicts: p.conflicts,
-      kept: p.deleted,
-    };
-    // `pull`: a row under Conflicts or Kept on SAP, offered Pull File from SAP.
-    const file = (
-      n: string,
-      note: string,
-      icon: string,
-      diff = false,
-      pull = false,
-    ): Row => ({
-      label: n,
-      description: note,
-      icon,
-      root,
-      file: n,
-      context: onDisk(n)
-        ? "file open" + (pull && canPull(pulls, n) ? " pull" : "")
-        : listed(n)
-          ? "file" + (pull && canPull(pulls, n) ? " pull" : "")
-          : undefined,
-      ...(n === preloadName
-        ? { tooltip: "Generated by the UI5 build, not a file in webapp/" }
-        : source === "dist" && bundle.files.has(n)
-          ? { tooltip: "Produced by the UI5 build" }
-          : {}),
-      ...(diff && listed(n) && isText(n, bundle.files.get(n) ?? Buffer.alloc(0))
-        ? { command: "fdm.diff" }
-        : onDisk(n)
-          ? {
-              command: "vscode.open",
-              args: [v.Uri.file(root + "/webapp/" + n)],
-            }
-          : {}),
-    });
-    const uploads = p.upload.map((n) =>
-      file(
-        n,
-        n === preloadName
-          ? "generated"
-          : p.added.includes(n)
-            ? "new"
-            : p.modified.includes(n)
-              ? "changed"
-              : "differs from SAP",
-        n === preloadName
-          ? "gear"
-          : p.added.includes(n)
-            ? "diff-added"
-            : "diff-modified",
-        n !== preloadName && !p.added.includes(n),
-      ),
-    );
     const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
     // The Deploy buttons of this preview carry its review.
     const id = randomUUID();
-    const next: Row =
-      mode === "Preview" && p.upload.length && !blocked
-        ? {
-            label: "Deploy " + plural(p.upload.length, "file"),
-            description: "to " + where,
-            icon: "cloud-upload",
-            command: "fdm.deploy",
-            args: [{ label: "", root, review: id }],
-          }
-        : mode === "Preview" && p.needsFull && !fresh
-          ? {
-              label: "First deployment to an existing BSP",
-              description: "choose Full, or Use SAP Version as Baseline",
-              icon: "info",
-              command: "fdm.deploy",
-              args: [],
-            }
-          : p.conflicts.length && !p.full
-            ? {
-                label: plural(p.conflicts.length, "file") + " changed on SAP",
-                description: "review below, then deploy Full to overwrite",
-                icon: "warning",
-              }
-            : !p.upload.length
-              ? { label: "Up to date", description: where, icon: "pass" }
-              : { label: mode, description: where, icon: "info" };
-    next.description += " · " + SOURCES[source].short;
-    const group = (
-      label: string,
-      rows: Row[],
-      icon: string,
-      expanded: boolean,
-      description = "",
-      context?: string,
-    ): Row[] =>
-      rows.length
-        ? [
-            {
-              label: label + " (" + rows.length + ")",
-              description,
-              icon,
-              children: rows,
-              expanded,
-              ...(context ? { context, root } : {}),
-            },
-          ]
-        : [];
+    const { rows, uploads, pulls } = planRows({
+      root,
+      source,
+      files: bundle.files,
+      remote: remoteIndex,
+      plan: p,
+      mode,
+      where,
+      fresh,
+      blocked,
+      review: id,
+      open: (f) => v.Uri.file(f),
+    });
     if (preview) cache.clear(preview.conn, preview.ts);
     preview = {
       ...pulls,
@@ -1788,107 +1601,27 @@ export function activate(ctx: v.ExtensionContext) {
       base: k,
       sim: sim ? { index: remote, bodies } : undefined,
     };
-    views[2].set([
-      next,
-      ...group(
-        "Conflicts",
-        p.conflicts.map((n) =>
-          file(
-            n,
-            "changed on SAP since your last deployment",
-            "warning",
-            true,
-            true,
-          ),
-        ),
-        "warning",
-        true,
-        "",
-        p.conflicts.some((n) => canPull(pulls, n)) ? "conflicts" : undefined,
-      ),
-      ...group("Upload", uploads, "cloud-upload", true, kb(p.bytes)),
-      ...group(
-        "Kept on SAP",
-        p.deleted.map((n) =>
-          file(n, "not in your project, never deleted", "lock", true, true),
-        ),
-        "lock",
-        false,
-        "not deleted",
-      ),
-      ...group(
-        "Unchanged",
-        p.unchanged.map((n) =>
-          file(
-            n,
-            p.added.includes(n) || p.modified.includes(n)
-              ? "changed here, already the same on SAP"
-              : "",
-            "file",
-          ),
-        ),
-        "check",
-        false,
-      ),
-    ]);
-    const summary =
-      (mode === "Preview" ? "Preview" : mode + " deployment") +
-      " · " +
-      where +
-      (off.length
-        ? "\n" + CONFIG_FILE + " names " + off.join(", ") + ", not this target."
-        : "") +
-      "\nSource: " +
-      SOURCES[source].label +
-      (bundle.omitted.length
-        ? "\n" +
-          plural(bundle.omitted.length, "TypeScript file") +
-          " in the build output left out, never uploaded"
-        : "") +
-      (bundle.left.length
-        ? "\n" +
-          plural(bundle.left.length, "file") +
-          " left out by name, never uploaded (project files, node_modules, key or .env files; names in the FioriOps output)"
-        : "") +
-      (direct
-        ? "\nCompared directly with the files on SAP (" +
-          (op === "retry"
-            ? "continuing the last deployment"
-            : "first deployment from this workspace") +
-          "). Files that differ are overwritten."
-        : "") +
-      "\n" +
-      plural(p.upload.length, "file") +
-      " to upload (" +
-      kb(p.bytes) +
-      ") · " +
-      p.unchanged.length +
-      " unchanged · " +
-      p.conflicts.length +
-      " conflicts · " +
-      p.deleted.length +
-      " kept on SAP";
+    views[2].set(rows);
+    const summary = planSummary({
+      mode,
+      where,
+      configFile: CONFIG_FILE,
+      off,
+      source,
+      omitted: bundle.omitted.length,
+      left: bundle.left.length,
+      direct,
+      retry: op === "retry",
+      plan: p,
+    });
     output.appendLine(
-      "\n" +
-        new Date().toLocaleTimeString() +
-        "  " +
-        summary +
-        "\n" +
-        uploads
-          .map((r) => "  upload  " + r.label + "  (" + r.description + ")")
-          .join("\n") +
-        (p.conflicts.length
-          ? "\n" + p.conflicts.map((n) => "  conflict  " + n).join("\n")
-          : "") +
-        (p.deleted.length
-          ? "\n" + p.deleted.map((n) => "  kept on SAP  " + n).join("\n")
-          : "") +
-        (bundle.left.length
-          ? "\n" +
-            bundle.left
-              .map((n) => "  left out by name  " + printable(n))
-              .join("\n")
-          : ""),
+      planLog(
+        new Date().toLocaleTimeString(),
+        summary,
+        uploads,
+        p,
+        bundle.left,
+      ),
     );
     // A conflict is work left too: never "up to date".
     counts.set(root, p.upload.length + (p.full ? 0 : p.conflicts.length));
@@ -2234,33 +1967,7 @@ export function activate(ctx: v.ExtensionContext) {
         counts.set(root, left.length);
         if (preview) cache.clear(preview.conn, preview.ts);
         preview = undefined;
-        views[2].set([
-          {
-            label: "Continue Deployment",
-            description:
-              plural(left.length, "file") + " not uploaded yet · " + where,
-            icon: "debug-continue",
-            command: "fdm.retry",
-            args: [{ label: "", root }],
-          },
-          ...group(
-            "Uploaded",
-            j.completed.map((n) => ({
-              label: n,
-              description: "stays on " + (live ? "SAP" : "simulated SAP"),
-              icon: "pass",
-            })),
-            "cloud-upload",
-            true,
-            "not undone",
-          ),
-          ...group(
-            "Not uploaded",
-            left.map((n) => ({ label: n, icon: "circle-outline" })),
-            "circle-slash",
-            true,
-          ),
-        ]);
+        views[2].set(cancelRows(root, where, j.completed, left, Boolean(live)));
         const text = cancelText(
           j.completed.length,
           p.upload.length,
