@@ -1,0 +1,17 @@
+# Transport deployment ships before its live test
+
+Date: 2026-12-16. Status: accepted (owner decision).
+
+## Context
+
+Deployment to a transportable package (asking for or creating a transport request, `corrNr` on every write) was built in spec 002 and held back by a build-time constant, `TRANSPORT_DEPLOY` in `src/cts.ts`, until the live test of `SAP-UAT-GUIDE.md` section D was recorded. Version 0.3.0 was published with the constant off. The owner needs deployment into a real package with a transport request and decided not to wait for the test.
+
+## Decision
+
+From 0.3.1 the constant is `true`. The mechanism stays: setting it to `false` refuses every change that needs a request, and the tests run that refusal with the gate closed by argument. There is still no setting.
+
+## Consequences
+
+- The first transport deployments on real systems are made by users. README, user guide, change log and listing description say that this path was tested against mocks and in Simulation only; `TEST-RESULTS.md` records the missing evidence (constitution principle on live claims: nothing is claimed as verified).
+- Nothing releases a request, nothing deletes on SAP; confirmation, real `If-Match` and readback are unchanged.
+- The live test is still owed. If it fails, the constant goes back to `false` in the next release.

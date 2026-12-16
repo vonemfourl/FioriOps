@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.1 • unreleased
+
+- **Deployment to transportable packages is switched on** (owner decision, 2026-12-16). A transportable package asks for one of your modifiable transport requests, or creates one after a confirmation, and every write carries the request. Until 0.3.0 this was refused. It is covered by automated tests against local mocks and by Simulation only; it has not been run on a real SAP system, and `TEST-RESULTS.md` says so. The extension never releases a request. After the first deployment check in SE09 or SE10 that the objects are in the request.
+- The listing description no longer says that transport support is switched off.
+- A fifth demo clip, recorded in Simulation: deploy into a transport request.
+
 ## 0.3.0 • 2026-12-15
 
 - **Publisher `keivi`:** the extension ID is `keivi.fioriops` (before the placeholder `internal-tools.fioriops`). A copy installed under the old ID is a different extension for the editor; uninstall it first.

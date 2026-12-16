@@ -1,6 +1,6 @@
 {
   "name": "fioriops",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/vscode": "1.96.0",
@@ -11,7 +11,7 @@
     "typescript": "5.9.3"
   },
   "displayName": "FioriOps",
-  "description": "Build. Sync. Deploy. Intelligent source-based deployment and transport management for SAP Fiori, from VS Code to an SAP ABAP system. In this version live deployment is limited to local objects ($TMP); transport support is built but switched off.",
+  "description": "Build. Sync. Deploy. Intelligent source-based deployment and transport management for SAP Fiori, from VS Code to an SAP ABAP system: local objects ($TMP) or a transportable package with a transport request. Transport deployment is new and tested against mocks and Simulation only.",
   "publisher": "keivi",
   "license": "MIT",
   "icon": "icon.png",

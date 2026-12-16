@@ -22,15 +22,14 @@ Use reviewed contracts to implement the real adapter and contract fixtures. Requ
 - Introduce remote drift and verify the stop. Interrupt after several writes, compare journal to readback, retry only pending work and retest runtime. Test concurrent modification between preview and write.
 - Have Basis review cleanup separately. Record each scenario with expected/actual, evidence reference, pass/fail, deviations, tester and sign-off. Stop on unexpected mutation or authorization. No automatic cleanup or rollback.
 
-## D. Release gate and the transport test build (0.3.0)
+## D. The live transport test (open since 0.3.1)
 
-Public builds refuse live deployment to transportable packages. `TRANSPORT_DEPLOY` in `src/cts.ts` is `false`, so `FilestoreRepository.validate()` rejects every non-local package once SAP's transport check has answered, and `createTransport()` creates no request. Both happen before the first write. `$TMP` deployment, Preview and baseline adoption are not affected. There is no setting for this.
+Since 0.3.1 the released build deploys to transportable packages: `TRANSPORT_DEPLOY` in `src/cts.ts` is `true` by owner decision (2026-12-16), although no transport deployment has been run on a real system. Up to 0.3.0 the build refused it.
 
-The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) needs a build with the gate bypassed:
+The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) is still owed, with the released build:
 
-1. Only after the written approval and the agreement with Basis named in phase C.
-2. In a separate checkout, set `TRANSPORT_DEPLOY` to `true` in `src/cts.ts` and run `npm run package`. Do not commit that change.
-3. `npm test` fails in that checkout on purpose ("release gate: …"), so `factory/checks.sh` cannot pass and the build cannot be released by accident.
-4. Install the VSIX only on the tester's machine. Never distribute it, and delete it after the test.
+1. Only on a development system, with a transportable test package, a BSP name that may be thrown away, and the agreement named in phase C.
+2. Run the eleven scenarios. After each deployment check the request in SE09 or SE10: the BSP application and its files are recorded in it.
+3. Record in `TEST-RESULTS.md`: SAP_BASIS and SAP_UI versions, the date, the outcome of every scenario, every refusal SAP gave, and the FioriOps output log without host and user names.
 
-The gate is removed only in the release whose `TEST-RESULTS.md` holds the evidence for all eleven scenarios and names the tested SAP_BASIS and SAP_UI versions. No transport deployment has been run live so far.
+Until that record exists, README, user guide and listing say that transport deployment was not run on a real system. If a scenario fails, set the constant back to `false` and release that.

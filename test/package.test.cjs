@@ -99,10 +99,14 @@ test("listing metadata", () => {
   a.equal(pkg.bugs.url, pkg.repository.url + "/issues");
   a.doesNotMatch(pkg.description, /read-only|simulated/i);
   a.match(pkg.description, /deploy/i);
-  // Release gate (spec 002) is on: the listing has to say so.
+  // With the release gate (spec 002) closed, the listing has to say so; open,
+  // it has to say that the transport path was not run on a real system.
   if (!require("../out/cts").TRANSPORT_DEPLOY) {
     a.match(pkg.description, /\$TMP/);
     a.match(read("README.md"), /only for local objects \(package `\$TMP`\)/);
+  } else {
+    a.match(pkg.description, /mocks and Simulation only/);
+    a.match(read("README.md"), /never on a real system/);
   }
 });
 
