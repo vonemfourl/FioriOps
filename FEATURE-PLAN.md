@@ -174,7 +174,7 @@ By design, `src/filestore.ts` and `src/session.ts` currently forbid `DELETE` (`K
 
 #### Technical Design
 1. **Application Index Recalculation**:
-   - As observed on one release (`SAP-API-FEASIBILITY.md:50`), the root BSP Atom feed includes `<link rel="appindex" href="../appindex/<BSP>"/>` (resolving to `/sap/bc/adt/filestore/ui5-bsp/appindex/<enc(BSP)>`).
+   - As observed on a development system (`SAP-API-FEASIBILITY.md:50`), the root BSP Atom feed includes `<link rel="appindex" href="../appindex/<BSP>"/>` (resolving to `/sap/bc/adt/filestore/ui5-bsp/appindex/<enc(BSP)>`).
    - Update `parseListing` / root feed inspection in `src/filestore.ts` to capture the advertised `rel="appindex"` link when present.
    - Add a guarded `SapSession.recalculateAppIndex(appIndexPath)` method allowing `POST` strictly to `/sap/bc/adt/filestore/ui5-bsp/appindex/<enc(BSP)>`.
    - After a verified live deployment (when `"appIndex": true` in config or enabled by default when advertised): execute the `POST`. Treat `403`/`404`/`501` as a **non-fatal warning** in the Output channel (*"Deployed & verified, but UI5 Application Index recalculation was not permitted; run report /UI5/APP_INDEX_CALCULATE if Launchpad metadata is cached"*).
@@ -403,7 +403,7 @@ Developers working across multiple Fiori apps frequently need to check which Wor
 Most SAP teams deploy to a transportable package, not `$TMP`. The code for this exists: it lists eligible requests, creates one after confirmation, and sends `corrNr` with every write. However, `TEST-RESULTS.md` states that transport creation, selection and CTS recording were not exercised live, and that the wizard was not driven against SAP for deployment. A fault here could record changes in the wrong request or leave an application half updated.
 
 #### Before Starting
-- **Written approval.** The approved SAP scope so far is `ZDEMO_APP` in `$TMP`. This test creates a transport request and changes objects in a transportable package, so it needs separate approval.
+- **Written approval.** The approved SAP scope so far is `ZDEMO` in `$TMP`. This test creates a transport request and changes objects in a transportable package, so it needs separate approval.
 - **Agreed with Basis:** a disposable BSP name, an isolated package, a test user, a time window, and who cleans up afterwards.
 - **An updated runbook.** `SAP-UAT-GUIDE.md` still says that no live change has been made and that this VSIX cannot run phase C. Correct it and add the scenarios below.
 

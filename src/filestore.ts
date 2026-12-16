@@ -100,7 +100,7 @@ export function parseListing(xml: string, bsp: string): Node[] {
 /** Read requests (listings and file reads) in progress at once, as tested. */
 export const PARALLEL_READ_LIMIT = 6;
 // Release gate. Several reads at once on one session have only been run
-// against mocks, so live reads go one at a time, as in the recorded runs.
+// against mocks, so live reads go one at a time.
 // Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
 // ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
 // a setting.
@@ -268,15 +268,15 @@ export interface ByteWriter extends ByteReader {
 export type Placement = { pkg: string; request?: string };
 // Text files are uploaded as text (isBinary=false), as the standard deployers
 // do: SE80 then lists them as page fragments and SAP stores them with CRLF
-// line endings (verified on one release). Binary files go up byte for
+// line endings (covered by tests against mocks). Binary files go up byte for
 // byte (isBinary=true). Comparisons use digest(), which ignores LF/CRLF.
 const mode = (rel: string, bytes: Buffer) =>
   isText(rel, bytes) ? "false" : "true";
 /**
  * Storage of an existing file, which SAP fixes at creation and refuses to
- * change on update (HTTP 500 "Use '_' as a separator", EU 275). Verified on
- * one release: a text file (page fragment) carries a 14-digit
- * timestamp ETag, a binary file (MIME object) a 32-character hex ETag.
+ * change on update (HTTP 500 "Use '_' as a separator", EU 275). A
+ * text file (page fragment) carries a 14-digit timestamp ETag, a binary file
+ * (MIME object) a 32-character hex ETag.
  */
 export function storedAsBinary(etag: string): boolean | undefined {
   const e = etag.replace(/^W\//, "").replace(/"/g, "");
@@ -462,8 +462,8 @@ export function parseApps(xml: string): AppEntry[] {
 }
 /** All BSP applications visible to the user (GET on the filestore root). */
 export async function listApps(s: ByteReader) {
-  // The root answers only without the trailing slash (verified on target).
-  // One large feed (about 1.3 MB / 23 s for 2,600 apps on the target), so it
+  // The root answers only without the trailing slash (tested against mocks).
+  // One large feed (more than a megabyte on a large system), so it
   // gets a longer limit than ordinary requests.
   const r = await s.read(
     FILESTORE.slice(0, -1),
@@ -475,8 +475,8 @@ export async function listApps(s: ByteReader) {
 }
 
 /**
- * Package of an existing BSP from the ADT repository quick search (GET,
- * verified on the target). Undefined when no BSP of that exact name exists.
+ * Package of an existing BSP from the ADT repository quick search (GET).
+ * Undefined when no BSP of that exact name exists.
  * Anything that is not a package name rejects.
  */
 export async function bspPackage(s: ByteReader, bsp: string) {

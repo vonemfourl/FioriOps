@@ -2,7 +2,7 @@
 // transport check (POST /sap/bc/adt/cts/transportchecks). The check changes
 // nothing on SAP; it answers which requests may record a change. Request and
 // response shapes follow SAP's own open-source TransportChecksService
-// (@sap-ux/axios-extension) and were confirmed on one release:
+// (@sap-ux/axios-extension) and are covered by tests against mocks:
 // - local package ($TMP): DLVUNIT LOCAL, no requests;
 // - transportable package: RECORDING X, REQUESTS with the user's modifiable
 //   requests;

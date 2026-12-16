@@ -26,6 +26,7 @@ import {
   stale,
 } from "./config";
 import { logged, readTarget } from "./ui5deploy";
+import { INDEX_NOTE, recalculateAppIndex } from "./appindex";
 import { launchOptions } from "./launch";
 import { diagnose as report } from "./diagnostics";
 import {
@@ -88,7 +89,7 @@ import {
 // Every notification text passes plain(): see guard() in src/names.ts.
 let w = guard(v.window);
 const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Too many files to pull at once|Too large to pull at once|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
+  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid appIndex in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Too many files to pull at once|Too large to pull at once|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
 /**
  * User-facing text: known messages as one plain line (SHOWN matches by
  * prefix, so what follows may hold a value), everything else generic.
@@ -1810,7 +1811,8 @@ export function activate(ctx: v.ExtensionContext) {
           : "Run the simulated deployment?",
       detail =
         summary +
-        "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.";
+        "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept." +
+        (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "");
     if (p.conflicts.length) {
       const c = await w.showWarningMessage(
         question,
@@ -1968,6 +1970,21 @@ export function activate(ctx: v.ExtensionContext) {
           const link = links.find((l) => l.label === c);
           return link ? v.env.openExternal(v.Uri.parse(link.url)) : undefined;
         });
+      // The deployment is verified and recorded, and the user was told:
+      // whatever SAP answers here goes to the log and changes nothing.
+      if (live && config.appIndex !== false) {
+        const { client } = live;
+        const index = await w.withProgress(
+          {
+            location: v.ProgressLocation.Notification,
+            title: "Updating the application index for " + bsp,
+          },
+          () => recalculateAppIndex(client, bsp),
+        );
+        output.appendLine(
+          (index.state === "warning" ? "Warning: " : "") + index.text + ".",
+        );
+      }
     } catch (e) {
       if (!(e instanceof Cancelled)) throw e;
       // Stopped between two files: every file is either uploaded and read

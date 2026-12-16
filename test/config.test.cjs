@@ -222,7 +222,7 @@ test("shared target keys: an invalid value names the key, never the value", asyn
         a.ok(!e.message.includes(v), e.message);
     }
   // Still rejected: a key that is neither a setting nor a forbidden one.
-  await a.rejects(load({ appIndex: true }), /^Error: Unknown keys in/);
+  await a.rejects(load({ appIndexes: true }), /^Error: Unknown keys in/);
   await a.rejects(load({ sid: "D01" }), /^Error: Unknown keys in/);
 });
 test("credential keys are rejected first, by name, in any letter case", async (t) => {

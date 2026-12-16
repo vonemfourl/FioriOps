@@ -8,7 +8,7 @@ import {
   TRANSPORT_CREATE,
   TRANSPORT_CREATE_TYPE,
 } from "./cts";
-import { PACKAGE_RE } from "./filestore";
+import { PACKAGE_RE, bspName } from "./filestore";
 import { tokens } from "./xml";
 export type Profile = {
   id: string;
@@ -20,6 +20,7 @@ export type Profile = {
   timeout: number;
   ca: string;
 };
+const APP_INDEX = "/sap/bc/adt/filestore/ui5-bsp/appindex/";
 export const CLIENT_RE = /^\d{3}$/;
 /** True for an HTTPS origin without trailing slash; throws for no URL. */
 export function httpsOrigin(url: string) {
@@ -187,6 +188,20 @@ export class SapSession {
       "text/plain",
       TRANSPORT_CREATE_TYPE,
       body,
+    );
+  }
+  /**
+   * Asks SAP to recalculate the SAPUI5 application index of one BSP
+   * application. The address is built here from a checked name; an address
+   * sent by SAP is never used. Resolves with the raw reply (any status).
+   */
+  async recalculateAppIndex(bsp: string): Promise<Reply> {
+    bspName(bsp);
+    return this.cts(
+      APP_INDEX + encodeURIComponent(bsp),
+      "*/*",
+      "application/octet-stream",
+      Buffer.alloc(0),
     );
   }
   private async cts(path: string, accept: string, type: string, body: Buffer) {

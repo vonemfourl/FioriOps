@@ -452,7 +452,13 @@ test("existing BSP in a transportable package is refused before any write", asyn
 
 test("preview in a transportable package needs no request and can never write", async () => {
   const sap = fakeSap();
-  const repo = new FilestoreRepository(sap, "ZAPP", { pkg: "ZDEMO" }, "x", true);
+  const repo = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "ZDEMO" },
+    "x",
+    true,
+  );
   await repo.validate({ ...target, pkg: "ZDEMO", request: "" });
   await repo.inventory();
   await a.rejects(
@@ -563,7 +569,13 @@ test("release gate: $TMP deployment still works", async () => {
 test("release gate: preview and baseline adoption of a transportable target still work", async () => {
   const sap = fakeSap();
   const t = { ...target, pkg: "ZDEMO", request: "" };
-  const repo = new FilestoreRepository(sap, "ZAPP", { pkg: "ZDEMO" }, "x", true);
+  const repo = new FilestoreRepository(
+    sap,
+    "ZAPP",
+    { pkg: "ZDEMO" },
+    "x",
+    true,
+  );
   await repo.validate(t);
   a.deepEqual(await repo.inventory(), {});
   // Also with a remembered request.

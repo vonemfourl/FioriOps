@@ -2,7 +2,7 @@ const { test } = require("node:test"),
   a = require("node:assert/strict");
 const { parseCheck, checkBody } = require("../out/cts");
 
-// Shapes captured from one release (user names and texts replaced).
+// Shapes of the ADT transport check, with made-up names and texts.
 const wrap = (data) =>
   `<?xml version="1.0" encoding="utf-8"?><asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA>${data}</DATA></asx:values></asx:abap>`;
 const hdr = (n, text = "t") =>
@@ -114,7 +114,11 @@ test("a $ package is local only when SAP says so", () => {
 
 const { createBody, parseCreated, createTransport } = require("../out/cts");
 test("create request: body like SAP tooling, number parsed, bad input refused", async () => {
-  const b = createBody("ZDEMO", "ZAPP", "ZAPP: UI <changes> & fixes").toString();
+  const b = createBody(
+    "ZDEMO",
+    "ZAPP",
+    "ZAPP: UI <changes> & fixes",
+  ).toString();
   a.match(b, /<OPERATION>I<\/OPERATION><DEVCLASS>ZDEMO<\/DEVCLASS>/);
   a.match(
     b,

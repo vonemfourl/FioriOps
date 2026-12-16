@@ -104,7 +104,7 @@ A developer wants to debug the deployed application and step through the individ
 
 ## Assumptions
 
-- The reference system (one release) advertises the application index link per application, but the recalculation request itself is known only from a community tool and has not been tried on the target system. The project's evidence document says it is not used without approval. Approval and a live test are needed before story 2 ships; stories 1 and 3 do not depend on it.
+- The reference system (a development system) advertises the application index link per application, but the recalculation request itself is known only from a community tool and has not been tried on the target system. The project's evidence document says it is not used without approval. Approval and a live test are needed before story 2 ships; stories 1 and 3 do not depend on it.
 - The plan says recalculation runs "when `appIndex` is true in config or enabled by default when advertised". This is read as: on by default when SAP advertises the link, and `appIndex: false` switches it off.
 - The plan does not mention a separate confirmation for recalculation. It is covered by the deployment confirmation (FR-011) to keep the rule that every remote change is confirmed.
 - The plan names `flpIntent` only as an alternative source of the launchpad target next to the manifest. Offering the launchpad option when only `flpIntent` is set (FR-003) is a reading of the plan and needs review.

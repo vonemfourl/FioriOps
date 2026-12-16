@@ -1,6 +1,6 @@
 # Product requirements
 
-Fiori developers need readable sources in BSP, runtime preload and reviewable incremental changes. Basis administrators need client separation, auditable change control and an explicit stop when a repository contract is unsafe. Target internal VSIX distribution on SAP Gateway with one UI release and ABAP 7.50. No S/4 dependency assumed.
+Fiori developers need readable sources in BSP, runtime preload and reviewable incremental changes. Basis administrators need client separation, auditable change control and an explicit stop when a repository contract is unsafe. Target internal VSIX distribution on SAP Gateway. No S/4 dependency assumed.
 
 ## Acceptance
 

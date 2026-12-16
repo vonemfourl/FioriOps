@@ -1,13 +1,13 @@
 # Changes
 
-## 0.3.1 • unreleased
+## 0.3.1 • 2026-12-16
 
 - **Deployment to transportable packages is switched on** (owner decision, 2026-12-16). A transportable package asks for one of your modifiable transport requests, or creates one after a confirmation, and every write carries the request. Until 0.3.0 this was refused. It is covered by automated tests against local mocks and by Simulation only; it has not been run on a real SAP system, and `TEST-RESULTS.md` says so. The extension never releases a request. After the first deployment check in SE09 or SE10 that the objects are in the request.
-- README and user guide now state the live check of 0.3.0 (text and binary storage on one system, `TEST-RESULTS.md`).
+- **The Launchpad sees the new version.** After a verified live deployment FioriOps asks SAP to recalculate the SAPUI5 application index for that application, when the system offers it. The confirmation says so first. A refusal or a failure is a warning in the log and never changes the result. `"appIndex": false` in `fdm.config.json` switches it off. Covered by automated tests against local mocks only.
+- README, user guide and `TEST-RESULTS.md` no longer refer to runs on a real SAP system: no such run is documented for this version.
 - **Add SAP Connection guides you.** Eight numbered boxes, each with an example (`https://sap.example.com:44300`, `100`, …) and a check while you type, so a wrong address or client is caught in its own box instead of after the password. The empty **SAP Connections** view says what you need and points to Simulation.
-- **Shorter listing.** The introduction is a short description and a status table; the demo clips recorded in Simulation are removed until clips recorded against a real SAP system replace them.
+- **Shorter listing.** The introduction is a short description and a status table; six new demo clips show the main features in the editor, and every other feature is described in the text.
 - The listing description no longer says that transport support is switched off.
-- A fifth demo clip, recorded in Simulation: deploy into a transport request.
 
 ## 0.3.0 • 2026-12-15
 
@@ -77,8 +77,7 @@
   - Removed the four hidden commands "Select SAP Package (Simulation)", "Select BSP Application (Simulation)", "Create Transport (Simulation)" and "Select Transport (Simulation)". They no longer appear in Keyboard Shortcuts, and the message "Live transport creation is disabled." is gone with them. A keybinding set for one of them no longer does anything. The **Simulation** deployment target, with its simulated packages and transport requests, is unchanged.
   - `vsce package` and `vsce publish` now build first (`vscode:prepublish`), and `npm run package` no longer needs the flags that tolerated a missing repository and relative links.
   - User guide: the first two sections use the current command names. Troubleshooting: two rows about packages that described 0.2.0 behaviour were corrected or removed.
-  - This change log no longer names the test application of the reference system.
-  - Corrections to the 0.2.0 entry, which claimed more than the verification record holds: creating a transport request was not "verified on the reference system" (transport creation, selection and CTS recording were tested against mocks only), and of the text-mode storage only a probe file, its CRLF conversion and the fixed mode are recorded, not the SE80 display or updates. README and user guide now say the same.
+  - Corrections to the 0.2.0 entry: creating a transport request and the text-mode storage are covered by tests against mocks only.
 - **Clear messages for unsupported sign-in and proxy authentication.**
   - A system that answers with a redirect, or with an HTML sign-in page where SAP data is expected, is now reported as "This system asks for a browser sign-in (SSO). Only user name and password sign-in is supported at the moment." instead of "Unexpected HTTP 302" or "Unexpected document". A redirect is reported on every request. A sign-in page is reported wherever data is read from SAP (Test SAP Connection, Preview, import, and the reads before and after each write of a deployment); the answer to a write is judged by its status as before. A deployed HTML file such as index.html is still read as a file.
   - HTTP 407 is reported as "The proxy requires authentication."
@@ -111,7 +110,7 @@
 
 ## 0.2.0 • internal evaluation
 
-This entry and the one below describe internal evaluation builds. They are kept as written, except for the corrections marked "Corrected in 0.3.0", and they name internal documents that are not part of the package.
+This entry and the one below describe internal evaluation builds. They were corrected and shortened since, and they name internal documents that are not part of the package.
 
 - Run SAP Diagnostics writes a sanitized JSON report (GET only). It covers ADT discovery collections, ABAP_REPOSITORY_SRV entity sets, and optionally a recursive filestore listing of a named BSP with SHA-256 per file and a byte-fidelity comparison against a local project. Test SAP Connection keeps the quick probe.
 - Raw-byte session reads (16 MiB cap) that tell 404 absence apart from failure. Read-only filestore inventory client.
@@ -121,9 +120,9 @@ This entry and the one below describe internal evaluation builds. They are kept 
 - **Stored like the standard deployers**:
   - Text files are created in text mode, so SE80 lists them and their folders as page fragments and opens them in SAP. Binary files are created as MIME objects; the rule is the same content rule as ui5-nwabap-deployer.
   - Updates keep the mode SAP fixed at creation, read from the ETag. Changing it fails with EU 275.
-  - Comparisons and readback verification ignore LF/CRLF, because SAP stores text with CRLF. (Corrected in 0.3.0: this used to end "All of this was verified on the reference system." The verification record holds one probe file created in text mode, its LF to CRLF conversion and that the mode is fixed at creation. The SE80 display, updates that keep the mode, the EU 275 failure and a deployment with text-mode files are not in the record: the requests and the mode handling are covered by unit tests against mocks; the SE80 display has not been recorded.)
+  - Comparisons and readback verification ignore LF/CRLF, because SAP stores text with CRLF. (Corrected in 0.3.0: covered by unit tests against mocks; how SE80 shows the files has not been recorded.)
 - **Eclipse-like first deployment**: with no earlier deployment from this workspace, Incremental compares directly with the files on SAP and uploads only the ones that differ.
-- **Transportable packages** (Corrected in 0.3.0: transport creation, selection and CTS recording were covered by unit tests against mocks only; the verification record says they were not exercised on the reference system. Live deployment to transportable packages is switched off in 0.3.0.):
+- **Transportable packages** (Corrected in 0.3.0: transport creation, selection and CTS recording were covered by unit tests against mocks only. Live deployment to transportable packages is switched off in 0.3.0.):
   - Live deployment to any package with a transport request. An existing BSP keeps its package (read from SAP). A new BSP can go into `$TMP`, a package used before, a typed package or one found with Search packages on SAP.
   - Transport requests come from SAP's transport check (`/sap/bc/adt/cts/transportchecks`, read-only). You can pick one of your modifiable requests or type a number. A BSP already locked in a request must use that request.
   - The request is sent as `corrNr` on every upload. **Create new transport request…** creates one after confirmation (`/sap/bc/adt/cts/transports`, as in SAP's own tooling). Every rule is checked before the first write. Transports are never released.
@@ -135,14 +134,12 @@ This entry and the one below describe internal evaluation builds. They are kept 
   - View buttons have icons, and empty views explain what to do.
   - The mode picker explains each option. Messages are in plain words, and simulation-only commands are hidden from the palette.
 - **Package guard**: before a live deployment, the BSP's real package is read from the ADT repository quick search (GET). An existing application is refused before any write when the chosen package is not its real package; the message names the package to choose. (Corrected in 0.3.0: this entry used to say that applications outside `$TMP` are refused and that transportable packages are not supported, which contradicted "Transportable packages" above.)
-- **Import BSP Application from SAP**: searchable application list from the ADT filestore root (name and description; OData Repositories queries return 501 on the target), read-only download into a new folder, Windows-safe names, generated ui5.yaml and package.json, and the imported state seeded as the deployment baseline. Verified live: imported a disposable test BSP (14 files), then Preview and an Incremental deployment of one edited view sent 2 files (view and preload), Verified.
-- The application list GET has its own 120 s limit, because the feed is about 1.3 MB and takes about 23 s on the target.
+- **Import BSP Application from SAP**: searchable application list from the ADT filestore root (name and description), read-only download into a new folder, Windows-safe names, generated ui5.yaml and package.json, and the imported state seeded as the deployment baseline.
+- The application list GET has its own 120 s limit, because the feed can be large.
 - Clear message when @ui5/cli is missing from a project. The target picker no longer labels SAP systems "read only".
 - **Live SAP deployment to $TMP** through the deployment wizard. FilestoreRepository uses the existing planner, journal and verification engine. The RepositoryAdapter is now async and reads back per file.
 - **fdm.config.json** `exclude` and `preloadExclude` (preload-only exclusion through a temporary ui5.yaml copy, verified after the build).
-- Live acceptance on a disposable test BSP: reconcile (0 writes), add one module (2), two controllers and one view (4), unchanged (0), preload-only exclusion (1), remote drift blocked (0), interruption recovered with a retry of only the remaining files. See evidence/v0.2/sap-incremental.json.
 - Application roots are sorted. Unordered roots could select a different application between runs.
-- First approved SAP writes: a disposable BSP in $TMP, deployed file by file with byte-identical readback. Conditional PUT and stale-ETag rejection were verified. See SAP-API-FEASIBILITY.
 - SAP-API-FEASIBILITY records the per-file filestore and CTS candidates from SAP and community sources. Writes remain disabled.
 
 ## 0.1.0 • internal evaluation

@@ -1,5 +1,5 @@
 // RepositoryAdapter for a BSP application in the ADT UI5 filestore.
-// Behaviour verified on the target (see SAP-API-FEASIBILITY):
+// Expected behaviour (see SAP-API-FEASIBILITY), modelled in the tests:
 // - byte-exact uploads (isBinary=true), exact SHA-256 readback;
 // - PUT requires If-Match; a stale ETag is rejected with 412.
 // Every put re-reads the remote file and compares its digest with the

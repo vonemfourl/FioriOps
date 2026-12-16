@@ -25,13 +25,27 @@ Add an SAP connection. Sign-in is by SAP user name and password only; SSO and cl
    - **Create new transport request…** asks for a description (max 60 characters) and a confirmation, then creates a workbench request with a task for you in that package, and uses it. The extension never releases transports; release them in SE09.
 4. **Preview.** Preview needs no transport. Its **Deploy N files** button reuses the same system, BSP and package, and only asks for the request. The confirmation shows the package and the request before anything is sent.
 
-- **Storage like the standard deployers.** Text files (`.js`, `.xml`, `.json`, `.html`, `.css`, `.properties`, …) are created in text mode, with the intention that SE80 lists them, with their folders, as page fragments and opens them in SAP. Images, fonts and other binaries are created as MIME objects. Recorded on the reference system with the published 0.3.0 package (`TEST-RESULTS.md`, "Live check"): three new text files created in text mode, a PNG as binary, the LF to CRLF conversion, and updates of text-mode files and of a file stored as binary, each keeping its mode and ending Verified. The engine was driven by a script, not through the dialogs. The SE80 display has not been recorded. SAP keeps text with CRLF line endings, and comparisons ignore that difference.
+- **Storage like the standard deployers.** Text files (`.js`, `.xml`, `.json`, `.html`, `.css`, `.properties`, …) are created in text mode, with the intention that SE80 lists them, with their folders, as page fragments and opens them in SAP. Images, fonts and other binaries are created as MIME objects. How SE80 shows them has not been recorded. SAP keeps text with CRLF line endings, and comparisons ignore that difference.
 - **Files created as binary by earlier versions** stay binary. SAP fixes a file's mode when it is created, and updates keep it. To have such an application stored as page fragments, delete the BSP in SE80, then deploy Full.
 - **First deployment to an existing BSP** (for example one deployed with Eclipse): **Incremental** compares your files directly with the files on SAP and uploads only the ones that differ, like Eclipse's Submit. The confirmation says so. Later runs also detect files changed on SAP by someone else since your last deployment.
 - Each run reads the complete remote inventory, one file after another. Reading up to 6 files at the same time is built and covered by tests against a mock, but switched off in this build until a run against a real system is recorded. It uploads only files whose SHA-256 differs, one at a time, and sends Component-preload.js last.
-- Every update carries the ETag of the digest-checked read, so that SAP can refuse it when the file changed in the meantime. On the tested system the refusal (HTTP 412) is confirmed for files stored in binary mode only; see Known limits in the README.
+- Every update carries the ETag of the digest-checked read, so that SAP can refuse it when the file changed in the meantime. Whether SAP refuses it for files stored in text mode is not confirmed; see Known limits in the README.
 - Remote files that no longer exist locally are listed as retained and are never deleted.
 - An interrupted run records completed and failed paths in Deployment History. Rerun Incremental (or Retry) to send only what is still missing. Without a deployment record for the BSP, that is every file that differs from SAP; see [Cancel a running deployment](#cancel-a-running-deployment).
+
+## Application index
+
+The Fiori Launchpad reads what it knows about an application from the SAPUI5 application index. Until SAP recalculates that index, the Launchpad can go on showing the previous version.
+
+After a live deployment that ended verified, FioriOps asks SAP to recalculate the index for the deployed application, once:
+
+- It does so only when SAP offers it for that application. The confirmation before the deployment says so.
+- The request goes to the index of the deployed application only. It changes no file and no transport request.
+- The **FioriOps** output says whether SAP accepted the request, does not offer it, or refused it. Whatever the answer, the deployment stays Verified.
+- If it was refused or is not offered and the Launchpad still shows the old version, ask someone with the authorization to run the report `/UI5/APP_INDEX_CALCULATE`.
+- Switch it off for a project with `"appIndex": false` in `fdm.config.json`.
+
+Simulation sends no such request. This was tested against local mocks only, not on a real system.
 
 ## Open the application after a deployment
 
@@ -47,7 +61,7 @@ Good to know:
 
 - "Deployed files" means all files staged for the BSP, from source files or build files, not only the ones uploaded in this run. In build-files mode the manifest is the one the build wrote.
 - An inbound whose `semanticObject` or `action` contains anything but letters, digits and underscores is skipped, and the next one is used. If the keys of `inbounds` look like numbers (`"1"`, `"20"`), those are taken first, whatever their place in the file. Set `flpIntent` to choose the target yourself.
-- The extension only builds the address and hands it to the browser. It sends nothing to SAP for this, and it does not check that the Launchpad is active on the system, that the target is assigned to your user, or that the Launchpad already shows the new version. SAP may serve cached application metadata until the SAPUI5 application index is recalculated (report `/UI5/APP_INDEX_CALCULATE`); the extension does not do that.
+- The extension only builds the address and hands it to the browser. It sends nothing to SAP for this, and it does not check that the Launchpad is active on the system, that the target is assigned to your user, or that the Launchpad already shows the new version. SAP may serve cached application metadata until the SAPUI5 application index is recalculated, see [Application index](#application-index).
 - The Launchpad address follows the standard pattern of the ABAP Launchpad. It has not been opened against a real system from this extension; the choice of options and the addresses are covered by unit tests only.
 
 ## Cancel a running deployment
@@ -180,7 +194,7 @@ This works like "Import > Application from SAPUI5 ABAP Repository" in SAP Web ID
 1. Click the cloud-download button on the **Applications** view, or run **FioriOps: Import BSP Application from SAP**.
 2. Choose the SAP connection.
 3. Search the application list by BSP name or description.
-   - The list is loaded once per connection (about 20 s for 2,600 applications on the reference system) and cached for 10 minutes.
+   - The list is loaded once per connection (a system with thousands of applications can take a while) and cached for 10 minutes.
    - Use **Reload application list** to refresh it, or **Enter a BSP name…** to type a name directly.
 4. Choose a parent folder. The application is written to a new subfolder named after the BSP. Then confirm.
 
@@ -191,7 +205,7 @@ What the import does:
 - Existing local files are never overwritten, and a non-empty target folder is refused.
 - Names that are unsafe on Windows (CON, NUL, trailing dots, control characters and similar) or that differ only by case are rejected before anything is written.
 - **Configuration and code for local tools is never imported.** If the BSP holds a name with a segment that starts with a dot (`.git`, `.npmrc`, `.vscode`, `.eslintrc.js`), a `node_modules` segment, `package.json`, `ui5*.yaml`, a `manifest.json` directly in a folder named `webapp` (a second application), or a tool configuration module (`*.config.js`, also `.cjs`, `.mjs`, `.ts`, `.cts`, `.mts`, for example `eslint.config.js`), in any letter case, the whole import is refused before a folder is created ("Unsafe remote file names: 3 of 40 …", with the count and up to three names). Such files would be read as configuration or run by the editor, Git, npm, linters or this extension as soon as the folder is opened. Names are compared in a folded form (Unicode compatibility form, then letter case), so a look-alike such as `node_moduleſ` with a long s counts as `node_modules`. Build output (`-dbg.js`, `.map`, Component-preload.js) and the folders `test/` and `localService/` are imported as before. There is no switch to import such an application anyway; remove the files on SAP, or copy the application with another tool. This also applies to an application that this extension deployed: a deployment uploads `*.config.js` modules and a nested `webapp/manifest.json`, because they can be part of the application, and a later import of that application is refused because of them.
-- **Settings files of SAP's repository tooling are left on SAP.** `.Ui5RepositoryIgnore`, `.Ui5RepositoryTextFiles`, `.Ui5RepositoryBinaryFiles`, `.Ui5RepositoryUploadParameters` and other `.Ui5Repository…` files at the top of the BSP do not stop the import. They are not written; the **FioriOps** output names them ("Not imported • …"). Afterwards they are listed under **Kept on SAP** and a deployment does not touch them. That a BSP holds such files is taken from SAP's documentation; no listing of a real system with one is in the verification record.
+- **Settings files of SAP's repository tooling are left on SAP.** `.Ui5RepositoryIgnore`, `.Ui5RepositoryTextFiles`, `.Ui5RepositoryBinaryFiles`, `.Ui5RepositoryUploadParameters` and other `.Ui5Repository…` files at the top of the BSP do not stop the import. They are not written; the **FioriOps** output names them ("Not imported • …"). Afterwards they are listed under **Kept on SAP** and a deployment does not touch them. That a BSP holds such files is taken from SAP's documentation.
 - Names with invisible or direction-changing characters (Unicode format characters such as U+202E or U+200B, other characters that are not displayed, control characters) are refused, and so are names with a segment in the shape of a Windows short name (`~` followed by digits at the end or before a dot, as in `GIT~1` or `ESLINT~1.JS`), because Windows can read such a name as another file.
 - **Cancel** in the progress notification stops the import before the next read and removes what was written (the new folder, or `webapp/` when the folder existed and was empty).
 - If manifest.json has `sap.app.id`, `ui5.yaml` and `package.json` are generated with `@ui5/cli` as a devDependency. **Run `npm install` in the new folder before the first deployment.**
@@ -211,6 +225,7 @@ Place `fdm.config.json` next to `ui5.yaml`:
 - `source`: `"webapp"` (source files) or `"dist"` (build files, see "Source files or build files"). When it is set, the deployment dialog does not ask. When it is absent, the dialog asks, and source files are used if no choice was ever made.
 - `includeDebugSources`: `true` or `false`, default `true`. Build files only: set `false` to leave out the `-dbg.js` copies.
 - `includeSourceMaps`: `true` or `false`, default `false`. Build files only: set `true` to deploy `.map` files.
+- `appIndex`: `true` or `false`, default `true`. Set `false` so that SAP is not asked to recalculate the application index after a deployment, see [Application index](#application-index).
 - `flpIntent`: the Fiori Launchpad target as `SemanticObject-action`, for example `"SalesOrder-display"`. Used by **Open in Fiori Launchpad** after a deployment in place of the first inbound in manifest.json, and enough to offer that option when the manifest declares none. Each part may hold letters, digits and underscores only (semantic object up to 30 characters, action up to 60). Any other value stops the run with "Invalid flpIntent in fdm.config.json. Use SemanticObject-action." See [Open the application after a deployment](#open-the-application-after-a-deployment).
 
 ```json

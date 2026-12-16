@@ -13,6 +13,8 @@
 //                 are deployed unless false, .map files only when true.
 // flpIntent:      "SemanticObject-action", the Fiori Launchpad target opened
 //                 after a deployment in place of the manifest's first inbound.
+// appIndex:       false switches off the request to SAP to recalculate the
+//                 application index after a verified deployment.
 // bsp, package, description, client: the target the team shares. The wizard
 //                 proposes them; they never answer a prompt or a confirmation.
 // language:       validated and kept; nothing reads it yet.
@@ -39,6 +41,7 @@ export type DeployConfig = {
   includeDebugSources?: boolean;
   includeSourceMaps?: boolean;
   flpIntent?: string;
+  appIndex?: boolean;
   /** Upper case, as the wizard turns a typed name. */
   bsp?: string;
   package?: string;
@@ -53,6 +56,7 @@ const KEYS = [
   "includeDebugSources",
   "includeSourceMaps",
   "flpIntent",
+  "appIndex",
   "bsp",
   "package",
   "description",
@@ -243,7 +247,11 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     );
     config.source = o.source as Source;
   }
-  for (const k of ["includeDebugSources", "includeSourceMaps"] as const)
+  for (const k of [
+    "includeDebugSources",
+    "includeSourceMaps",
+    "appIndex",
+  ] as const)
     if (o[k] !== undefined) {
       check(typeof o[k] === "boolean", "Invalid " + k + " in " + CONFIG_FILE);
       config[k] = o[k] as boolean;
