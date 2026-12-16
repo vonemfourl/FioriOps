@@ -5,7 +5,7 @@ VERDICT: PASS
 - I checked each new statement against `src/extension.ts` and `src/core.ts`; all are accurate. No file under `src/` changed since round 1, so the round-1 code review stands.
 - A new test pins the documented behaviour: no baseline gives uploads without conflicts, a baseline gives conflicts that `deploy()` refuses, and a change after the retry's own read is refused before any write.
 - The pacing test no longer measures wall-clock time, which removes the flake risk noted in round 1.
-- One commit (c20981c), short message, nothing stray; no existing test was weakened.
+- One commit (2d9bc39), short message, nothing stray; no existing test was weakened.
 
 ## Findings
 None.

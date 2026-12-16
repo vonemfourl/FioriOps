@@ -1,7 +1,7 @@
 VERDICT: PASS
 
 ## Summary
-- Commit afa507e implements all four points of `feedback-1.md`; points 1 and 3 each have a test with a real build and with a hand-made output folder.
+- Commit 103bf43 implements all four points of `feedback-1.md`; points 1 and 3 each have a test with a real build and with a hand-made output folder.
 - TypeScript files in the build output are no longer a stop: they are never staged, and the count is in the summary that goes to the output log and the confirmation.
 - The five reserved names are skipped only at the top level of the build output; `snapshot()` is not touched, so source-files mode is unchanged.
 - README, user guide, changelog and spec now say a real TypeScript project has not been run.

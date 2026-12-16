@@ -13,7 +13,7 @@ None.
 
 ## Status of SA-01, SA-03, SA-05
 
-| Id | Status | Evidence (all ran on the compiled `out/*.js` of `a2ccb05`) |
+| Id | Status | Evidence (all ran on the compiled `out/*.js` of `23a4655`) |
 | --- | --- | --- |
 | SA-01 | Closed | `importBsp()` with a stub reader refuses, with the target folder absent afterwards: the four round 1 names, `.git/config`, `a/b/Node_Modules/x.js`, `zapp/ui5.yaml`, `zapp/webapp/manifest.json`. `toolName()` also refuses `NODE_MODULEſ`, `pacKage.json` (Kelvin sign), `ui５.yaml` (fullwidth digit), `manifeﬅ.json` (ligature), `eslint.conﬁg.js`, `eſlint.config.js`, `eslint.config.jſ`, `x.config-dbg.js`, `node＿modules`, `sub／webapp／manifest.json` (fullwidth solidus), `．git`, `․git`, `﹒git`. `Component.jſ` next to `Component.js` refuses the import as a collision. |
 | SA-03 | Closed | `collect()` refuses `node_moduleſ/x.js` with 0 reads; `inspect()` refuses `Component.jſ` against a local `Component.js`, `ESLINT~1.JS` and a name with U+0085; `pullRows()` and `replace()` behave as in round 1. |
@@ -38,7 +38,7 @@ Non-blocking.
 1. Info. `ẞ` (U+1E9E) folds to `ß` here, while a file system with full case folding would read it as `ss`. No name of the rule contains `ss`, so the rule is not affected; only the collision checks miss `claẞ.js` against `class.js` (ran: both imported on Linux). On such a file system the second write fails because files are created exclusively, so nothing is overwritten. `Uİ5.yaml` (U+0130) passes as well; neither NTFS nor Unicode case folding maps that letter to `i`, as far as I know.
 2. Info. Visible-blank look-alikes pass the listing: U+00A0, U+3000, U+2800. They are not in the classes FR-011 names; a row can look like another name with a space. Messages escape them through `printable()`.
 3. Info. `inspect()` now compares local names in NFKC form (`src/pull.ts:77-79`). A local file whose stored name differs from the remote one only in Unicode normalisation is refused as "differs only in case". That is the safe direction; on macOS it could stop a pull of a file with an accented name. For the code reviewer or a macOS run.
-4. Unchanged from round 1: tool files outside the rule (accepted in `SECURITY.md`), the size of the Cookie header, `outermost()` needing the outer folder to be listed, the token of SA-16 in history (commit `db0642b`, nothing to revoke).
+4. Unchanged from round 1: tool files outside the rule (accepted in `SECURITY.md`), the size of the Cookie header, `outermost()` needing the outer folder to be listed, the token of SA-16 in history (commit `56f690b`, nothing to revoke).
 
 ## Not assessed
 

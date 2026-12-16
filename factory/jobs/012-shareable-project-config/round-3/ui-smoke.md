@@ -1,6 +1,6 @@
 RESULT: PASS
 
-Run by the orchestrator on 611bba8: the packaged VSIX in code-server 4.150.0 (browser), driven with Playwright, Simulation target.
+Run by the orchestrator on 6eac28c: the packaged VSIX in code-server 4.150.0 (browser), driven with Playwright, Simulation target.
 
 Sequence of the round 2 finding: `fdm.config.json` names `ZTRAVEL_APP`; deployment cancelled at 4 of 12; file changed to `ZOTHER_APP`; Continue Deployment.
 - The retry asks nothing, confirms "Incremental deployment · ZTRAVEL_APP … | fdm.config.json names bsp ZOTHER_APP, not this target." and ends "Deployed and verified 8 files on ZTRAVEL_APP".

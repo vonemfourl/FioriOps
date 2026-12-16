@@ -1,7 +1,7 @@
 VERDICT: PASS
 
 ## Summary
-- All four findings of round 1 are fixed as asked, in `971ccba` (code, tests) and `a2ccb05` (docs); checks pass with 178 tests, and the Simulation smoke run shows notifications unchanged through `guard()`.
+- All four findings of round 1 are fixed as asked, in `fb8cc20` (code, tests) and `23a4655` (docs); checks pass with 178 tests, and the Simulation smoke run shows notifications unchanged through `guard()`.
 - Left-out files: `snapshot()` and `stage()` return `left`, `prepare()` passes it on, the preview summary (which is also the confirmation's detail) gives the count and the output log names each file; the test asserts `left` for both sources. A `*.config-dbg.js` copy is now treated like its module.
 - `guard()` is an engine function in `src/names.ts` with a test for every point I listed; `src/extension.ts` only calls it.
 - Docs: the build-files bullets in `USER-GUIDE.md` and the comment above `stage()` match the code; `TROUBLESHOOTING.md` has rows for every new message with a way forward.

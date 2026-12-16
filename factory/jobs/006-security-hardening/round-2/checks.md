@@ -1,7 +1,7 @@
 GATE: FAIL
 
 ## Summary
-- factory/checks.sh exit code 0 on a2ccb05
+- factory/checks.sh exit code 0 on 23a4655
 - ℹ tests 179 ℹ pass 178 ℹ fail 0 
 - protected file changed: .specify/memory/constitution.md
 

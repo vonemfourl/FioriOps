@@ -2,7 +2,7 @@ VERDICT: PASS
 
 ## Summary
 
-- Round 3 (`a2ccb05..HEAD`, 4 commits) only narrows the deploy-side name rule: `snapshot()` and `stage()` in `src/build.ts` now call the new `projectName()` (`src/names.ts:119-127`) in place of `toolName()`.
+- Round 3 (`23a4655..HEAD`, 4 commits) only narrows the deploy-side name rule: `snapshot()` and `stage()` in `src/build.ts` now call the new `projectName()` (`src/names.ts:119-127`) in place of `toolName()`.
 - Import and pull are untouched: `toolName()`, `fold()`, `refuseToolNames()`, `src/importer.ts` and `src/pull.ts` have no code change in this round (the only removed lines in `src/names.ts` are the file's header comment). SA-01 and SA-03 stay closed as in round 2.
 - `projectName()` is judged in `fold()` form like `toolName()`; I found no name that gets `node_modules`, `package.json`, `ui5*.yaml` or a secret-type file uploaded from either source.
 - Uploading `*.config.js` modules and a nested `webapp/manifest.json` restores what the extension uploaded before this job; it opens no new path to a workstation, because a later import or pull by this extension still refuses those names.
@@ -26,14 +26,14 @@ Non-blocking.
 
 ## What I probed
 
-On the compiled `out/*.js` of `ce96184`, built with `npm run build`; scripts and fixtures in the scratchpad, removed afterwards; `git status` in the worktree shows only the untracked `node_modules` that was there before.
+On the compiled `out/*.js` of `628e141`, built with `npm run build`; scripts and fixtures in the scratchpad, removed afterwards; `git status` in the worktree shows only the untracked `node_modules` that was there before.
 
-- `toolName()` unchanged: `git diff a2ccb05..HEAD -- src/names.ts` removes 3 comment lines and adds `projectName()`; no diff in `src/importer.ts`, `src/pull.ts`. `toolName()` still true for `model/app.config.js`, `x/webapp/manifest.json`, `.npmrc`, `．git/config`, `eslint.config.js` and the folded forms below.
+- `toolName()` unchanged: `git diff 23a4655..HEAD -- src/names.ts` removes 3 comment lines and adds `projectName()`; no diff in `src/importer.ts`, `src/pull.ts`. `toolName()` still true for `model/app.config.js`, `x/webapp/manifest.json`, `.npmrc`, `．git/config`, `eslint.config.js` and the folded forms below.
 - `projectName()` true for: `package.json`, `PACKAGE.JSON`, `package.jſon`, `pacKage.json` (Kelvin sign), `sub/package.json`, `ui5.yaml`, `uı5.yaml`, `ui5-deploy.YML`, `ui５.yaml`, `a/node_moduleſ/x.js`, `Node_Modules/x`. False, as intended, for `model/app.config.js`, `x/webapp/manifest.json`, `eslint.config.js`; false for `package.json.bak`, `package.json/x.js` (a folder), `xnode_modules/a.js`, which are other names.
 - `snapshot()` and `stage()` on one tree with 31 entries. Left out and reported from both sources: `package.json`, `sub/Package.Json`, `sub/package.jſon`, `ui5.yaml`, `uı5.yaml`, `x/webapp/package.json`, `lib/Node_Modules/`, `lib/node_moduleſ/`, `sub/prod.env`, `sub/a.ENV`, `sub/id.PEM`, `sub/k.key`, `sub/c.P12`, `sub/c.pfx`; from the build output also `x/webapp/node_modules/`. Never staged: `.env`, `sub/.env.local`, `x/webapp/.env`, `.git/config`, `.npmrc`, `sub/.npmrc`, top-level `node_modules/`. Staged: `Component.js`, `manifest.json`, `eslint.config.js`, `model/app.config.js`, `x/webapp/manifest.json`, `package.json.bak`, and the two look-alike dot names of note 1.
 - A nested `x/webapp/` does not carry its own dot names, `package.json` or `node_modules` to SAP: the rule is applied at every level.
 - Pull with the new input (a staged file can now have a `toolName()` name, which round 2 excluded): the guards are keyed on the name alone (`src/pull.ts:39`, `181`, `229`; `src/importer.ts:98`). With `model/app.config.js` and `x/webapp/manifest.json` staged and listed as conflicts: `canPull()` false and `pullRows()` undefined for each (no pull button), `localPath()` throws "Unsafe remote file name", and `collect()` for Pull All refuses "2 of 3" with 0 reads.
-- Before this job (`db0642b:src/build.ts:72-78`): source mode skipped raw dot names, the five folder names and `.pem`, `.key`, `.p12`; it uploaded `package.json`, `ui5*.yaml`, `*.config.js` and nested manifests. So round 3 uploads nothing that the base did not, and leaves out more.
+- Before this job (`56f690b:src/build.ts:72-78`): source mode skipped raw dot names, the five folder names and `.pem`, `.key`, `.p12`; it uploaded `package.json`, `ui5*.yaml`, `*.config.js` and nested manifests. So round 3 uploads nothing that the base did not, and leaves out more.
 - `npm test`: 180 tests, 179 pass, 1 skipped, 0 fail.
 - Documents read against the code: `SECURITY.md:27`, the "Filesystem → package" and "SAP → workstation" rows of `THREAT-MODEL.md`, `USER-GUIDE.md:130,164,165,193,291`, `CHANGELOG.md`, `PUBLISHING.md:19,41`, the preview text in `src/extension.ts:1553`. No sentence still claims that the two directions use one rule.
 

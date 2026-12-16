@@ -1,6 +1,6 @@
 # Publishing
 
-Not shipped in the VSIX. 0.3.0 was published on 2026-12-15 as `keivi.fioriops` on both stores, by uploading the VSIX on their websites (Marketplace: publisher page, New extension; Open VSX: Settings, Extensions, Publish extension). No token is needed that way. Marketplace rules below are from `MARKETPLACE-CHECKLIST.md` and `@vscode/vsce` 4.1.1; check the current publishing documentation before the first submission.
+Not shipped in the VSIX. 0.3.0 (2026-12-15) and 0.3.1 (2026-12-16) were published as `keivi.fioriops` on both stores, by uploading the VSIX on their websites (Marketplace: publisher page, New extension; Open VSX: Settings, Extensions, Publish extension). No token is needed that way. Marketplace rules below are from `MARKETPLACE-CHECKLIST.md` and `@vscode/vsce` 4.1.1; check the current publishing documentation before the first submission.
 
 ## Open owner decisions
 
@@ -68,7 +68,7 @@ Open VSX:
 
 Publishing from a Claude Code cloud session: save the tokens as network secrets of the environment, never as variables. `marketplace.visualstudio.com`: type Basic, user name `OAuth`, password the Azure DevOps token. `open-vsx.org`: type Bearer, the Open VSX token. The commands then take a placeholder (`-p proxy-injected`), and `ovsx` needs `NODE_USE_ENV_PROXY=1` in front. Check first with `npx vsce verify-pat keivi -p proxy-injected`. On a desktop, pass the real token at the prompt of `npx vsce login keivi`.
 
-Before the first publication, decide whether the repository is public. While it is private, the clips and the links to the guides, the issues and the source are broken on the listing. Before making it public, revoke the token in the history (commit `db0642b`, audit note SA-16). A published version number cannot be used again; a fix needs the next number.
+Before the first publication, decide whether the repository is public. While it is private, the clips and the links to the guides, the issues and the source are broken on the listing. A published version number cannot be used again; a fix needs the next number.
 
 ## Steps
 

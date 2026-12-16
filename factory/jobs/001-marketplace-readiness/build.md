@@ -11,7 +11,7 @@ STATUS: READY
 - Round 2 (documents only): the shipped documents no longer claim live evidence that `TEST-RESULTS.md` does not hold, for transport creation and for text-mode storage and its SE80 display; the missing evidence is listed in `PUBLISHING.md`.
 
 ## Changes
-Branch `factory/001-marketplace-readiness`, four commits on top of `edda69c`: `7299f77`, `1d7cfe3`, `9e87408`, `f60e0a3` (round 2, documents only). 15 files.
+Branch `factory/001-marketplace-readiness`, four commits on top of `d09d0ac`: `5edc9c5`, `cf2a46c`, `6e8a67d`, `7c9a480` (round 2, documents only). 15 files.
 
 - `package.json`: new `description`; `icon: icon.png`; `categories: ["Other"]`; `keywords`; `repository`, `homepage`, `bugs` (`https://github.com/vonemfourl/Fiori-Deployment-Manager`, from `git remote get-url origin`, no credentials or proxy host); `vscode:prepublish: npm run build`; `package` script is now `vsce package --no-dependencies`; the commands `fdm.package`, `fdm.bsp`, `fdm.create`, `fdm.transport` removed from `commands` and `menus.commandPalette`. `publisher`, `license`, `private`, `displayName`, `version` untouched.
 - `icon.png` (new): 256x256 RGBA. `icon.svg` is a white-stroke glyph that would be invisible on a white listing, so it sits on a solid rounded square in dark teal-blue `#0F5E7A` (chosen so that it is not SAP's brand blue). Rendered with Chromium from the unchanged SVG by a throwaway script outside the worktree. `icon.svg` stays the activity bar icon.
@@ -66,10 +66,10 @@ In scope (intake):
 12. [x] SC-006 (record): PUBLISHING.md lists publisher, licence, `private`, display name, public repository and publication targets, each with the file to change.
 13. [x] FR-017: no dependency added (`package.json` `dependencies` absent, dev dependencies unchanged), no secret or connection detail in the package.
 
-Out of scope and unchanged, as the intake requires: FR-001, FR-002, FR-003, FR-015, the name part of FR-007. `git diff edda69c..HEAD -- LICENSE factory .specify` is empty; `publisher`, `license`, `private`, `displayName` in `package.json` are unchanged. FR-016 (host tests, install in a clean profile) cannot be done here and is a step in PUBLISHING.md.
+Out of scope and unchanged, as the intake requires: FR-001, FR-002, FR-003, FR-015, the name part of FR-007. `git diff d09d0ac..HEAD -- LICENSE factory .specify` is empty; `publisher`, `license`, `private`, `displayName` in `package.json` are unchanged. FR-016 (host tests, install in a clean profile) cannot be done here and is a step in PUBLISHING.md.
 
 ## Validation
-- `bash factory/checks.sh` in the worktree: passed (lint, 112 tests, 0 failed, packaging, VSIX file check), last run on the content of `f60e0a3` (round 2).
+- `bash factory/checks.sh` in the worktree: passed (lint, 112 tests, 0 failed, packaging, VSIX file check), last run on the content of `7c9a480` (round 2).
 - `node --test test/package.test.cjs`: 7 passed. They check: no "(Simulation)" title and no legacy id; the contributed commands equal exactly the names handled in `run()` plus the row commands (an unknown name would start the wizard); menus, keybindings and welcome links name contributed commands only; icon, category, keywords, links, description; prepublish script and no bypass flags; the VSIX file list (through `@vscode/vsce` `listFiles`) holds only listing files, every relative README link and anchor resolves to a shipped file, and no shipped file names the test application or client; README note and command names.
 - `npx vsce package --no-dependencies` without bypass flags, from a tree without `out/`: exit 0, 22 files, 83 KB.
 - `npm run host`: **not run** (no desktop editor). `test/host.cjs` was edited without being executed.
@@ -100,4 +100,4 @@ Review `round-1/review-code.md`, VERDICT: CHANGES, documents only. No code, test
 3. Notes taken: one sentence at the head of the 0.2.0 entry about internal evaluation builds and internal documents; `PUBLISHING.md` names the version/CHANGELOG heading mismatch as a decision and notes the bypass flags in `factory/checks.sh`. `factory/checks.sh` not edited.
 4. Not changed: `SapSession.lookup()`/`.transports()` stay (non-blocking, left for a later job); the long transport step in the user guide stays until spec 002 closes; `TROUBLESHOOTING.md` row "Files show under MIMEs in SE80" is unchanged (the review did not ask for it; it describes the same unrecorded SE80 display and may want the same wording).
 
-Gate: `bash factory/checks.sh` passed, 112 tests, 0 failed. Commit `f60e0a3`.
+Gate: `bash factory/checks.sh` passed, 112 tests, 0 failed. Commit `7c9a480`.

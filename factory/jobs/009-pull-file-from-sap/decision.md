@@ -2,7 +2,7 @@ DECISION: APPROVE
 
 ## Summary
 - The branch adds "Pull File from SAP" and "Pull All Conflicting Files from SAP": a headless engine `src/pull.ts`, a handler in `src/extension.ts`, 17 tests and the docs.
-- Gate passed on 2c282be (137 pass, 0 fail, 1 skipped: the Windows junction test); code review is PASS with no findings.
+- Gate passed on 8d27db5 (137 pass, 0 fail, 1 skipped: the Windows junction test); code review is PASS with no findings.
 - I re-ran `test/pull.test.cjs` (16 pass, 1 skipped) and the builder's Simulation harness ("SMOKE OK"), and read the whole source diff.
 - Line endings, which intake does not name: files are written byte for byte as SAP returns them. Accepted, reasons under Why.
 - Not executed anywhere: Windows (junctions), a live SAP system, a desktop editor, and "Pull All" with three conflicts through the handler. The docs say so and `TEST-RESULTS.md` is untouched.

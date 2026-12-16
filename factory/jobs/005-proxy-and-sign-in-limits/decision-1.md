@@ -44,7 +44,7 @@ Story 3
 2. Wizard hint: met as a prompt string. Not seen in an editor (none here); it also appears when a connection is edited.
 3. Troubleshooting explains both messages: met.
 
-Gate and review: `GATE: PASS` on 8d81efa, code review `VERDICT: PASS`. Scope: inside intake's Scope; `TEST-RESULTS.md`, `package.json` and the lock file are untouched.
+Gate and review: `GATE: PASS` on e4baf12, code review `VERDICT: PASS`. Scope: inside intake's Scope; `TEST-RESULTS.md`, `package.json` and the lock file are untouched.
 
 ## For the human
 The decision: should the 2xx-HTML sign-in detection in `exchange()` (`src/session.ts`, the `page` constant, about lines 229 to 248) apply to GET requests only, with 3xx and 407 still rejected on every method?

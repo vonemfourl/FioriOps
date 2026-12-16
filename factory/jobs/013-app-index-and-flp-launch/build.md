@@ -62,4 +62,4 @@ Requirements
 
 ## Log
 ### Round 1
-Read AGENTS.md, the constitution, intake, spec and FEATURE-PLAN Feature 4. Added `src/launch.ts`, the `flpIntent` key, the call site and `SHOWN` entry in `src/extension.ts`, the tests and the docs. Two commits on `factory/013-app-index-and-flp-launch`: "Offer launch options that fit the deployed app", "Document launch options and flpIntent". An edit to `AGENTS.md` was taken out again before the hand-over (the docs commit was amended). Compared `git diff --name-only b00b1d4..HEAD` with `protected_paths`: no protected file changed. Gate rerun after the amend: passes.
+Read AGENTS.md, the constitution, intake, spec and FEATURE-PLAN Feature 4. Added `src/launch.ts`, the `flpIntent` key, the call site and `SHOWN` entry in `src/extension.ts`, the tests and the docs. Two commits on `factory/013-app-index-and-flp-launch`: "Offer launch options that fit the deployed app", "Document launch options and flpIntent". An edit to `AGENTS.md` was taken out again before the hand-over (the docs commit was amended). Compared `git diff --name-only e595429..HEAD` with `protected_paths`: no protected file changed. Gate rerun after the amend: passes.

@@ -1,7 +1,7 @@
 VERDICT: CHANGES
 
 ## Summary
-- Reviewed `2d708f2` (5 commits, 10 files) against intake Scope, spec, AGENTS.md and the constitution, treating `fdm.config.json` as hostile input.
+- Reviewed `bca6afb` (5 commits, 10 files) against intake Scope, spec, AGENTS.md and the constitution, treating `fdm.config.json` as hostile input.
 - No value from the file selects a target on its own: each one only prefills a box, orders a list or adds a note. `reuse`, the `known` BSP, the mode, `repo.validate`, the transport prompt, the release gate and the forced preview are not fed from the file.
 - One blocking finding: after `fdm.config.json` changes, **Continue Deployment** / retry no longer goes to the target of the interrupted run. It asks for a target with the file's new BSP prefilled, and accepting it makes the button unusable for the interrupted run. Nothing is written without a confirmation, but job 004's rule (a retry continues the same target) is broken.
 - For the other row buttons a changed file only adds prompts (the remembered selection is dropped and the wizard asks again), which is the safe direction.

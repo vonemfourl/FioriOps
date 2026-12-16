@@ -1,6 +1,6 @@
 RESULT: PASS
 
-Run by the orchestrator on 2c282be: the packaged VSIX in code-server 4.150.0 (browser), driven with Playwright, Simulation target, sample `samples/fdm-dummy` copied as `travel-app`.
+Run by the orchestrator on 8d27db5: the packaged VSIX in code-server 4.150.0 (browser), driven with Playwright, Simulation target, sample `samples/fdm-dummy` copied as `travel-app`.
 
 1. Deployed 12 files, then deleted `webapp/i18n/i18n_de.properties` locally and ran Preview: the file is listed under "Kept on SAP (1)".
 2. Right-click on the row: the menu holds "Compare with SAP" and "Pull File from SAP".

@@ -56,7 +56,7 @@ Not built (rescoped by intake.md, not failures): FR-005 to FR-009, User Story 3,
 - Built `mapLimit`, the level-wise `list()`, parallel `inventory()` and `importBsp()`; kept diagnostics sequential.
 - First version of the error test compared against arrivals at the mock and was flaky (arrival lags behind the client's start); now counted at the client. The import test compares the set of file reads, not their arrival order.
 - After a self-review: listings are parsed and counted inside the task so `MAX_NODES` stops a huge tree early instead of after a whole level.
-- Commits: `582a2bf` engine and tests, `4414268` docs, `462d151` early object count.
+- Commits: `5d51269` engine and tests, `4943e0f` docs, `b4bb447` early object count.
 - For the reviewer: a failed or cancelled import leaves the files already written in the new folder, as before; with parallel reads up to 5 more files may have been written by then.
 
 ### Round 2

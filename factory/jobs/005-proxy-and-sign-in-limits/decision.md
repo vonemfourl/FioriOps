@@ -1,10 +1,10 @@
 DECISION: APPROVE
 
 ## Summary
-- Round 2 is one commit (31074f1) and does what `feedback-1.md` decided: the 2xx `text/html` sign-in page check in `exchange()` now applies to GET only.
+- Round 2 is one commit (cc8eab0) and does what `feedback-1.md` decided: the 2xx `text/html` sign-in page check in `exchange()` now applies to GET only.
 - Redirects (3xx) and 407 are still rejected on every method, before any cookie, token or header is read.
 - The tests and the changelog were adjusted as `decision-1.md` listed, including the new case that `transportCheck` fails closed on an HTML body.
-- Gate passes on 31074f1 (105 tests), code review is PASS with no findings.
+- Gate passes on cc8eab0 (105 tests), code review is PASS with no findings.
 - Evidence is loopback mocks only; README and changelog say so, and `TEST-RESULTS.md` is untouched.
 
 ## Why

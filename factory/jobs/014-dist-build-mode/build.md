@@ -67,7 +67,7 @@ Edge cases (SC-005): each stop is a rejected `prepare()` or `stage()`, which ret
 FR-013: no package added; only `src/extension.ts` imports `vscode`.
 
 ## Validation
-- `cd <worktree> && bash factory/checks.sh`: passed on the round 3 commit `afa507e` (lint, type check, 70 tests, VSIX packaging, no development files in the VSIX).
+- `cd <worktree> && bash factory/checks.sh`: passed on the round 3 commit `103bf43` (lint, type check, 70 tests, VSIX packaging, no development files in the VSIX).
 - `node --test test/dist.test.cjs`: 15 of 15 pass. The UI5 builds run offline.
 - `npm run host`: not run, no desktop editor.
 - `git status --porcelain` shows only `?? node_modules`, the link the orchestrator made.

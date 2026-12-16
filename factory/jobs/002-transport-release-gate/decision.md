@@ -3,7 +3,7 @@ APPROVE
 ## Summary
 - The job adds the release gate only: live deployment to a transportable package, and creating a transport request, are refused in the engine before any write.
 - The gate is the build-time constant `TRANSPORT_DEPLOY = false` in `src/cts.ts`; there is no setting, and no caller in `src/` passes the opt-in.
-- Round 1 gate is PASS (55 of 55 tests) and the code review is PASS with no findings; I reran `npm test` on `b3401fe` and got the same 55 of 55.
+- Round 1 gate is PASS (55 of 55 tests) and the code review is PASS with no findings; I reran `npm test` on `6cd7d17` and got the same 55 of 55.
 - The change only tightens the write path: no dependency, no deletion, no transport release, no removed confirmation, no secret or TLS change, and the docs claim no live SAP result.
 - Known cosmetic gap for a follow-up job: the user still walks through the request picker and the creation confirmation before the refusal appears.
 

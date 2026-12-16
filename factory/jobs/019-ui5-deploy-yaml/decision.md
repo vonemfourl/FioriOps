@@ -2,7 +2,7 @@ DECISION: APPROVE
 
 ## Summary
 - Job 019 adds a built-in reader for `ui5-deploy.yaml` and uses six of its values as the lowest-ranked proposals in the deployment dialog. Round 1 passed the code and the security review; round 2 closed five low findings and passed its review with no finding.
-- The gate passed on 2434287, the head of `factory/019-ui5-deploy-yaml`: 197 tests, 196 pass, 1 skipped (an older Windows-only case).
+- The gate passed on 889da55, the head of `factory/019-ui5-deploy-yaml`: 197 tests, 196 pass, 1 skipped (an older Windows-only case).
 - The change stays inside intake's scope: no dependency, no change to `src/cts.ts`, `src/sap.ts`, `src/core.ts` or `src/filestore.ts`, transportable deployment still switched off, no prompt or confirmation removed.
 - Never run against a real SAP system or in a desktop editor. Tried once in Simulation in a browser-hosted editor; the docs say exactly that.
 - Four open notes for the owner are below. None blocks the merge.

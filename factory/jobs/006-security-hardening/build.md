@@ -17,18 +17,18 @@ Commits on `factory/006-security-hardening` (base `claude/eager-fermi-n7qh4l`), 
 
 | Commit    | What                                                                                                    |
 | --------- | ------------------------------------------------------------------------------------------------------- |
-| `d60bc5a` | SA-01, SA-03, SA-05: name rule, used by import, pull and the deploy direction; `projects()`; pull cap   |
-| `c429f37` | SA-02: `bspPackage()` validates; `shown()` and every notification go through `plain()`                  |
-| `b6df427` | SA-06: `adtMessage()` is one plain line; constitution 1.0.1, ADR, `AGENTS.md`                           |
-| `089316f` | SA-04: `parseSearch()` with the tokenizer, 1 MiB                                                        |
-| `ec433a9` | FR-015 documentation corrections                                                                        |
-| `525442e` | SA-08, SA-09: tests and the cancel message (the engine part is in `d60bc5a`)                            |
-| `3a5a39c` | SA-10, SA-16                                                                                            |
-| `4059fce` | FR-001, FR-002: `src/cookies.ts`                                                                        |
-| `96519f8` | SA-11, SA-12, SA-15 comment                                                                             |
-| `9da54c8` | CHANGELOG "Security" group, `SECURITY.md`, `THREAT-MODEL.md`, `PUBLISHING.md`, status table in the audit |
-| `971ccba` | Round 2: review fixes in code and tests                                                                 |
-| `a2ccb05` | Round 2: docs, troubleshooting rows, status table                                                       |
+| `0f5315c` | SA-01, SA-03, SA-05: name rule, used by import, pull and the deploy direction; `projects()`; pull cap   |
+| `b27b7b2` | SA-02: `bspPackage()` validates; `shown()` and every notification go through `plain()`                  |
+| `2abac48` | SA-06: `adtMessage()` is one plain line; constitution 1.0.1, ADR, `AGENTS.md`                           |
+| `08be282` | SA-04: `parseSearch()` with the tokenizer, 1 MiB                                                        |
+| `e037ef7` | FR-015 documentation corrections                                                                        |
+| `702193d` | SA-08, SA-09: tests and the cancel message (the engine part is in `0f5315c`)                            |
+| `3e807d9` | SA-10, SA-16                                                                                            |
+| `58fa223` | FR-001, FR-002: `src/cookies.ts`                                                                        |
+| `6fe532a` | SA-11, SA-12, SA-15 comment                                                                             |
+| `c470f85` | CHANGELOG "Security" group, `SECURITY.md`, `THREAT-MODEL.md`, `PUBLISHING.md`, status table in the audit |
+| `fb8cc20` | Round 2: review fixes in code and tests                                                                 |
+| `23a4655` | Round 2: docs, troubleshooting rows, status table                                                       |
 
 Files:
 
@@ -54,7 +54,7 @@ Files:
 3. **The deploy direction follows the same rule (behaviour change).** `snapshot()` and `stage()` no longer upload `package.json`, `ui5*.yaml`, a nested `webapp/manifest.json` or `*.config.js` modules, and `stage()` leaves `node_modules` out at every level (before: top level only). Reason: the two directions agree, so an application deployed by this extension can always be imported by it. Since round 2 the run reports them: `left` from `snapshot()`/`stage()`, a count in the preview summary and the confirmation, the names in the output log; a `-dbg` copy of a `*.config.js` module is treated like the module. The user guide, the changelog and a troubleshooting row say what this means for a module such as `model/app.config.js`.
 4. **Pull.** Rows with a refused name get no pull button. Pull All Conflicting Files keeps such names in the request so that the whole pull is refused with a count, as FR-006 words it, instead of silently skipping them. More than 20 files are refused before any read (FR-007); 20 was the length the dialog showed before.
 5. **Format characters** are refused in `parseListing()`, so a BSP that holds such a name cannot be previewed, deployed to, imported or pulled from ("Unsafe remote file name"). That is as strict as the existing refusal of `%`, `#`, `:` in remote names.
-6. **SA-06 and the constitution.** The code now logs and shows SAP's message as one plain line of at most 200 characters. I changed the wording of principle V rather than log the status only, because the message is the only hint why a write was refused, and the transport check texts were already shown in cleaned form, so the old wording was ambiguous either way. Change: one sentence added, version 1.0.0 to 1.0.1; the governance section asks for an ADR and an `AGENTS.md` update, both are in `b6df427`. `factory/config.json` lists the constitution as protected; the orchestrator allowed this edit for this job.
+6. **SA-06 and the constitution.** The code now logs and shows SAP's message as one plain line of at most 200 characters. I changed the wording of principle V rather than log the status only, because the message is the only hint why a write was refused, and the transport check texts were already shown in cleaned form, so the old wording was ambiguous either way. Change: one sentence added, version 1.0.0 to 1.0.1; the governance section asks for an ADR and an `AGENTS.md` update, both are in `2abac48`. `factory/config.json` lists the constitution as protected; the orchestrator allowed this edit for this job.
 7. **Cookies.** A cookie whose Domain does not cover the host is dropped; one that does is kept for this host only. A cookie **without** a Path applies to the whole origin, not to the browser's default path. A first version with the default path broke two existing session tests that model a path-less session cookie; rather than change those tests I kept the earlier behaviour for that case and documented it (`SECURITY.md`): user name and password go to every path of the origin anyway. Path is honoured when the attribute is present. Clearing on re-authentication or removal: every operation creates a new `SapSession` (`session(p)` in `src/extension.ts`), so no jar outlives one; a test shows a second session starts without cookies. No explicit clear call was added to the extension.
 8. **SA-07 is accepted, not fixed** (reason in `SECURITY.md`): moving the YAML rewrite into a child process changes the build path and I could not run a desktop build here.
 
@@ -106,7 +106,7 @@ Built the audit's fix order in ten commits, each with tests. Read `AGENTS.md`, t
 
 ### Round 2
 
-Gate of round 1 passed; both reviews asked for changes. Commits `971ccba` (code, tests) and `a2ccb05` (docs). `bash factory/checks.sh`: passed, 178 tests pass, 1 skipped, 0 fail.
+Gate of round 1 passed; both reviews asked for changes. Commits `fb8cc20` (code, tests) and `23a4655` (docs). `bash factory/checks.sh`: passed, 178 tests pass, 1 skipped, 0 fail.
 
 Security review:
 

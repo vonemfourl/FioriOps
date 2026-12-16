@@ -19,7 +19,7 @@ Round 1 follow-up:
 - Notes 4 and 5: unchanged, accepted in decision-1.md.
 
 Checked in round 2:
-- `git diff 462d151..HEAD` touches `src/filestore.ts`, `src/sap.ts`, `src/diagnostics.ts`, the test, docs and `PUBLISHING.md` only. `src/session.ts`, `src/extension.ts`, `package.json`, `TEST-RESULTS.md` and `test/filestore.test.cjs` are untouched.
+- `git diff b4bb447..HEAD` touches `src/filestore.ts`, `src/sap.ts`, `src/diagnostics.ts`, the test, docs and `PUBLISHING.md` only. `src/session.ts`, `src/extension.ts`, `package.json`, `TEST-RESULTS.md` and `test/filestore.test.cjs` are untouched.
 - With limit 1 `mapLimit` runs one worker, so requests go strictly one after another in listing order, as on the base. The only remaining difference from the base is the level-wise 404 handling (round 1 note 4), which gives the same result for the same remote state.
 - Skipped test: still 1 of 147, the existing Windows junction test in `test/pull.test.cjs`; `test/parallel.test.cjs` has no skip.
 - Docs: README and USER-GUIDE say reads go one after another and parallel reads are switched off; CHANGELOG says nothing changes for users; none claims real-system behaviour. `PUBLISHING.md` marks the item as not blocking publication and says the gate test must be changed together with the constant.

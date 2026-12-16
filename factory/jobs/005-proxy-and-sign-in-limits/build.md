@@ -55,4 +55,4 @@ Built on `feedback-1.md` and `decision-1.md` (escalation answered: the 2xx `text
 - `test/session.test.cjs`: in mode `login` the PUT and the CTS POSTs are no longer expected to reject at the session; asserted instead as listed under the acceptance criteria, including the new `cts.transportCheck` fails-closed case and a `201 text/html` PUT with a non-empty body. Final cookie assertion adjusted to `sid=abc; w=1`.
 - `CHANGELOG.md`: says where a sign-in page is reported (reads) and narrows "no cookie or token is kept" to redirects, 407 and sign-in pages answered to reads. README needed no change (it claims nothing about writes).
 - Review observation 6: `TROUBLESHOOTING.md` "A login page has its own message (next row)." Observation 7: the two JSDoc blocks before `read()` are one.
-- One commit (31074f1). `bash factory/checks.sh` → `checks passed`, 105 tests pass, 0 fail.
+- One commit (cc8eab0). `bash factory/checks.sh` → `checks passed`, 105 tests pass, 0 fail.

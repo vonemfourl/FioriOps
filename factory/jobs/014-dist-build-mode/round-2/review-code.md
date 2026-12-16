@@ -1,7 +1,7 @@
 VERDICT: PASS
 
 ## Summary
-- Both round-1 findings are fixed in commit b8ebcca, each with a unit test.
+- Both round-1 findings are fixed in commit a47806b, each with a unit test.
 - Build files now skip `test/`, `localService/`, `node_modules`, `dist` and `coverage` through the same list as source files; this is tested with a real build and with a hand-made output folder.
 - Source-files mode is still unchanged: `snapshot()` uses the same five names, now from the shared constant.
 - Nothing the fix touched is broken; `test/host.cjs` is unchanged this round and still has not been run.

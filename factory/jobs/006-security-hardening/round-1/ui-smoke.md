@@ -1,6 +1,6 @@
 RESULT: PASS
 
-Run by the orchestrator on 9da54c8: the packaged VSIX in code-server 4.150.0 (browser), driven with Playwright, Simulation target, sample `samples/fdm-dummy` copied as `travel-app`. All notifications and dialogs now pass through the new `guarded()` wrapper; they rendered as before.
+Run by the orchestrator on c470f85: the packaged VSIX in code-server 4.150.0 (browser), driven with Playwright, Simulation target, sample `samples/fdm-dummy` copied as `travel-app`. All notifications and dialogs now pass through the new `guarded()` wrapper; they rendered as before.
 
 1. Preview: 12 files to deploy, same list as before the job (the sample's `package.json` and `ui5.yaml` lie outside `webapp/`).
 2. Deploy, cancel at 4 of 12, Continue Deployment: "Deployed and verified 8 files".

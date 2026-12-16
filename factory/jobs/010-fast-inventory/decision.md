@@ -3,7 +3,7 @@ DECISION: APPROVE
 ## Summary
 - Round 2 builds option (b) of my escalation (decision-1.md, answered in feedback-1.md): live reads ship one request at a time (`READ_LIMIT = 1`), the parallel reads (limit 6) stay in the code and the tests behind that one constant.
 - The point I escalated is gone: no user of this build meets a read path that the recorded live runs did not exercise. Nothing changes for users.
-- Gate PASS on 0987224 (147 tests, 146 pass, 0 fail, 1 skip as on the base); code review round 2 PASS, no findings.
+- Gate PASS on a646ab7 (147 tests, 146 pass, 0 fail, 1 skip as on the base); code review round 2 PASS, no findings.
 - Round 1 notes 1, 2 and 6 are fixed and tested; notes 3 and 7 are carried into the live run that `PUBLISHING.md` now describes as the condition for opening the gate.
 - Docs say "built, covered by mocks, switched off" and claim nothing about a real system.
 
@@ -32,7 +32,7 @@ Round 2:
 2. `PUBLISHING.md` asks for "no 401, 403, 429 or 5xx", one status more than feedback-1.md: acceptable, stricter.
 
 ## Acceptance criteria
-Scope of intake.md (FR-001 to FR-004, FR-010 to FR-013), as amended by feedback-1.md: criteria 1 to 8 hold for the tested limit 6; the shipped limit is 1. Spot-checked by reading the round 2 diff, grepping every caller in `src/`, and running `node --test test/parallel.test.cjs` in the worktree on 0987224: 9 tests, 9 pass.
+Scope of intake.md (FR-001 to FR-004, FR-010 to FR-013), as amended by feedback-1.md: criteria 1 to 8 hold for the tested limit 6; the shipped limit is 1. Spot-checked by reading the round 2 diff, grepping every caller in `src/`, and running `node --test test/parallel.test.cjs` in the worktree on a646ab7: 9 tests, 9 pass.
 1. Never more than 6 reads in progress (FR-001, FR-002, SC-001): met for the gated path, asserted on the mock for inventory, a wide folder tree and import. Shipped: never more than 1, asserted.
 2. Nothing parallel before the sign-in exchange (FR-003): met; first request without cookie and with `Fetch`, second arrives alone, later ones carry cookie and token.
 3. Writes sequential, preload last, readback in full (FR-004, SC-004, SC-006): met; `core.ts` and `session.ts` unchanged, `sap.ts` only passes the limit to `fsx.inventory`; 0 overlaps with limit 6 on the mock.

@@ -2,7 +2,7 @@ APPROVE
 
 ## Summary
 - Round 3 implements all four points of `feedback-1.md`: TypeScript files in the build output are left out and counted instead of stopping the run, the reserved names are skipped at the top level of the build output only, and the documents and spec no longer present TypeScript projects as proven.
-- Round 3 gate is PASS (70 of 70; I reran `npm test` on `afa507e` with the same result), the UI smoke is PASS on the round-3 VSIX, and the code review is PASS with no findings.
+- Round 3 gate is PASS (70 of 70; I reran `npm test` on `103bf43` with the same result), the UI smoke is PASS on the round-3 VSIX, and the code review is PASS with no findings.
 - `feedback-1.md` was decided by the orchestrating session, not by the owner. The change to FR-006 and SC-001 still needs the owner's confirmation when the working branch is reviewed.
 - Nothing a human must always see is in the change: no dependency, no SAP write path or guard, no confirmation, no deletion, no secret handling changed, and the documents claim no live SAP result.
 - Still unrun: `npm run host`, and any real TypeScript project.

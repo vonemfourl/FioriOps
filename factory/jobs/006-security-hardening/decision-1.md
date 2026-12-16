@@ -15,7 +15,7 @@ The gate fails only because `.specify/memory/constitution.md` changed, and the o
 **1. High and medium findings (FR-003, FR-004): met.**
 - SA-01 (high), SA-02 and SA-03 (medium) are fixed and tested; SA-04 to SA-06, SA-08 to SA-12 and SA-16 are fixed; SA-07, SA-13, SA-14 and SA-15 are accepted in `SECURITY.md` under "Accepted, not fixed" with reasons I find reasonable.
 - The round-1 blocking finding (letters such as `ſ` and `ı` passing the name rule) is fixed by `fold()`; the security review of round 2 re-ran its probes and found nothing new.
-- My own spot-check, on a fresh compile of `a2ccb05` outside the worktree: `toolName()` is true for `.git/config`, `node_modules/x/index.js`, `zapp/ui5.yaml`, `zapp/webapp/manifest.json`, `node_moduleſ/x.js`, `package.jſon`, `uı5.yaml`, and false for `Component.js`, `manifest.json`, `controller/Main.controller.js`, `i18n/i18n.properties`, `a~b.js`. `plain()` turned a text with a line break, a bracket link, an address, U+202E and `$(alert)` into one line without brackets, with `: //` and `$ (`.
+- My own spot-check, on a fresh compile of `23a4655` outside the worktree: `toolName()` is true for `.git/config`, `node_modules/x/index.js`, `zapp/ui5.yaml`, `zapp/webapp/manifest.json`, `node_moduleſ/x.js`, `package.jſon`, `uı5.yaml`, and false for `Component.js`, `manifest.json`, `controller/Main.controller.js`, `i18n/i18n.properties`, `a~b.js`. `plain()` turned a text with a line break, a bracket link, an address, U+202E and `$(alert)` into one line without brackets, with `: //` and `$ (`.
 
 **2. Behaviour changes ordinary users will meet.**
 - Pull capped at 20 files and 64 MiB, `~<digits>` names refused, invisible characters refused: documented in `USER-GUIDE.md`, `CHANGELOG.md` and `TROUBLESHOOTING.md`, each with a way forward. Fine.
@@ -28,7 +28,7 @@ The gate fails only because `.specify/memory/constitution.md` changed, and the o
 - Not listed there: the two owner decisions of point 2, and the round-2 note that a pull of a file with an accented name may be refused on macOS because local names are compared in NFKC form.
 
 ## The constitution amendment
-- The diff is one sentence in principle V and the version (1.0.0 to 1.0.1). The governance section asks for an ADR and an `AGENTS.md` update; both are in `b6df427` (`CLAUDE.md` is a link to `AGENTS.md`).
+- The diff is one sentence in principle V and the version (1.0.0 to 1.0.1). The governance section asks for an ADR and an `AGENTS.md` update; both are in `2abac48` (`CLAUDE.md` is a link to `AGENTS.md`).
 - FR-009 itself says the constitution's wording, `SECURITY.md` and the code must agree. Before, the rule said "raw server output is never shown or logged" while the code logged up to 300 characters of SAP's message with line breaks. Now the code logs one line of at most 200 characters, so the amended rule is stricter than what was shipped.
 - It is still a choice: the ADR names "log the status only" as the alternative that needed no amendment and rejects it for usability. SAP's message can name a lock holder or an authorization object, and it now reaches the log by rule.
 - My judgment: within what the job needed, and I recommend accepting it. The owner should be the one to say so before it merges.
@@ -49,7 +49,7 @@ The gate fails only because `.specify/memory/constitution.md` changed, and the o
 13. FR-013 (dead request code and helper token lines removed): met. The token is still in git history; it belonged to a local helper that is gone.
 14. FR-014 (remaining findings fixed or accepted; SA-15 before parallel reads): met. Step 5 of the parallel-reads run in `PUBLISHING.md`.
 15. FR-015 (documentation corrections): met per the code review.
-- Gate: `factory/checks.sh` passed on `a2ccb05` (178 pass, 1 skipped, 0 fail); `GATE: FAIL` only for the protected constitution file. Both reviews of round 2: `VERDICT: PASS`.
+- Gate: `factory/checks.sh` passed on `23a4655` (178 pass, 1 skipped, 0 fail); `GATE: FAIL` only for the protected constitution file. Both reviews of round 2: `VERDICT: PASS`.
 - Scope: inside intake's Scope except the deploy-direction rule.
 
 ## For the human

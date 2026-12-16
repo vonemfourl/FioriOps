@@ -1,11 +1,11 @@
 VERDICT: PASS
 
 ## Summary
-- Round 3 (`a2ccb05..ce96184`, 4 commits) does what feedback-2.md asks: `snapshot()` and `stage()` in `src/build.ts` now leave out by name only `projectName()` (a `node_modules` segment, `package.json`, `ui5*.yaml`, in folded form) and secret-type files, and still report them in `left`. `*.config.js` modules (with `-dbg` copies in build-output mode) and a nested `webapp/manifest.json` are deployed again from both sources.
+- Round 3 (`23a4655..628e141`, 4 commits) does what feedback-2.md asks: `snapshot()` and `stage()` in `src/build.ts` now leave out by name only `projectName()` (a `node_modules` segment, `package.json`, `ui5*.yaml`, in folded form) and secret-type files, and still report them in `left`. `*.config.js` modules (with `-dbg` copies in build-output mode) and a nested `webapp/manifest.json` are deployed again from both sources.
 - `toolName()` is unchanged: the diff of `src/names.ts` is the file header comment and the new `projectName()` only. Import (`refuseToolNames()`, `src/names.ts:144`) and pull (`src/pull.ts:39`, `:181`) still call `toolName()`.
 - The tests prove the behaviour and were not weakened: a new test in `test/dist.test.cjs` covers both sources with a `preloadExclude` module, and the test in `test/names.test.cjs` still compares the full file and `left` lists.
 - The docs match the code: `USER-GUIDE.md`, `CHANGELOG.md`, `TROUBLESHOOTING.md`, `SECURITY.md`, `THREAT-MODEL.md`, the comments and the preview summary text. `PUBLISHING.md` holds the three owner decisions and the unverified macOS note.
-- Nothing out of scope. I read the diff and the changed files; I did not re-run the tests (gate: 179 pass, 1 skipped, 0 fail on `ce96184`).
+- Nothing out of scope. I read the diff and the changed files; I did not re-run the tests (gate: 179 pass, 1 skipped, 0 fail on `628e141`).
 
 ## Findings
 None.

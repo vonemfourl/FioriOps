@@ -3,7 +3,7 @@ DECISION: APPROVE
 ## Summary
 - The branch (2 commits, 7 files) replaces the single "Open in Browser" button with the launch options that apply: index.html, Fiori Launchpad, Launchpad with `sap-ui-debug=true`. It adds the `flpIntent` key to `fdm.config.json`.
 - It stays inside the rescoped intake: no application index code, no `appIndex` setting, no request to SAP. The new engine module `src/launch.ts` only builds addresses.
-- Gate passes on e48ce90 (120 tests, 0 fail), the code review is PASS with no findings, and the UI smoke run of the deploy flow in Simulation passes.
+- Gate passes on 8d8b270 (120 tests, 0 fail), the code review is PASS with no findings, and the UI smoke run of the deploy flow in Simulation passes.
 - Not verified anywhere, and the docs say so: the Launchpad address was never opened on a real system, and the launch buttons were never seen in an editor (they appear only after a live deployment).
 
 ## Why

@@ -24,7 +24,7 @@ Every in-scope acceptance criterion is met, with unit tests and three Simulation
 - Out of scope by intake, not built: Story 3, FR-008 to FR-011, SC-003, SC-004, `appIndex`.
 
 ## Notes
-- Round-3 `checks.md` was taken on `611bba8`, which is the branch head.
+- Round-3 `checks.md` was taken on `6eac28c`, which is the branch head.
 - `src/core.ts`: `Simulator.validate` now accepts any syntactically valid package equal to its own. It is Simulation-only and needed to rehearse a package named in the file; the transport rule for packages other than `$TMP` is unchanged.
 - Open, non-blocking and accepted by the reviewer: `typed`/`fallback` of `settle` are used by tests only; `description` is part of `stale()`; `ı`/`ß` upper-case to ASCII as for typed names.
 - `CLAUDE.md` is a link to `AGENTS.md` in the main checkout as well, so the new ADR line needs no second edit at merge.

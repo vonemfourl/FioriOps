@@ -1,7 +1,7 @@
 VERDICT: PASS
 
 ## Summary
-- Both round-1 findings are fixed in commit 13566b6; read by diff (`5715b56..HEAD`), no suite rerun.
+- Both round-1 findings are fixed in commit eabd07d; read by diff (`698c36f..HEAD`), no suite rerun.
 - `fdm.open` and `fdm.diff` now act only on a file of the current preview, through `rowFile()` in `src/diff.ts`, with a new `node:test` case.
 - The `preview !== pv` check now runs after the last `await`, so no SAP content is cached or shown for a forgotten connection or a replaced preview.
 - Nothing else changed in behaviour except the Simulation confirmation title and rows with nothing to compare; no test was weakened.

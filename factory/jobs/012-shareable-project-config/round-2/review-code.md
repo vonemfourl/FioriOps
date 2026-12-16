@@ -1,7 +1,7 @@
 VERDICT: CHANGES
 
 ## Summary
-- Reviewed `2d708f2..d1b9e3a` (2 commits, 9 files): `reuses()` helper, the one-condition change in `run()`, the stricter `description` check, docs, a new ADR.
+- Reviewed `bca6afb..d3028eb` (2 commits, 9 files): `reuses()` helper, the one-condition change in `run()`, the stricter `description` check, docs, a new ADR.
 - Round 1 Finding 1 is fixed as asked: `op === "retry"` keeps the remembered selection when `stale()` reports a change; the other row buttons still ask. The orchestrator's Simulation smoke test confirms it, with the deviation line in the confirmation.
 - One new blocking finding, caused by the fix: the retry saves the selection with the changed file's values as `seen`, so the change counts as acknowledged although nobody was asked. The next row-button run reuses the old target without the message, while USER-GUIDE and the ADR say it asks.
 - Notes 1, 4 and 6 of round 1 were taken correctly; leaving 2, 3 and 5 is acceptable. Nothing else new came in; tests only add, `test/package.test.cjs` and `TEST-RESULTS.md` are untouched.
