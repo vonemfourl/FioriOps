@@ -163,3 +163,48 @@ test("a notification of the deploy flow reaches the user as one plain line", asy
   a.match(m.text, /client see\(https: \/\/example\.invalid\/x\)/);
   a.doesNotMatch(m.text, /[[\]]|:\/\//);
 });
+
+test("live transport: a lock taken after the request was chosen stops the run before the confirmation", async (t) => {
+  const { ed, root, sap, seen, created } = await setup(t, "ZDEMO");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    "$(add) Create new transport request…",
+    "ZAPP: test",
+    "Continue",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(created, ["D01K900100"]);
+  // A colleague's request takes ZAPP after this run chose D01K900100: the
+  // second transport check of the run (the writer's) is the first to see it.
+  let checks = 0;
+  const check = sap.transportCheck.bind(sap);
+  sap.transportCheck = async (body) => {
+    if (++checks === 2) sap.lockedIn = "D01K900002";
+    return check(body);
+  };
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// edit\n");
+  ed.asked.length = ed.messages.length = ed.log.length = seen.length = 0;
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(checks, 2, "planning's check answers the request choice");
+  a.ok(
+    ed.messages.some(
+      (m) =>
+        m.text ===
+        "BSP ZAPP is locked in transport request D01K900002. Use that request.",
+    ),
+    JSON.stringify(ed.messages.map((m) => m.text)),
+  );
+  a.ok(!ed.asked.some((q) => q.kind === "modal"), "no confirmation");
+  a.ok(
+    seen.every((x) => x.startsWith("GET ") || x.endsWith("/transportchecks")),
+    "nothing written or created",
+  );
+  a.equal(history(ed).length, 1);
+});

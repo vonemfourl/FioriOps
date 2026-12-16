@@ -36,8 +36,6 @@
     "POST /sap/bc/adt/cts/transportchecks",
     "GET /sap/bc/adt/repository/informationsystem/search",
     "POST /sap/bc/adt/cts/transportchecks",
-    "GET /sap/bc/adt/repository/informationsystem/search",
-    "POST /sap/bc/adt/cts/transportchecks",
     "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
     "POST /sap/bc/adt/filestore/ui5-bsp/objects/%20/content",
     "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",

@@ -29,7 +29,7 @@ import { logged, readTarget } from "./ui5deploy";
 import { INDEX_NOTE, recalculateAppIndex } from "./appindex";
 import { launchOptions } from "./launch";
 import { bspName, bspPackage, list, FILESTORE_TERM } from "./filestore";
-import { FilestoreRepository } from "./sap";
+import { FilestoreRepository, Lookups } from "./sap";
 import {
   createTransport as createSapTransport,
   packageName,
@@ -157,8 +157,11 @@ export type Ctx = {
   /** Each connection's application list, for the import picker. */
   apps: Catalogue;
 };
-/** One run: a transport request created during it, if any. */
-type Tx = { made: string };
+/**
+ * One run: a transport request created during it, if any, and SAP's
+ * answers its repositories share.
+ */
+type Tx = { made: string; seen: Lookups };
 export const history = (c: Ctx) => c.state.get<Entry[]>("history", []);
 const requests = (c: Ctx) => c.state.get<Transport[]>("requests", []);
 /** The plan on screen; its comparison content goes with it. */
@@ -298,7 +301,8 @@ async function chooseRequest(
     {
       title: "Checking transport requests for " + pkg,
     },
-    () => transportCheck(s, pkg, bsp),
+    // The planning repository's check, made moments ago, answers this.
+    () => (tx.seen.check ??= transportCheck(s, pkg, bsp)),
   );
   if (c.local) return "";
   // The release gate refuses before anything is created.
@@ -407,6 +411,7 @@ async function chooseRequest(
 /** System, BSP, package and request for a live deployment. */
 async function liveTarget(
   c: Ctx,
+  tx: Tx,
   s: SapSession,
   p: Profile,
   root: string,
@@ -417,7 +422,9 @@ async function liveTarget(
   const app = await chooseLiveBsp(c, s, p, root, reuse?.bsp, config, detected);
   const bsp = app.label;
   // An existing BSP keeps its package; only a new one is placed by the user.
-  const actual = app.exists ? await bspPackage(s, bsp) : undefined;
+  const actual = app.exists
+    ? await (tx.seen.pkg ??= bspPackage(s, bsp))
+    : undefined;
   check(!app.exists || actual, "Cannot verify the BSP package");
   const pkg =
     actual ??
@@ -509,7 +516,7 @@ export async function run(c: Ctx, op: string, arg?: Row) {
       ? arg.root
       : await pick(ui, "Choose the application", roots);
   // A transport request created during this run, if any.
-  const tx: Tx = { made: "" };
+  const tx: Tx = { made: "", seen: {} };
   const canon = await c.canonical(root);
   const review = arg?.review ? reviews.get(canon) : undefined;
   // Any other run of the application makes its last preview's buttons void.
@@ -540,7 +547,7 @@ export async function run(c: Ctx, op: string, arg?: Row) {
   const r = await remembered(c, op, arg, root);
   if (review && !r.reuse) return refuse("target");
   const sys = await chooseSystem(c, root, r);
-  const app = await chooseApp(c, root, r, sys.live, sys.source);
+  const app = await chooseApp(c, tx, root, r, sys.live, sys.source);
   const keys = await targetKeys(c, canon, root, app.bsp, app.target, sys.live);
   const pl = await planStage(
     { c, tx, op, root, canon, ...r, ...sys, ...app, ...keys },
@@ -737,6 +744,7 @@ async function chooseSystem(c: Ctx, root: string, r: Known) {
 /** Package, BSP and description; remembered for the row buttons. */
 async function chooseApp(
   c: Ctx,
+  tx: Tx,
   root: string,
   r: Known,
   live: Live | undefined,
@@ -745,7 +753,16 @@ async function chooseApp(
   const { ui, state } = c;
   const { config, detected, known, changed, reuse } = r;
   const chosen = live
-    ? await liveTarget(c, live.client, live.p, root, reuse, config, detected)
+    ? await liveTarget(
+        c,
+        tx,
+        live.client,
+        live.p,
+        root,
+        reuse,
+        config,
+        detected,
+      )
     : undefined;
   const pkgFile = propose(config.package, detected.package),
     bspFile = propose(config.bsp, detected.bsp);
@@ -955,7 +972,16 @@ async function planStage(
     sim ??
     // Reads only: the plan comes first, the transport request and the
     // writing repository after it.
-    new FilestoreRepository(live!.client, bsp, { pkg }, "", true);
+    new FilestoreRepository(
+      live!.client,
+      bsp,
+      { pkg },
+      "",
+      true,
+      undefined,
+      undefined,
+      x.tx.seen,
+    );
   await repo.validate(target);
   const bundle = await ui.progress(
     {
@@ -1349,6 +1375,9 @@ async function chooseWriter(x: Shown) {
       { pkg, request: target.request || undefined },
       fresh ? description : "",
       false,
+      undefined,
+      undefined,
+      x.tx.seen,
     );
   await writer.validate(target);
   if (target.request) {

@@ -1,6 +1,6 @@
 # Fewer reads per deployment
 
-Date: 2026-12-16. Status: proposed (needs the owner's decision; nothing is changed yet).
+Date: 2026-12-16. Status: option D done (below, "Option D, done"); B and C proposed, waiting for the owner's decision after the live run.
 
 ## Context
 
@@ -40,3 +40,14 @@ Do D first (no change to what is checked). Decide B and C together after the liv
 
 - Whatever is decided, every write keeps its read-before-write, real `If-Match` and readback (principle III), and nothing deletes or releases (principle IV).
 - The benchmark stays in the repository so that the effect of each change is measured the same way.
+
+## Option D, done
+
+Done on 2026-12-16 (mocks only). One deployment's repositories share a `Lookups` record (`src/sap.ts`):
+
+- The package lookup of an existing BSP, made while choosing the target, is reused by planning and by the writer's first check.
+- Planning's transport check answers the request choice.
+- The writer still makes its own transport check after the request is chosen, before the confirmation.
+- Shared answers serve a repository's first check only. The check that `deploy()` makes right before the first write always asks SAP again, for both the package and the transport check.
+
+Golden traces, request by request: 2 fewer requests for a new BSP (`live-tmp-full`, `live-transport-full`) and 3 for an existing one (`live-tmp-incremental`). Fewer than the 4 to 6 first estimated, because the last check before the first write stays fresh. `test/live.test.cjs` ("a lock taken after the request was chosen") shows that a lock taken by another request after the choice still stops the run before the confirmation, with nothing written; the test fails if the writer reuses planning's check.

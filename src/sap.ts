@@ -16,6 +16,17 @@ import {
   gated,
   transportCheck,
 } from "./cts";
+import type { TransportCheck } from "./cts";
+
+/**
+ * SAP's answers that one deployment reads once and shares between its
+ * repositories: the BSP's package, and the transport check made while
+ * planning. The writing repository still asks for its own transport check.
+ */
+export type Lookups = {
+  pkg?: Promise<string | undefined>;
+  check?: Promise<TransportCheck>;
+};
 
 export class FilestoreRepository implements RepositoryAdapter {
   private folders?: Set<string>;
@@ -32,6 +43,8 @@ export class FilestoreRepository implements RepositoryAdapter {
     private transportable = TRANSPORT_DEPLOY,
     /** Release gate: reads in progress at once during an inventory. */
     private readLimit = fsx.READ_LIMIT,
+    /** Answers shared with the other repositories of the same deployment. */
+    private seen?: Lookups,
   ) {
     fsx.bspName(bsp);
   }
@@ -44,7 +57,13 @@ export class FilestoreRepository implements RepositoryAdapter {
     );
     // The chosen package must be the BSP's real package on SAP, so an
     // application is never changed under the wrong package or transport.
-    const actual = await fsx.bspPackage(this.s, this.bsp);
+    // Shared answers serve the first check only: the next one, made by
+    // deploy() right before the first write, asks SAP again.
+    const seen = this.seen;
+    this.seen = undefined;
+    const actual = await (seen
+      ? (seen.pkg ??= fsx.bspPackage(this.s, this.bsp))
+      : fsx.bspPackage(this.s, this.bsp));
     check(
       actual === undefined || actual === t.pkg,
       "BSP " +
@@ -58,8 +77,11 @@ export class FilestoreRepository implements RepositoryAdapter {
         ".",
     );
     // SAP's transport check decides whether a request is needed and which
-    // ones may record the change. Nothing is written before it agrees.
-    const c = await transportCheck(this.s, t.pkg, this.bsp);
+    // ones may record the change. Nothing is written before it agrees: the
+    // writer asks again, after the request was chosen; planning asks once.
+    const c = await (seen && this.readOnly
+      ? (seen.check ??= transportCheck(this.s, t.pkg, this.bsp))
+      : transportCheck(this.s, t.pkg, this.bsp));
     if (this.readOnly && !t.request) return;
     if (c.local) {
       check(

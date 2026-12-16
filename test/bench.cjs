@@ -42,6 +42,9 @@ async function run(files, base, limit, srv, full) {
   const session = new SapSession(srv.profile, "pw");
   const start = Date.now(),
     from = srv.seen.length;
+  // As src/deployment.ts does: one package lookup and planning's transport
+  // check shared by the run's repositories (ADR 2026-12-16, option D).
+  const seen = {};
   const reader = new FilestoreRepository(
     session,
     "ZAPP",
@@ -50,6 +53,7 @@ async function run(files, base, limit, srv, full) {
     true,
     undefined,
     limit,
+    seen,
   );
   await reader.validate(target);
   const remote = await reader.inventory();
@@ -63,6 +67,7 @@ async function run(files, base, limit, srv, full) {
     false,
     undefined,
     limit,
+    seen,
   );
   await writer.validate(target);
   const next = await deploy(

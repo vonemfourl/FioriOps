@@ -9,6 +9,7 @@
 - **Imported applications keep their baseline** when opened in a new window or added to the workspace.
 - **Pull keeps file permissions** of the files it replaces.
 - **Fewer failed sign-ins.** Once SAP refuses the password, the operation sends nothing more, so a changed or mistyped password counts fewer failed sign-ins towards SAP's lock threshold (Test Connection: one instead of two). Tested with SAP service mocks.
+- **Fewer requests to SAP.** A deployment looks up the package once and reuses its planning transport check for the request choice: 2 to 3 fewer requests each time. The checks right before the first upload still ask SAP. Tested with SAP service mocks.
 - **Continuous integration.** Every push runs the full checks on Ubuntu and Windows with Node 22 and 24.
 - **Clear test status.** The listing says again that the clips are recorded in Simulation, that tests use SAP service mocks, that transport deployment is experimental, and what "Verified" covers.
 
