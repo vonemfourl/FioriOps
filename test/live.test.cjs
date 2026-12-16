@@ -9,6 +9,7 @@ const test = require("node:test"),
   path = require("node:path");
 const { editor, load } = require("./vscode-fake.cjs");
 const { serve } = require("./fake-sap.cjs");
+const { trace, golden } = require("./trace.cjs");
 
 function workspace() {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-live-"));
@@ -36,53 +37,6 @@ async function setup(t, pkg = "$TMP") {
   return { ed, root, ...srv };
 }
 
-/** What the user saw and SAP received, without times, ports or paths. */
-function trace(ed, seen, root, profile) {
-  const clean = (s) =>
-    String(s ?? "")
-      .split(root)
-      .join("<root>")
-      .split(profile.url)
-      .join("<url>")
-      .replace(/\b\d{1,2}:\d{2}:\d{2}( ?[AP]M)?/g, "<time>")
-      .replace(
-        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
-        "<id>",
-      )
-      .replace(/ in \d+(\.\d+)? ?m?s\b/g, " in <ms>");
-  const rows = (list) =>
-    list.map((r) => ({
-      label: clean(r.label),
-      description: clean(r.description),
-      ...(r.command ? { command: r.command } : {}),
-      ...(r.children ? { children: rows(r.children) } : {}),
-    }));
-  return {
-    asked: ed.asked.map((q) => q.kind + ": " + clean(q.title)),
-    messages: ed.messages.map(
-      (m) =>
-        m.level +
-        ": " +
-        clean(m.text) +
-        (m.detail ? "\n" + clean(m.detail) : "") +
-        (m.buttons.length ? " [" + m.buttons.join(" | ") + "]" : ""),
-    ),
-    log: ed.log.flatMap((l) => clean(l).split("\n")),
-    tree: rows(ed.rows()),
-    sap: seen.filter((x) => !x.endsWith("/sap/bc/adt/discovery")),
-  };
-}
-
-function golden(name, actual) {
-  const file = path.join(__dirname, "traces", name + ".json");
-  if (process.env.UPDATE_TRACES) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(actual, null, 2) + "\n");
-    return;
-  }
-  a.deepEqual(actual, JSON.parse(fs.readFileSync(file, "utf8")));
-}
-
 const history = (ed) => ed.ctx.workspaceState.get("history", []);
 
 test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) => {
@@ -95,7 +49,7 @@ test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) =>
   a.ok(sap.files.has("Component.js"));
   a.deepEqual(created, []);
   a.ok(sap.params.every((p) => p.corrNr === null));
-  golden("live-tmp-full", trace(ed, seen, root, profile));
+  golden("live-tmp-full", trace(ed, root, seen, profile));
 
   fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// edit\n");
   ed.asked.length = ed.messages.length = ed.log.length = seen.length = 0;
@@ -109,7 +63,7 @@ test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) =>
     sap.log.filter((x) => x.startsWith("PUT")),
     ["PUT Component.js", "PUT Component-preload.js"],
   );
-  golden("live-tmp-incremental", trace(ed, seen, root, profile));
+  golden("live-tmp-incremental", trace(ed, root, seen, profile));
 });
 
 test("live transport: Preview creates nothing; Full creates a request after the plan and records every file in it", async (t) => {
@@ -129,7 +83,7 @@ test("live transport: Preview creates nothing; Full creates a request after the 
     seen.every((x) => x.startsWith("GET ") || x.endsWith("/transportchecks")),
     "a preview only reads",
   );
-  golden("live-transport-preview", trace(ed, seen, root, profile));
+  golden("live-transport-preview", trace(ed, root, seen, profile));
 
   ed.asked.length = ed.messages.length = ed.log.length = seen.length = 0;
   ed.answers.push(
@@ -155,7 +109,7 @@ test("live transport: Preview creates nothing; Full creates a request after the 
     req <
       seen.findIndex((x) => /^(POST|PUT) \/sap\/bc\/adt\/filestore\//.test(x)),
   );
-  golden("live-transport-full", trace(ed, seen, root, profile));
+  golden("live-transport-full", trace(ed, root, seen, profile));
 });
 
 test("live transport: a request created and then not used is reported", async (t) => {
@@ -183,5 +137,5 @@ test("live transport: a request created and then not used is reported", async (t
         "Transport request D01K900100 was created for this deployment, but no file was uploaded into it.",
     ),
   );
-  golden("live-transport-unused", trace(ed, seen, root, profile));
+  golden("live-transport-unused", trace(ed, root, seen, profile));
 });

@@ -8,6 +8,7 @@ const test = require("node:test"),
 const { editor, load } = require("./vscode-fake.cjs");
 const { prepare, digest } = require("../out/build");
 const { key } = require("../out/core");
+const { trace, golden } = require("./trace.cjs");
 
 const BSP = "ZREVIEW";
 const target = { system: "SIM", client: "000", bsp: BSP };
@@ -313,6 +314,7 @@ test("Use SAP Version as Baseline: only when SAP holds exactly the local files",
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   a.deepEqual(st.get(key(target, root)).index, st.get(remoteKey));
   a.equal(st.get("history", []).length, 0, "nothing was deployed");
+  golden("sim-reconcile", trace(ed, root));
 });
 
 test("Continue Deployment with nothing to continue says so and sends nothing", async () => {
@@ -327,6 +329,7 @@ test("Continue Deployment with nothing to continue says so and sends nothing", a
     ),
   );
   a.deepEqual(st.get(remoteKey), before);
+  golden("sim-retry-nothing", trace(ed, root));
 });
 
 test("Cancel after the first file: it stays, the rest is offered to continue", async () => {
@@ -346,4 +349,5 @@ test("Cancel after the first file: it stays, the rest is offered to continue", a
   a.equal(rows[1].label, "Uploaded (1)");
   a.match(rows[2].label, /^Not uploaded \(\d+\)$/);
   a.ok(ed.messages.some((m) => m.buttons.includes("Continue Deployment")));
+  golden("sim-cancel", trace(ed, root));
 });

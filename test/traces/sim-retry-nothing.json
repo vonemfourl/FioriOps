@@ -1,0 +1,14 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "pick: Simulation · package",
+    "pick: Simulation • BSP"
+  ],
+  "messages": [
+    "warning: No interrupted or cancelled deployment for this target."
+  ],
+  "log": [],
+  "tree": [],
+  "sap": []
+}

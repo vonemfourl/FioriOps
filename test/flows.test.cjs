@@ -1,0 +1,140 @@
+// Connections, import and pull, run as commands against the loopback SAP
+// of test/fake-sap.cjs; each run's trace must equal its golden file.
+const test = require("node:test"),
+  a = require("node:assert/strict"),
+  fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+const { editor, load, Uri } = require("./vscode-fake.cjs");
+const { serve } = require("./fake-sap.cjs");
+const { trace, golden } = require("./trace.cjs");
+
+function workspace(t) {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-flow-"));
+  t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
+  const root = path.join(ws, "freestyle");
+  fs.cpSync(path.resolve("test/freestyle"), root, { recursive: true });
+  fs.symlinkSync(
+    path.resolve("node_modules"),
+    path.join(root, "node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  return { ws, root };
+}
+const reset = (ed, seen) =>
+  (ed.asked.length = ed.messages.length = ed.log.length = seen.length = 0);
+/** Until a message matching re is shown, then its button (or none). */
+async function answer(ed, re, button) {
+  for (let i = 0; i < 400; i++) {
+    const m = ed.messages.find((x) => re.test(x.text));
+    if (m) return m.click(button);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw Error("No message " + re);
+}
+
+test("connections: add, test, reauthenticate and delete", async (t) => {
+  const { ws, root } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  const { api } = load(ed);
+  await api.refresh;
+  const p = srv.profile;
+  ed.answers.push("DEV", p.url, "100", "DEV", "DEVELOPER", "5000", p.ca, "pw");
+  await ed.run("fdm.add");
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const [c] = ed.ctx.globalState.get("connections");
+  a.equal(c.url, p.url);
+  a.equal(ed.ctx.globalState.get("active"), c.id);
+  a.equal(await ed.ctx.secrets.get(c.id), "pw");
+  a.ok(!JSON.stringify(ed.ctx.globalState.get("connections")).includes("pw"));
+  ed.answers.push("DEV 100");
+  await ed.run("fdm.test");
+  a.ok(ed.log.some((l) => /^\/sap\/bc\/adt\/discovery OK/.test(l)));
+  golden("flow-connection-add-test", trace(ed, root, srv.seen, p));
+
+  reset(ed, srv.seen);
+  ed.answers.push("DEV 100", "Reauthenticate", "pw2");
+  await ed.run("fdm.manage");
+  a.equal(await ed.ctx.secrets.get(c.id), "pw2");
+  ed.answers.push("DEV 100", "Delete", "Continue");
+  await ed.run("fdm.manage");
+  a.deepEqual(ed.ctx.globalState.get("connections"), []);
+  a.equal(await ed.ctx.secrets.get(c.id), undefined);
+  a.deepEqual(srv.seen, [], "managing connections sends nothing");
+  golden("flow-connection-manage", trace(ed, root, srv.seen, p));
+});
+
+/** An editor with the loopback connection and ZAPP deployed from root. */
+async function deployed(t) {
+  const { ws, root } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  await ed.ctx.globalState.update("connections", [srv.profile]);
+  await ed.ctx.secrets.store(srv.profile.id, "pw");
+  const { api } = load(ed);
+  await api.refresh;
+  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  reset(ed, srv.seen);
+  return { ws, root, ed, ...srv };
+}
+
+test("import: every file into a new folder, its baseline handed over", async (t) => {
+  const { ws, root, ed, seen, profile } = await deployed(t);
+  const parent = path.join(ws, "imports");
+  fs.mkdirSync(parent);
+  ed.answers.push("DEV 100", "ZAPP", [Uri.file(parent)], "Continue");
+  const done = ed.run("fdm.import");
+  await answer(ed, /^Imported ZAPP/);
+  await done;
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const folder = path.join(parent, "zapp");
+  // As stored on SAP: text with CRLF line endings.
+  const lf = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  a.equal(
+    lf(path.join(folder, "webapp", "Component.js")),
+    lf(path.join(root, "webapp", "Component.js")),
+  );
+  a.ok(
+    ed.ctx.globalState.keys().some((k) => k.startsWith("handoff")),
+    "the baseline waits for the folder",
+  );
+  a.ok(
+    seen.every((x) => x.startsWith("GET ")),
+    "an import only reads",
+  );
+  golden("flow-import", trace(ed, root, seen, profile));
+});
+
+test("pull: a file changed on SAP replaces the local one after a confirmation", async (t) => {
+  const { root, ed, sap, seen, profile } = await deployed(t);
+  // A teammate changes Component.js on SAP; it is also edited here.
+  const f = sap.files.get("Component.js");
+  sap.files.set("Component.js", {
+    ...f,
+    bytes: Buffer.from("// teammate\r\n"),
+    etag: "20261216999999",
+  });
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+  // The row button: the remembered target, nothing asked.
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.asked.length, 0);
+  const conflicts = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  a.ok(conflicts, "the change on SAP is a conflict");
+  const row = conflicts.children.find((r) => r.label === "Component.js");
+  a.match(row.context, / pull$/);
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(
+    fs.readFileSync(path.join(root, "webapp", "Component.js"), "utf8"),
+    "// teammate\r\n",
+  );
+  a.ok(
+    seen.every((x) => x.startsWith("GET ") || x.endsWith("/transportchecks")),
+    "pull changes nothing on SAP",
+  );
+  golden("flow-pull", trace(ed, root, seen, profile));
+});

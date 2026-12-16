@@ -219,6 +219,20 @@ async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
             body: "/com.sap.cts/object_record/" + n,
           });
         }
+        // The application list of the filestore root: ZAPP once it exists.
+        if (
+          q.method === "GET" &&
+          u.pathname === "/sap/bc/adt/filestore/ui5-bsp/objects"
+        )
+          return send({
+            status: 200,
+            body:
+              "<feed>" +
+              (sap.files.size
+                ? '<entry><title>ZAPP</title><summary>Test app</summary><category term="folder"/></entry>'
+                : "") +
+              "</feed>",
+          });
         if (q.method === "GET")
           return send(await sap.read(q.url.replace(/[?&]sap-client=\d+/, "")));
         if (u.pathname.startsWith("/sap/bc/adt/filestore/ui5-bsp/objects/"))

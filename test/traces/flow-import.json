@@ -1,0 +1,30 @@
+{
+  "asked": [
+    "pick: Choose SAP connection",
+    "pick: Import application from SAPUI5 ABAP Repository • DEV 100",
+    "open: ",
+    "modal: Import ZAPP?"
+  ],
+  "messages": [
+    "warning: Import ZAPP?\nReads every file of ZAPP from DEV (read-only) into a new folder:\n<workspace>/imports/zapp\nNothing on SAP is changed. Existing local files are never overwritten. [Continue]",
+    "info: Imported ZAPP • 3 files [Add to Workspace | Open in New Window]"
+  ],
+  "log": [
+    "Imported ZAPP • 3 files • 747 bytes",
+    "Folder • <workspace>/imports/zapp",
+    "Generated • ui5.yaml, package.json (run npm install)"
+  ],
+  "tree": [
+    {
+      "label": "Deployed 3 files",
+      "description": "verified on ZAPP on DEV 100 · $TMP"
+    }
+  ],
+  "sap": [
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content"
+  ]
+}

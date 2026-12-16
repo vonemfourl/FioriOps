@@ -1,0 +1,16 @@
+{
+  "asked": [
+    "pick: Choose SAP connection",
+    "pick: DEV",
+    "input: SAP password",
+    "pick: Choose SAP connection",
+    "pick: DEV",
+    "modal: Remove profile?"
+  ],
+  "messages": [
+    "warning: Remove profile?\nDEV [Continue]"
+  ],
+  "log": [],
+  "tree": [],
+  "sap": []
+}

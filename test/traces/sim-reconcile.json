@@ -1,0 +1,51 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "pick: Simulation · package",
+    "pick: Simulation • BSP",
+    "modal: Use the files on ZREVIEW as the baseline?"
+  ],
+  "messages": [
+    "warning: SAP's files differ from yours, so they cannot be used as the baseline. See Changes to Deploy.",
+    "warning: Use the files on ZREVIEW as the baseline?\nReconcile deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n0 files to upload (0 B) · 2 unchanged · 0 conflicts · 0 kept on SAP [Continue]"
+  ],
+  "log": [
+    "",
+    "<time>  Reconcile deployment · ZREVIEW on simulation · $TMP",
+    "Source: Source files (webapp/)",
+    "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
+    "2 files to upload (603 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (changed)",
+    "  upload  Component-preload.js  (generated)",
+    "",
+    "<time>  Reconcile deployment · ZREVIEW on simulation · $TMP",
+    "Source: Source files (webapp/)",
+    "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
+    "0 files to upload (0 B) · 2 unchanged · 0 conflicts · 0 kept on SAP",
+    ""
+  ],
+  "tree": [
+    {
+      "label": "Up to date",
+      "description": "ZREVIEW on simulation · $TMP · source files"
+    },
+    {
+      "label": "Unchanged (2)",
+      "description": "",
+      "children": [
+        {
+          "label": "Component.js",
+          "description": "",
+          "command": "vscode.open"
+        },
+        {
+          "label": "manifest.json",
+          "description": "",
+          "command": "vscode.open"
+        }
+      ]
+    }
+  ],
+  "sap": []
+}
