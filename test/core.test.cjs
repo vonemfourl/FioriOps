@@ -583,3 +583,58 @@ test("cancelling the UI5 build stops it and reports Cancelled", async () => {
   );
   a.ok(Date.now() - t < 5000);
 });
+
+test("the changes list: each file in one place, conflicts never as uploads or unchanged", () => {
+  const { digest } = require("../out/build");
+  const files = new Map([
+    ["only-sap.js", Buffer.from("mine")],
+    ["same.js", Buffer.from("both")],
+    ["local.js", Buffer.from("new local")],
+    [preload, Buffer.from("preload")],
+  ]);
+  const d = (s) => digest(Buffer.from(s));
+  const base = {
+    build: "b1",
+    index: {
+      "only-sap.js": d("mine"),
+      "same.js": d("old"),
+      "local.js": d("old local"),
+      "gone.js": d("gone"),
+      [preload]: d("preload"),
+    },
+  };
+  const remote = {
+    "only-sap.js": d("teammate"),
+    "same.js": d("both"),
+    "local.js": d("old local"),
+    "sap-only.js": d("x"),
+    [preload]: d("preload"),
+  };
+  const p = plan(files, "b1", remote, base);
+  a.deepEqual(p.conflicts, ["only-sap.js"]);
+  a.deepEqual(p.upload, ["local.js", preload]);
+  a.deepEqual(p.unchanged, ["same.js"]);
+  a.deepEqual(p.modified.sort(), ["local.js", "same.js"]);
+  // gone.js is gone locally and on SAP: it is not "kept on SAP".
+  a.deepEqual(p.deleted, ["sap-only.js"]);
+  // Full: every file is uploaded, the conflict stays listed.
+  const f = plan(files, "b1", remote, base, true);
+  a.deepEqual(f.conflicts, ["only-sap.js"]);
+  a.deepEqual(f.upload.sort(), [...files.keys()].sort());
+  a.deepEqual(f.unchanged, []);
+});
+
+test("no baseline, SAP equals the project: nothing to upload, the preload included", () => {
+  const { digests } = require("../out/build");
+  const remote = digests(small);
+  // As the direct comparison plans it: SAP's files are the baseline, with
+  // no build fingerprint.
+  const p = plan(small, "b1", remote, { index: remote, build: "" });
+  a.deepEqual(p.upload, []);
+  a.deepEqual(p.conflicts, []);
+  // A recorded, different build still regenerates the preload.
+  a.deepEqual(
+    plan(small, "b2", remote, { index: remote, build: "b1" }).upload,
+    [preload],
+  );
+});

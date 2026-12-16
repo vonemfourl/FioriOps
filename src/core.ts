@@ -4,12 +4,15 @@ import {
   hash,
   digest,
   digests,
+  isText,
   preload,
   safe,
   Files,
 } from "./build";
 import type { IsCancelled } from "./build";
 import { PACKAGE_RE } from "./cts";
+import { MAX_NODES, MAX_TOTAL_BYTES } from "./filestore";
+import { MAX_BYTES } from "./session";
 export type Index = Record<string, string>;
 export type Base = { index: Index; build: string };
 export type Target = {
@@ -55,15 +58,22 @@ export function plan(
     safe(name);
     const before = old.get(name),
       actual = current.get(name);
-    if (actual !== before && actual !== digest) conflicts.push(name);
+    // Changed on SAP since the baseline, and not to the local content.
+    const conflict = actual !== before && actual !== digest;
+    if (conflict) conflicts.push(name);
     if (name === preload) continue;
-    (!before ? added : before !== digest ? modified : unchanged).push(name);
-    if (full || actual !== digest) upload.push(name);
+    // What changed locally since the baseline: drives the preload rule.
+    if (!before) added.push(name);
+    else if (before !== digest) modified.push(name);
+    // What SAP holds now: a conflict is neither an upload nor unchanged
+    // unless the deployment is Full.
+    if (full || (!conflict && actual !== digest)) upload.push(name);
+    else if (!conflict) unchanged.push(name);
   }
   for (const [n, h] of old)
-    if (!files.has(n)) {
+    if (!files.has(n) && current.has(n)) {
       deleted.push(n);
-      if (current.has(n) && current.get(n) !== h) conflicts.push(n);
+      if (current.get(n) !== h) conflicts.push(n);
     }
   for (const n of current.keys())
     if (!files.has(n) && !old.has(n)) deleted.push(n);
@@ -71,7 +81,9 @@ export function plan(
   if (
     full ||
     upload.length ||
-    build !== base?.build ||
+    // A baseline without a build fingerprint (a direct comparison with SAP,
+    // an import) says nothing about the build: the preload digest decides.
+    (base?.build ? build !== base.build : !base) ||
     [...old.keys()].some((n) => !files.has(n)) ||
     current.get(preload) !== index[preload] ||
     added.length ||
@@ -243,6 +255,8 @@ export class Simulator implements RepositoryAdapter {
     private cap = SIM_BODY_CHARS,
     /** Milliseconds one simulated upload takes (see simPace). */
     public pace = 0,
+    /** Preview and planning: reads only, no transport request yet. */
+    public readOnly = false,
   ) {}
   async validate(t: Target) {
     check(
@@ -256,7 +270,7 @@ export class Simulator implements RepositoryAdapter {
       t.pkg === this.pkg && PACKAGE_RE.test(t.pkg),
       "Package mismatch",
     );
-    if (t.pkg !== "$TMP") {
+    if (t.pkg !== "$TMP" && !(this.readOnly && !t.request)) {
       const r = this.requests.find((x) => x.label === t.request);
       check(
         r?.status === "Modifiable" &&
@@ -275,6 +289,9 @@ export class Simulator implements RepositoryAdapter {
   }
   async put(n: string, b: Buffer, expected?: string) {
     safe(n);
+    check(!this.readOnly, "Preview only: nothing is uploaded");
+    // As the live writer: SAP stores no empty files.
+    check(b.length > 0, "Empty files are not supported");
     if (this.pace) await new Promise((done) => setTimeout(done, this.pace));
     check(this.index[n] === expected, "Remote conflict");
     this.index[n] = digest(b);
@@ -314,4 +331,88 @@ export function sameIndex(a: Index, b: Index) {
     ka.length === kb.length &&
     ka.every((k) => Object.hasOwn(b, k) && a[k] === b[k])
   );
+}
+
+/**
+ * What a preview showed, so that its Deploy button deploys exactly that plan
+ * or nothing. No credentials and no file content: names and digests only.
+ */
+export type Review = {
+  id: string;
+  /** Real path of the project. */
+  root: string;
+  /** Profile id, or SIMULATION. */
+  conn: string;
+  /** Endpoint URL, or SIM. */
+  system: string;
+  client: string;
+  user: string;
+  bsp: string;
+  exists: boolean;
+  pkg: string;
+  source: string;
+  build: string;
+  /** Digest of the project settings the run read. */
+  config: string;
+  /** Digest of the baseline, "" without one. */
+  base: string;
+  local: Index;
+  remote: Index;
+  mode: string;
+  upload: string[];
+};
+/** Name of the first field in which a run differs from its review. */
+export function reviewMismatch(r: Review, now: Omit<Review, "id">) {
+  for (const k of Object.keys(now) as (keyof typeof now)[]) {
+    const x = r[k],
+      y = now[k];
+    const same =
+      k === "local" || k === "remote"
+        ? sameIndex(x as Index, y as Index)
+        : k === "upload"
+          ? JSON.stringify(x) === JSON.stringify(y)
+          : x === y;
+    if (!same) return k;
+  }
+  return undefined;
+}
+/** Bytes a file takes on SAP: text is stored with CRLF line endings. */
+export function storedSize(name: string, b: Buffer) {
+  if (!isText(name, b)) return b.length;
+  let lf = 0;
+  for (let i = 0; i < b.length; i++)
+    if (b[i] === 10 && (i === 0 || b[i - 1] !== 13)) lf++;
+  return b.length + lf;
+}
+/** Largest file, as stored, that can be read back to verify it. */
+export const MAX_STORED_BYTES = MAX_BYTES;
+/**
+ * Planned files that cannot be uploaded and verified, found before anything
+ * is written: empty files, files too large to read back (`names`, the
+ * uploads), and an application that the final inventory could not read
+ * (every local file and every file kept on SAP, with their folders). The
+ * size of a file kept on SAP is not known here, so the byte total counts the
+ * local files only and is a lower bound. Text counts one CR per LF, as SAP
+ * stores page fragments; a file SAP keeps as binary is overestimated.
+ */
+export function unfit(files: Files, names: string[], remote: Index = {}) {
+  const bad: { name: string; why: string }[] = [];
+  for (const n of names) {
+    const b = files.get(n)!;
+    if (!b.length) bad.push({ name: n, why: "empty" });
+    else if (storedSize(n, b) > MAX_STORED_BYTES)
+      bad.push({ name: n, why: "larger than 16 MiB on SAP" });
+  }
+  let total = 0;
+  for (const [n, b] of files) total += storedSize(n, b);
+  const all = new Set([...files.keys(), ...Object.keys(remote)]),
+    folders = new Set<string>();
+  for (const n of all) {
+    const parts = n.split("/");
+    for (let i = 1; i < parts.length; i++)
+      folders.add(parts.slice(0, i).join("/"));
+  }
+  if (total > MAX_TOTAL_BYTES || all.size + folders.size > MAX_NODES)
+    bad.push({ name: "", why: "application larger than FioriOps can read" });
+  return bad;
 }

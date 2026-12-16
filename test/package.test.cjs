@@ -99,27 +99,31 @@ test("listing metadata", () => {
   a.equal(pkg.bugs.url, pkg.repository.url + "/issues");
   a.doesNotMatch(pkg.description, /read-only|simulated/i);
   a.match(pkg.description, /deploy/i);
-  // With the release gate (spec 002) closed, the listing has to say so; open,
-  // the listing advises a development system first and the SE09/SE10 check,
-  // and does not describe the test setup (owner decision, 2026-12-16).
+  // The listing says how far the product was tested (constitution VI): the
+  // clips are Simulation, the tests use mocks, no live run is recorded yet,
+  // and what "Verified" covers. Both states of the release gate (spec 002).
+  const readme = read("README.md");
+  const top = readme.slice(0, readme.indexOf("## See it in action"));
+  a.match(top, /\*\*Preview release\.\*\*/);
+  a.match(top, /recorded in Simulation/);
+  a.match(top, /local SAP service mocks/);
+  a.match(top, /not yet been confirmed on a real system/);
+  a.match(top, /no automatic rollback/);
+  for (const h of readme
+    .match(/^### .*$/gm)
+    .filter((x) => readme.indexOf(x) < readme.indexOf("## Features")))
+    a.match(h, /\(Simulation\)$/, h);
+  a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
+  a.match(pkg.description, /Preview release/);
+  a.match(pkg.description, /mocks/);
   if (!require("../out/cts").TRANSPORT_DEPLOY) {
     a.match(pkg.description, /\$TMP/);
-    a.match(read("README.md"), /only for local objects \(package `\$TMP`\)/);
+    a.match(readme, /only for local objects \(package `\$TMP`\)/);
   } else {
-    a.match(read("README.md"), /Start on a development system/);
-    a.match(read("README.md"), /check the request in SE09 or SE10/);
-    for (const f of [
-      "README.md",
-      "USER-GUIDE.md",
-      "TROUBLESHOOTING.md",
-      "CHANGELOG.md",
-      "package.json",
-    ])
-      a.doesNotMatch(
-        read(f),
-        /\bmocks?\b|real (SAP )?system|live SAP system|not (yet )?tested|not been (run|tested)|Covered by (unit|automated)/i,
-        f,
-      );
+    a.match(pkg.description, /transport deployment is experimental/);
+    a.match(top, /transportable packages is experimental/);
+    a.match(readme, /Start on a development system/);
+    a.match(readme, /check the request in SE09 or SE10/);
   }
 });
 

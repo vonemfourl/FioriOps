@@ -2,7 +2,9 @@
 
 **Build. Sync. Deploy.** Deploy SAP Fiori and SAPUI5 applications to your SAP ABAP system without leaving VS Code.
 
-FioriOps compares your project with the version on SAP, shows you exactly what will change, and uploads only the files that differ. Every uploaded file is read back and checked, so you know the deployment is complete.
+FioriOps compares your project with the version on SAP, shows you exactly what will change, and uploads only the files that differ. Every uploaded file is read back and compared with your file.
+
+> **Preview release.** The clips below are recorded in Simulation. Automated tests use local SAP service mocks. Live SAP compatibility and transport recording have not yet been confirmed on a real system. Start with Simulation. For a live evaluation, use a disposable application on a development system. Deployments have no automatic rollback. Deployment to transportable packages is experimental.
 
 **Why FioriOps**
 
@@ -14,37 +16,37 @@ FioriOps compares your project with the version on SAP, shows you exactly what w
 
 ## See it in action
 
-### Add an SAP connection
+### Add an SAP connection (Simulation)
 
 Eight guided steps, each with an example. Your entries are checked as you type.
 
 ![Adding an SAP connection in eight steps](docs/demo/add-sap-connection.gif)
 
-### Preview before you deploy
+### Preview before you deploy (Simulation)
 
 See which files will be uploaded before anything is written.
 
 ![Previewing a deployment](docs/demo/preview-before-you-deploy.gif)
 
-### Deploy and verify
+### Deploy and verify (Simulation)
 
 Confirm once. FioriOps uploads the files and reads each one back.
 
 ![Deploying and verifying an application](docs/demo/deploy-and-verify.gif)
 
-### Deploy only what changed
+### Deploy only what changed (Simulation)
 
 Edit a file and deploy again. Only that file and the generated preload are uploaded.
 
 ![Deploying only the changed files](docs/demo/only-what-changed.gif)
 
-### Compare with SAP
+### Compare with SAP (Simulation)
 
 Open your file side by side with the version on SAP.
 
 ![Comparing a file with its copy on SAP](docs/demo/compare-with-sap.gif)
 
-### Deploy with a transport request
+### Deploy with a transport request (Simulation)
 
 Choose an existing request or create a new one as part of the deployment.
 
@@ -148,9 +150,10 @@ In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**
 - **Sign-in:** SAP user name and password only. Outbound proxies are not supported.
 - **Full deployments overwrite.** Deploy All Files (Full) replaces every file, including files changed on SAP. The first incremental deployment to an existing application replaces every file that differs. Review the preview before you confirm.
 - **Nothing is deleted on SAP.** Files you remove locally stay on SAP and are listed under **Kept on SAP**. There is no rollback.
-- **Transports:** FioriOps does not release requests. Release them in SE09 or SE10.
+- **Transports:** experimental, tested against mocks only. FioriOps does not release requests. Release them in SE09 or SE10, and check there that the request holds your objects.
+- **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
 - **Import and pull** refuse files that local tools would run or read as configuration, such as `package.json` and `*.config.js`. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).
-- **Size:** empty files cannot be uploaded, and a file larger than 16 MiB cannot be compared.
+- **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. FioriOps checks every file before the first upload and names the ones it cannot deploy.
 - **Command-line pipelines** and ZIP upload through the OData repository service are not supported.
 
 ## Help

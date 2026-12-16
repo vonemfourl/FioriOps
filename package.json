@@ -11,7 +11,7 @@
     "typescript": "5.9.3"
   },
   "displayName": "FioriOps",
-  "description": "Deploy SAP Fiori and SAPUI5 apps to SAP ABAP systems from VS Code. Preview changes, upload only what changed, compare with SAP, resolve conflicts and deploy with transport requests.",
+  "description": "Deploy SAP Fiori and SAPUI5 apps to SAP ABAP systems from VS Code. Preview changes, upload only what changed, compare with SAP, resolve conflicts. Preview release: tested with Simulation and SAP service mocks; transport deployment is experimental.",
   "publisher": "keivi",
   "license": "MIT",
   "icon": "icon.png",

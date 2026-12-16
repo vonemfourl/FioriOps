@@ -1,9 +1,18 @@
 import * as v from "vscode";
 import { dirname } from "node:path";
+import { realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { prepare, check, isText, snapshot, Files, Cancelled } from "./build";
+import {
+  prepare,
+  check,
+  hash,
+  isText,
+  snapshot,
+  Files,
+  Cancelled,
+} from "./build";
 import {
   CONFIG_FILE,
   DEPLOY_FILE,
@@ -44,6 +53,8 @@ import {
   REQUEST_RE,
   requestText,
   transportCheck,
+  TRANSPORT_DEPLOY,
+  gated,
 } from "./cts";
 import { importBsp } from "./importer";
 import { guard, outermost, plain, printable } from "./names";
@@ -85,6 +96,9 @@ import {
   matches,
   cancelText,
   simPace,
+  Review,
+  reviewMismatch,
+  unfit,
 } from "./core";
 // Every notification text passes plain(): see guard() in src/names.ts.
 let w = guard(v.window);
@@ -150,6 +164,8 @@ type Row = {
   root?: string;
   /** BSP-relative path of a file row in Changes to Deploy. */
   file?: string;
+  /** Deploy buttons of a preview: the review they deploy. */
+  review?: string;
   children?: Row[];
   expanded?: boolean;
 };
@@ -238,6 +254,16 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 const preloadName = "Component-preload.js";
+const STALE_PLAN = "The deployment plan changed. Review the files again.";
+/** An imported baseline waits this long for its folder to be opened. */
+const HANDOFF_DAYS = 30;
+type Handoff = {
+  system: string;
+  client: string;
+  bsp: string;
+  index: Index;
+  ts: number;
+};
 const kb = (bytes: number) =>
   bytes < 1024 ? bytes + " B" : (bytes / 1024).toFixed(1) + " KB";
 const plural = (n: number, word: string) =>
@@ -278,6 +304,18 @@ export function activate(ctx: v.ExtensionContext) {
   // Comparison documents live here only: never in state, history or the log.
   const cache = new Cache();
   let preview: Preview | undefined;
+  // What each application's latest preview showed, by real path. In memory
+  // only: after a reload the Deploy buttons of a preview do nothing.
+  const reviews = new Map<string, Review>();
+  const canonical = (root: string) => realpath(root).catch(() => root);
+  // A transport request created during the current run, if any.
+  let made = "";
+  for (const k of g.keys())
+    if (
+      k.startsWith("handoff") &&
+      Date.now() - (g.get<Handoff>(k)?.ts ?? 0) > HANDOFF_DAYS * 864e5
+    )
+      void g.update(k, undefined);
   const docs = new v.EventEmitter<v.Uri>();
   const refOf = (u: v.Uri) => {
     try {
@@ -304,6 +342,7 @@ export function activate(ctx: v.ExtensionContext) {
   async function forget(conn: string) {
     cache.clear(conn);
     if (preview?.conn === conn) preview = undefined;
+    for (const [k, r] of reviews) if (r.conn === conn) reviews.delete(k);
     await v.window.tabGroups.close(
       v.window.tabGroups.all
         .flatMap((group) => group.tabs)
@@ -316,6 +355,8 @@ export function activate(ctx: v.ExtensionContext) {
     );
   }
   const counts = new Map<string, number>();
+  // Applications whose last plan has conflicts.
+  const conflicted = new Set<string>();
   const systemName = (sel?: Selection) =>
     !sel
       ? ""
@@ -348,7 +389,9 @@ export function activate(ctx: v.ExtensionContext) {
                   : "not previewed yet · click to preview"
                 : pending === 0
                   ? "up to date · " + where
-                  : plural(pending, "file") + " to deploy · " + where;
+                  : conflicted.has(a)
+                    ? plural(pending, "file") + " to review · " + where
+                    : plural(pending, "file") + " to deploy · " + where;
         return {
           label: appName(a),
           description: status,
@@ -746,6 +789,15 @@ export function activate(ctx: v.ExtensionContext) {
       build: "",
     } satisfies Base);
     await state.update("bsp" + p.id + folder.fsPath, bsp);
+    // The folder may open in another window or workspace, with another
+    // workspace state: the baseline waits there for it (see run()).
+    await g.update("handoff" + hash(await canonical(folder.fsPath)), {
+      system: p.url,
+      client: p.client,
+      bsp,
+      index: r.index,
+      ts: Date.now(),
+    } satisfies Handoff);
     output.show(true);
     output.appendLine(
       [
@@ -793,7 +845,12 @@ export function activate(ctx: v.ExtensionContext) {
     // The name used last on this system, or the one fdm.config.json names,
     // or else the one of ui5-deploy.yaml.
     // The file counts as seen only by the choice of that name on this system.
-    const remembered = state.get<string>("bsp" + p.id + root);
+    const imported = g.get<Handoff>("handoff" + hash(await canonical(root)));
+    const remembered =
+      state.get<string>("bsp" + p.id + root) ??
+      (imported?.system === p.url && imported.client === p.client
+        ? imported.bsp
+        : undefined);
     const sel = state.get<Selection>("sel" + root);
     const proposed = settle({
       remembered,
@@ -906,6 +963,8 @@ export function activate(ctx: v.ExtensionContext) {
       () => transportCheck(s, pkg, bsp),
     );
     if (c.local) return "";
+    // The release gate refuses before anything is created.
+    check(TRANSPORT_DEPLOY, gated(pkg));
     if (c.locked) {
       if (!silent)
         void w.showInformationMessage(
@@ -948,9 +1007,11 @@ export function activate(ctx: v.ExtensionContext) {
         ],
         {
           title: "Transport request for " + bsp + " in " + pkg,
-          placeHolder: c.requests.length
-            ? "Your modifiable requests for this package"
-            : "You have no modifiable request for this package. Create a new one, or enter a number.",
+          placeHolder:
+            (c.requests.length
+              ? "Your modifiable requests for this package"
+              : "You have no modifiable request for this package. Create a new one, or enter a number.") +
+            " · Transport deployment is experimental: check the request in SE09 or SE10 afterwards.",
           matchOnDescription: true,
           matchOnDetail: true,
           ignoreFocusOut: true,
@@ -982,6 +1043,7 @@ export function activate(ctx: v.ExtensionContext) {
       output.appendLine(
         "Created transport request " + created + " · " + pkg + " · " + text,
       );
+      made = created;
       void w.showInformationMessage(
         "Created transport request " + created + " for " + pkg + ".",
       );
@@ -1101,10 +1163,45 @@ export function activate(ctx: v.ExtensionContext) {
       );
       return;
     }
+    // A Deploy button of a preview deploys that plan or nothing.
+    if (arg?.review && !roots.includes(arg.root ?? "")) {
+      void w.showWarningMessage(STALE_PLAN);
+      return;
+    }
     const root =
       arg?.root && roots.includes(arg.root)
         ? arg.root
         : await pick("Choose the application", roots);
+    made = "";
+    const canon = await canonical(root);
+    const review = arg?.review ? reviews.get(canon) : undefined;
+    // Any other run of the application makes its last preview's buttons void.
+    if (!arg?.review) reviews.delete(canon);
+    const refuse = (what: string) => {
+      reviews.delete(canon);
+      output.appendLine(
+        "Deploy from the preview refused: the " +
+          what +
+          " is not what the preview showed. Nothing was sent.",
+      );
+      views[2].set([
+        {
+          label: "The deployment plan changed",
+          description: "preview again",
+          icon: "warning",
+          command: "fdm.preview",
+          args: [{ label: "", root }],
+        },
+      ]);
+      void w
+        .showWarningMessage(STALE_PLAN, "Preview Again")
+        .then((c) =>
+          c
+            ? v.commands.executeCommand("fdm.preview", { label: "", root })
+            : undefined,
+        );
+    };
+    if (arg?.review && review?.id !== arg.review) return refuse("preview");
     // Read before any SAP request, so an invalid file stops the run here.
     const config = await loadConfig(root);
     // ui5-deploy.yaml only adds proposals where fdm.config.json names nothing
@@ -1149,6 +1246,7 @@ export function activate(ctx: v.ExtensionContext) {
         )
       : [];
     const reuse = reuses(op === "retry", changed) ? known : undefined;
+    if (review && !reuse) return refuse("target");
     // A run that reuses the remembered target does not ask for one, so the
     // line that names the proposals is left out there.
     for (const note of logged(deployFile.notes, !reuse))
@@ -1221,7 +1319,8 @@ export function activate(ctx: v.ExtensionContext) {
           live.p,
           root,
           reuse,
-          !["preview", "reconcile"].includes(op),
+          // Chosen once the plan is known and something is to be written.
+          false,
           config,
           detected,
         )
@@ -1327,7 +1426,11 @@ export function activate(ctx: v.ExtensionContext) {
       pkg,
       bsp,
       description,
-      request: chosen?.request,
+      // Chosen when a run writes: kept for the next run of this target.
+      request:
+        state.get<Selection>("sel" + root)?.pkg === pkg
+          ? state.get<Selection>("sel" + root)?.request
+          : undefined,
       source,
       seen: seenAfter(config, changed, Boolean(reuse), known?.seen),
     } satisfies Selection);
@@ -1342,6 +1445,33 @@ export function activate(ctx: v.ExtensionContext) {
     const k = key(target, root),
       remote = "remote" + key(target),
       bodies = "bodies" + key(target);
+    // A baseline that an import in another window or workspace recorded for
+    // this folder and target. An existing baseline is never replaced.
+    const hk = "handoff" + hash(canon),
+      handoff = g.get<Handoff>(hk);
+    if (
+      handoff &&
+      handoff.system === target.system &&
+      handoff.client === target.client &&
+      handoff.bsp === bsp
+    ) {
+      if (!state.get<Base>(k)) {
+        await state.update(k, {
+          index: handoff.index,
+          build: "",
+        } satisfies Base);
+        output.appendLine("Baseline from the import of " + bsp + " used.");
+      }
+      await g.update(hk, undefined);
+    } else if (handoff && live)
+      void w.showInformationMessage(
+        appName(root) +
+          " was imported from " +
+          handoff.bsp +
+          " (client " +
+          handoff.client +
+          "). Its baseline applies only to that application on that system, so this run compares directly with SAP.",
+      );
     const base = state.get<Base>(k);
     // A retry continues the interrupted or cancelled run, so its source is the
     // reference. Without a baseline it compares directly with SAP, so files
@@ -1359,11 +1489,6 @@ export function activate(ctx: v.ExtensionContext) {
       }
       planned = last.source;
     }
-    target.request = chosen
-      ? chosen.request
-      : pkg === "$TMP"
-        ? ""
-        : await transport(pkg, state.get<string>("last" + k));
     const pickMode = async () => {
       const r = required(
         await w.showQuickPick(
@@ -1398,19 +1523,21 @@ export function activate(ctx: v.ExtensionContext) {
       return typeof r === "string" ? r : r.label;
     };
     const wanted =
-      op === "deploy"
-        ? arg?.root && reuse && (base || !fresh)
-          ? "Incremental"
-          : arg?.root && reuse && fresh
+      op === "deploy" && review
+        ? review.mode
+        : op === "deploy"
+          ? arg?.root && reuse && (base || !fresh)
+            ? "Incremental"
+            : arg?.root && reuse && fresh
+              ? "Full"
+              : await pickMode()
+          : op === "full"
             ? "Full"
-            : await pickMode()
-        : op === "full"
-          ? "Full"
-          : op === "preview"
-            ? "Preview"
-            : op === "reconcile"
-              ? "Reconcile"
-              : "Incremental";
+            : op === "preview"
+              ? "Preview"
+              : op === "reconcile"
+                ? "Reconcile"
+                : "Incremental";
     // A target that was last planned from the other source gets a preview
     // first, so the differences are seen before anything is uploaded.
     const switched =
@@ -1426,16 +1553,15 @@ export function activate(ctx: v.ExtensionContext) {
           { ...state.get<Index>(remote, {}) },
           false,
           { ...state.get<Record<string, string>>(bodies, {}) },
+          undefined,
+          0,
+          true,
         );
     const repo =
       sim ??
-      new FilestoreRepository(
-        live!.client,
-        bsp,
-        { pkg, request: target.request || undefined },
-        fresh ? description : "",
-        ["preview", "reconcile"].includes(op),
-      );
+      // Reads only: the plan comes first, the transport request and the
+      // writing repository after it.
+      new FilestoreRepository(live!.client, bsp, { pkg }, "", true);
     await repo.validate(target);
     const bundle = await w.withProgress(
       {
@@ -1482,15 +1608,71 @@ export function activate(ctx: v.ExtensionContext) {
       // A new BSP is empty on SAP: every file is an upload, nothing to compare.
       mode === "Full" || (fresh && !base),
     );
+    // What a Deploy button of this preview would deploy, and the check that
+    // such a button deploys exactly that: before anything below changes the
+    // tree, the counts or the log.
+    const now = {
+      root: canon,
+      conn: live ? live.p.id : SIMULATION,
+      system: target.system,
+      client: target.client,
+      user: target.user,
+      bsp,
+      exists: !fresh,
+      pkg,
+      source,
+      build: bundle.build,
+      config: hash(JSON.stringify(config)),
+      base: base ? hash(JSON.stringify(base)) : "",
+      local: p.next.index,
+      remote: remoteIndex,
+      mode:
+        mode === "Preview" ? (base || !fresh ? "Incremental" : "Full") : mode,
+      upload: p.upload,
+    };
+    if (review) {
+      const differs = switched ? "source" : reviewMismatch(review, now);
+      if (differs) return refuse(differs);
+    }
+    // Every planned file must fit before anything is created or written.
+    const bad =
+      mode === "Reconcile" ? [] : unfit(bundle.files, p.upload, remoteIndex);
+    if (bad.length) {
+      counts.set(root, p.upload.length);
+      const named = bad.map(
+        (b) =>
+          (b.name ? printable(b.name) : appName(root)) + " (" + b.why + ")",
+      );
+      views[2].set([
+        {
+          label: "Cannot deploy",
+          description: plural(bad.length, "problem") + " · nothing was sent",
+          icon: "error",
+          children: [
+            ...named.slice(0, 20).map((label) => ({ label, icon: "error" })),
+            ...(named.length > 20
+              ? [{ label: "and " + (named.length - 20) + " more" }]
+              : []),
+          ],
+          expanded: true,
+        },
+      ]);
+      output.appendLine(
+        "Cannot deploy " + bsp + ":\n" + named.map((n) => "  " + n).join("\n"),
+      );
+      void w.showWarningMessage(
+        "Some files cannot be uploaded: " +
+          named.slice(0, 5).join(", ") +
+          (named.length > 5 ? " and " + (named.length - 5) + " more" : "") +
+          ". Give empty files content or remove them; leave files over 16 MiB out with exclude in " +
+          CONFIG_FILE +
+          ". Nothing was sent.",
+      );
+      return;
+    }
     const system = live ? live.p.name + " " + live.p.client : "simulation";
     const local = source === "dist" ? "build files" : "local files";
-    const where =
-      bsp +
-      " on " +
-      system +
-      " · " +
-      pkg +
-      (target.request ? " · " + target.request : "");
+    let where = bsp + " on " + system + " · " + pkg;
     // Never silent: a target other than the one the project file names.
     const off = deviations(config, {
       bsp,
@@ -1563,6 +1745,8 @@ export function activate(ctx: v.ExtensionContext) {
       ),
     );
     const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
+    // The Deploy buttons of this preview carry its review.
+    const id = randomUUID();
     const next: Row =
       mode === "Preview" && p.upload.length && !blocked
         ? {
@@ -1570,7 +1754,7 @@ export function activate(ctx: v.ExtensionContext) {
             description: "to " + where,
             icon: "cloud-upload",
             command: "fdm.deploy",
-            args: [{ label: "", root }],
+            args: [{ label: "", root, review: id }],
           }
         : mode === "Preview" && p.needsFull && !fresh
           ? {
@@ -1650,7 +1834,15 @@ export function activate(ctx: v.ExtensionContext) {
       ),
       ...group(
         "Unchanged",
-        p.unchanged.map((n) => file(n, "", "file")),
+        p.unchanged.map((n) =>
+          file(
+            n,
+            p.added.includes(n) || p.modified.includes(n)
+              ? "changed here, already the same on SAP"
+              : "",
+            "file",
+          ),
+        ),
         "check",
         false,
       ),
@@ -1714,15 +1906,15 @@ export function activate(ctx: v.ExtensionContext) {
               .join("\n")
           : ""),
     );
-    counts.set(root, p.upload.length);
+    // A conflict is work left too: never "up to date".
+    counts.set(root, p.upload.length + (p.full ? 0 : p.conflicts.length));
+    if (p.conflicts.length && !p.full) conflicted.add(root);
+    else conflicted.delete(root);
     void v.commands.executeCommand("fdm2.focus");
     const upToDate = bsp + " is up to date with your " + local + ".";
     if (mode === "Preview") {
       await state.update("src" + k, source);
-      if (!p.upload.length) {
-        void w.showInformationMessage(upToDate);
-        return;
-      }
+      // Conflicts first: a plan that only has conflicts is not up to date.
       if (blocked) {
         void w
           .showWarningMessage(
@@ -1743,6 +1935,20 @@ export function activate(ctx: v.ExtensionContext) {
           );
         return;
       }
+      if (!p.upload.length) {
+        void w.showInformationMessage(upToDate);
+        return;
+      }
+      reviews.set(
+        canon,
+        Object.freeze({
+          id,
+          ...now,
+          local: Object.freeze({ ...now.local }),
+          remote: Object.freeze({ ...now.remote }),
+          upload: Object.freeze([...now.upload]) as string[],
+        }),
+      );
       const go = "Deploy " + plural(p.upload.length, "file");
       void w
         .showInformationMessage(
@@ -1763,7 +1969,11 @@ export function activate(ctx: v.ExtensionContext) {
         )
         .then((c) =>
           c === go
-            ? v.commands.executeCommand("fdm.deploy", { label: "", root })
+            ? v.commands.executeCommand("fdm.deploy", {
+                label: "",
+                root,
+                review: id,
+              })
             : c === "Show Changes"
               ? v.commands.executeCommand("fdm2.focus")
               : undefined,
@@ -1802,246 +2012,304 @@ export function activate(ctx: v.ExtensionContext) {
       void w.showInformationMessage(upToDate);
       return;
     }
-    const question = p.conflicts.length
-        ? "Overwrite " +
-          plural(p.conflicts.length, "file") +
-          (live ? " that changed on SAP?" : " that changed on simulated SAP?")
-        : live
-          ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
-          : "Run the simulated deployment?",
-      detail =
-        summary +
-        "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept." +
-        (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "");
-    if (p.conflicts.length) {
-      const c = await w.showWarningMessage(
-        question,
-        { modal: true, detail },
-        "Continue",
-        "Review Conflicts",
-      );
-      // Nothing has been written yet: the rows are there to compare.
-      if (c === "Review Conflicts")
-        void v.commands.executeCommand("fdm2.focus");
-      if (c !== "Continue") throw cancel;
-    } else await confirm(question, detail);
-    await bundle.verify();
-    const git = async (arg: string) =>
-      promisify(execFile)("git", ["rev-parse", arg, "HEAD"], {
-        cwd: root,
-      }).then(
-        (r) => r.stdout.trim().split("\n")[0],
-        () => "-",
-      );
-    const j: Entry = {
-      target,
-      root,
-      id: randomUUID(),
-      start: new Date().toISOString(),
-      mode,
-      source,
-      git: (await git("--abbrev-ref")) + " " + (await git("--verify")),
-      planned: p.upload,
-      completed: [],
-      uncertain: [],
-      failed: [],
-      result: "In progress",
-    };
-    const save = async () => {
-      if (sim) {
-        await state.update(remote, await sim.inventory());
-        // Simulated data, not SAP source: kept so it can be compared later.
-        await state.update(bodies, sim.bodies);
-      }
-      await state.update(
-        "history",
-        [j, ...history().filter((x) => x.id !== j.id)].slice(0, 100),
-      );
-    };
+    // Only now, with a plan that writes, is a transport request chosen or
+    // created, and the repository that writes made for it.
+    let journal: Journal | undefined;
     try {
-      await save();
-      if (fresh && sim)
-        await state.update("catalog", [
-          ...catalog(),
-          { label: bsp, description, pkg },
-        ]);
-      // Practice runs are paced so that progress and Cancel can be seen.
-      if (sim) sim.pace = simPace(p.upload.length);
-      let uploaded = () => {};
-      const uploading = new Promise<boolean>(
-        (done) => (uploaded = () => done(false)),
-      );
-      let running!: Promise<Base>;
-      const settled = await w.withProgress(
-        {
-          location: v.ProgressLocation.Notification,
-          title: live ? "Deploying to " + bsp : "Simulating deployment",
-          cancellable: true,
-        },
-        (progress, token) => {
-          const report = () =>
-            progress.report({
-              message:
-                j.completed.length +
-                "/" +
-                p.upload.length +
-                (token.isCancellationRequested
-                  ? " · stopping after the current file"
-                  : ""),
-            });
-          token.onCancellationRequested(report);
-          running = deploy(
-            repo,
-            target,
-            bundle.files,
-            p,
-            j,
-            async () => {
-              report();
-              await save();
-              if (j.completed.length === p.upload.length) uploaded();
-            },
-            () => token.isCancellationRequested,
-          );
-          return Promise.race([
-            running.then(
-              () => true,
-              () => true,
-            ),
-            uploading,
-          ]);
-        },
-      );
-      // Every file is on SAP now, so the verification offers no Cancel.
-      const verified = settled
-        ? await running
-        : await w.withProgress(
-            {
-              location: v.ProgressLocation.Notification,
-              title: live
-                ? "Verifying " + bsp + " on SAP"
-                : "Verifying simulated " + bsp,
-            },
-            () => running,
-          );
-      counts.set(root, 0);
-      await state.update(k, verified);
-      await state.update("src" + k, source);
-      await state.update("last" + k, target.request);
-      if (live) {
-        await state.update("bsp" + live.p.id + root, bsp);
-        if (target.request)
-          await g.update("req" + live.p.id + pkg, target.request);
-        await g.update(
-          "pkgs" + live.p.id,
-          [
-            pkg,
-            ...g.get<string[]>("pkgs" + live.p.id, []).filter((x) => x !== pkg),
-          ].slice(0, 8),
+      if (live)
+        target.request = await chooseRequest(
+          live.client,
+          live.p,
+          pkg,
+          bsp,
+          (reuse?.pkg === pkg && reuse.request) ||
+            g.get<string>("req" + live.p.id + pkg),
+          Boolean(reuse),
+          detected.transport,
         );
+      else if (pkg !== "$TMP")
+        target.request = await transport(pkg, state.get<string>("last" + k));
+      if (sim) {
+        sim.requests = requests();
+        sim.readOnly = false;
       }
-      if (preview) cache.clear(preview.conn, preview.ts);
-      preview = undefined;
-      views[2].set([
-        {
-          label: "Deployed " + plural(p.upload.length, "file"),
-          description: "verified on " + where,
-          icon: "pass",
-        },
-      ]);
-      // Only the ways to open the app that apply to it; none in Simulation.
-      const links = live
-        ? launchOptions(bundle.files, config, {
-            url: live.p.url,
-            client: live.p.client,
-            bsp,
-          })
-        : [];
-      void w
-        .showInformationMessage(
-          "Deployed and verified " +
-            plural(p.upload.length, "file") +
-            " on " +
-            where +
-            ".",
-          ...links.map((l) => l.label),
-        )
-        .then((c) => {
-          const link = links.find((l) => l.label === c);
-          return link ? v.env.openExternal(v.Uri.parse(link.url)) : undefined;
-        });
-      // The deployment is verified and recorded, and the user was told:
-      // whatever SAP answers here goes to the log and changes nothing.
-      if (live && config.appIndex !== false) {
-        const { client } = live;
-        const index = await w.withProgress(
+      const writer =
+        sim ??
+        new FilestoreRepository(
+          live!.client,
+          bsp,
+          { pkg, request: target.request || undefined },
+          fresh ? description : "",
+          false,
+        );
+      await writer.validate(target);
+      if (target.request) {
+        where += " · " + target.request;
+        const sel = state.get<Selection>("sel" + root);
+        if (sel)
+          await state.update("sel" + root, { ...sel, request: target.request });
+      }
+      const question = p.conflicts.length
+          ? "Overwrite " +
+            plural(p.conflicts.length, "file") +
+            (live ? " that changed on SAP?" : " that changed on simulated SAP?")
+          : live
+            ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
+            : "Run the simulated deployment?",
+        detail =
+          summary +
+          "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept." +
+          (target.request
+            ? "\n\nTransport request: " +
+              target.request +
+              ". Transport deployment is experimental: check the request in SE09 or SE10 afterwards."
+            : "") +
+          (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "");
+      if (p.conflicts.length) {
+        const c = await w.showWarningMessage(
+          question,
+          { modal: true, detail },
+          "Continue",
+          "Review Conflicts",
+        );
+        // Nothing has been written yet: the rows are there to compare.
+        if (c === "Review Conflicts")
+          void v.commands.executeCommand("fdm2.focus");
+        if (c !== "Continue") throw cancel;
+      } else await confirm(question, detail);
+      await bundle.verify();
+      // Deployed from its preview: that review is used up.
+      reviews.delete(canon);
+      const git = async (arg: string) =>
+        promisify(execFile)("git", ["rev-parse", arg, "HEAD"], {
+          cwd: root,
+        }).then(
+          (r) => r.stdout.trim().split("\n")[0],
+          () => "-",
+        );
+      const j: Entry = {
+        target,
+        root,
+        id: randomUUID(),
+        start: new Date().toISOString(),
+        mode,
+        source,
+        git: (await git("--abbrev-ref")) + " " + (await git("--verify")),
+        planned: p.upload,
+        completed: [],
+        uncertain: [],
+        failed: [],
+        result: "In progress",
+      };
+      journal = j;
+      const save = async () => {
+        if (sim) {
+          await state.update(remote, await sim.inventory());
+          // Simulated data, not SAP source: kept so it can be compared later.
+          await state.update(bodies, sim.bodies);
+        }
+        await state.update(
+          "history",
+          [j, ...history().filter((x) => x.id !== j.id)].slice(0, 100),
+        );
+      };
+      try {
+        await save();
+        if (fresh && sim)
+          await state.update("catalog", [
+            ...catalog(),
+            { label: bsp, description, pkg },
+          ]);
+        // Practice runs are paced so that progress and Cancel can be seen.
+        if (sim) sim.pace = simPace(p.upload.length);
+        let uploaded = () => {};
+        const uploading = new Promise<boolean>(
+          (done) => (uploaded = () => done(false)),
+        );
+        let running!: Promise<Base>;
+        const settled = await w.withProgress(
           {
             location: v.ProgressLocation.Notification,
-            title: "Updating the application index for " + bsp,
+            title: live ? "Deploying to " + bsp : "Simulating deployment",
+            cancellable: true,
           },
-          () => recalculateAppIndex(client, bsp),
+          (progress, token) => {
+            const report = () =>
+              progress.report({
+                message:
+                  j.completed.length +
+                  "/" +
+                  p.upload.length +
+                  (token.isCancellationRequested
+                    ? " · stopping after the current file"
+                    : ""),
+              });
+            token.onCancellationRequested(report);
+            running = deploy(
+              writer,
+              target,
+              bundle.files,
+              p,
+              j,
+              async () => {
+                report();
+                await save();
+                if (j.completed.length === p.upload.length) uploaded();
+              },
+              () => token.isCancellationRequested,
+            );
+            return Promise.race([
+              running.then(
+                () => true,
+                () => true,
+              ),
+              uploading,
+            ]);
+          },
         );
-        output.appendLine(
-          (index.state === "warning" ? "Warning: " : "") + index.text + ".",
-        );
-      }
-    } catch (e) {
-      if (!(e instanceof Cancelled)) throw e;
-      // Stopped between two files: every file is either uploaded and read
-      // back or untouched. The baseline stays as it was.
-      const left = p.upload.filter((n) => !j.completed.includes(n));
-      counts.set(root, left.length);
-      if (preview) cache.clear(preview.conn, preview.ts);
-      preview = undefined;
-      views[2].set([
-        {
-          label: "Continue Deployment",
-          description:
-            plural(left.length, "file") + " not uploaded yet · " + where,
-          icon: "debug-continue",
-          command: "fdm.retry",
-          args: [{ label: "", root }],
-        },
-        ...group(
-          "Uploaded",
-          j.completed.map((n) => ({
-            label: n,
-            description: "stays on " + (live ? "SAP" : "simulated SAP"),
+        // Every file is on SAP now, so the verification offers no Cancel.
+        const verified = settled
+          ? await running
+          : await w.withProgress(
+              {
+                location: v.ProgressLocation.Notification,
+                title: live
+                  ? "Verifying " + bsp + " on SAP"
+                  : "Verifying simulated " + bsp,
+              },
+              () => running,
+            );
+        counts.set(root, 0);
+        await state.update(k, verified);
+        await state.update("src" + k, source);
+        await state.update("last" + k, target.request);
+        if (live) {
+          await state.update("bsp" + live.p.id + root, bsp);
+          if (target.request)
+            await g.update("req" + live.p.id + pkg, target.request);
+          await g.update(
+            "pkgs" + live.p.id,
+            [
+              pkg,
+              ...g
+                .get<string[]>("pkgs" + live.p.id, [])
+                .filter((x) => x !== pkg),
+            ].slice(0, 8),
+          );
+        }
+        if (preview) cache.clear(preview.conn, preview.ts);
+        preview = undefined;
+        views[2].set([
+          {
+            label: "Deployed " + plural(p.upload.length, "file"),
+            description: "verified on " + where,
             icon: "pass",
-          })),
-          "cloud-upload",
-          true,
-          "not undone",
-        ),
-        ...group(
-          "Not uploaded",
-          left.map((n) => ({ label: n, icon: "circle-outline" })),
-          "circle-slash",
-          true,
-        ),
-      ]);
-      const text = cancelText(
-        j.completed.length,
-        p.upload.length,
-        bsp,
-        Object.hasOwn(remoteIndex, preloadName),
-      );
-      output.appendLine(text);
-      const go = "Continue Deployment";
-      void w
-        .showInformationMessage(text, go, "Show Changes")
-        .then((c) =>
-          c === go
-            ? v.commands.executeCommand("fdm.retry", { label: "", root })
-            : c === "Show Changes"
-              ? v.commands.executeCommand("fdm2.focus")
-              : undefined,
+          },
+        ]);
+        // Only the ways to open the app that apply to it; none in Simulation.
+        const links = live
+          ? launchOptions(bundle.files, config, {
+              url: live.p.url,
+              client: live.p.client,
+              bsp,
+            })
+          : [];
+        void w
+          .showInformationMessage(
+            "Deployed and verified " +
+              plural(p.upload.length, "file") +
+              " on " +
+              where +
+              ".",
+            ...links.map((l) => l.label),
+          )
+          .then((c) => {
+            const link = links.find((l) => l.label === c);
+            return link ? v.env.openExternal(v.Uri.parse(link.url)) : undefined;
+          });
+        // The deployment is verified and recorded, and the user was told:
+        // whatever SAP answers here goes to the log and changes nothing.
+        if (live && config.appIndex !== false) {
+          const { client } = live;
+          const index = await w.withProgress(
+            {
+              location: v.ProgressLocation.Notification,
+              title: "Updating the application index for " + bsp,
+            },
+            () => recalculateAppIndex(client, bsp),
+          );
+          output.appendLine(
+            (index.state === "warning" ? "Warning: " : "") + index.text + ".",
+          );
+        }
+      } catch (e) {
+        if (!(e instanceof Cancelled)) throw e;
+        // Stopped between two files: every file is either uploaded and read
+        // back or untouched. The baseline stays as it was.
+        const left = p.upload.filter((n) => !j.completed.includes(n));
+        counts.set(root, left.length);
+        if (preview) cache.clear(preview.conn, preview.ts);
+        preview = undefined;
+        views[2].set([
+          {
+            label: "Continue Deployment",
+            description:
+              plural(left.length, "file") + " not uploaded yet · " + where,
+            icon: "debug-continue",
+            command: "fdm.retry",
+            args: [{ label: "", root }],
+          },
+          ...group(
+            "Uploaded",
+            j.completed.map((n) => ({
+              label: n,
+              description: "stays on " + (live ? "SAP" : "simulated SAP"),
+              icon: "pass",
+            })),
+            "cloud-upload",
+            true,
+            "not undone",
+          ),
+          ...group(
+            "Not uploaded",
+            left.map((n) => ({ label: n, icon: "circle-outline" })),
+            "circle-slash",
+            true,
+          ),
+        ]);
+        const text = cancelText(
+          j.completed.length,
+          p.upload.length,
+          bsp,
+          Object.hasOwn(remoteIndex, preloadName),
         );
+        output.appendLine(text);
+        const go = "Continue Deployment";
+        void w
+          .showInformationMessage(text, go, "Show Changes")
+          .then((c) =>
+            c === go
+              ? v.commands.executeCommand("fdm.retry", { label: "", root })
+              : c === "Show Changes"
+                ? v.commands.executeCommand("fdm2.focus")
+                : undefined,
+          );
+      } finally {
+        j.end = new Date().toISOString();
+        if (j.result === "In progress") j.result = "Interrupted";
+        await save();
+        output.appendLine("Result: " + j.result);
+      }
     } finally {
-      j.end = new Date().toISOString();
-      if (j.result === "In progress") j.result = "Interrupted";
-      await save();
-      output.appendLine("Result: " + j.result);
+      // Whatever ended the run: a request made for it and never written to.
+      if (made && !journal?.completed.length && !journal?.uncertain.length) {
+        const text =
+          "Transport request " +
+          made +
+          " was created for this deployment, but no file was uploaded into it.";
+        output.appendLine(text);
+        void w.showInformationMessage(text);
+      }
     }
   }
   /** SAP side of one previewed file, read now; undefined when not on SAP. */
@@ -2264,6 +2532,8 @@ export function activate(ctx: v.ExtensionContext) {
           appName(pv.root) +
           ". Nothing on SAP was changed.",
       );
+    // Local files changed: the buttons of the earlier preview are void.
+    reviews.delete(await canonical(pv.root));
     if (n) await run("preview", { label: "", root: pv.root });
   }
   const pullFile = (r?: Row) => pull(false, r),
