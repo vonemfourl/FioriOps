@@ -1,6 +1,6 @@
 # Changes
 
-## 0.3.0 • unreleased
+## 0.3.0 • 2026-12-15
 
 - **Publisher `keivi`:** the extension ID is `keivi.fioriops` (before the placeholder `internal-tools.fioriops`). A copy installed under the old ID is a different extension for the editor; uninstall it first.
 - **Licence: MIT** (before: internal evaluation only). The version in `package.json` is 0.3.0. Publishing is prepared for the VS Code Marketplace and Open VSX; the steps are in `PUBLISHING.md` in the repository.
