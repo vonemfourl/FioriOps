@@ -8,7 +8,7 @@
 - **A more accurate Changes to Deploy.** A file changed only on SAP is listed only under Conflicts. A file deleted on both sides is no longer listed as kept on SAP. An application that already matches SAP uploads nothing, `Component-preload.js` included.
 - **Imported applications keep their baseline** when opened in a new window or added to the workspace.
 - **Pull keeps file permissions** of the files it replaces.
-- **Fewer failed sign-ins.** Once SAP refuses the password, the operation sends nothing more, so a changed password cannot add failed sign-ins towards SAP's lock threshold.
+- **Fewer failed sign-ins.** Once SAP refuses the password, the operation sends nothing more, so a changed or mistyped password counts fewer failed sign-ins towards SAP's lock threshold (Test Connection: one instead of two). Tested with SAP service mocks.
 - **Continuous integration.** Every push runs the full checks on Ubuntu and Windows with Node 22 and 24.
 - **Clear test status.** The listing says again that the clips are recorded in Simulation, that tests use SAP service mocks, that transport deployment is experimental, and what "Verified" covers.
 

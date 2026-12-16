@@ -49,6 +49,8 @@ Evidence: a green run on both platforms, linked from `TEST-RESULTS.md`.
 
 Evidence: coverage report in `TEST-RESULTS.md`; function sizes listed by a small script in the gate.
 
+Status 2026-12-16: partly done. Step (1) is done: the pure parts moved to `src/flow.ts` (100% covered). `run()` is split into stage functions of under 150 lines each, and coverage of the deploy flow is 90%, measured with command tests against Simulation and a loopback HTTPS SAP whose golden traces held through the split. Not done: the `Ui` port. The stages are still closures inside `activate` (2,310 lines) that call the editor directly, so the orchestration still lives in the UI module.
+
 ### Phase D · Fewer and faster reads (here under mocks; live confirmation by the owner)
 
 - Measure first: a benchmark against the loopback mock with injected latency, 10, 100 and 500 files, zero and one change; count reads, writes, bytes and time for Preview and for Deploy. Record the numbers per release.
@@ -57,6 +59,8 @@ Evidence: coverage report in `TEST-RESULTS.md`; function sizes listed by a small
 - Keep `READ_LIMIT = 1` until the live run of `PUBLISHING.md` passes.
 
 Evidence: benchmark table before and after; SA-15 test; ADR.
+
+Status 2026-12-16: benchmark and SA-15 done (mocks); the read reductions are a proposed ADR (`docs/adr/2026-12-16-fewer-reads-per-deployment.md`) awaiting the owner; nothing was reduced yet.
 
 ### Phase E · Live evidence (owner's laptop, with Claude Code there)
 
