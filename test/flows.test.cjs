@@ -138,3 +138,57 @@ test("pull: a file changed on SAP replaces the local one after a confirmation", 
   );
   golden("flow-pull", trace(ed, root, seen, profile));
 });
+
+test("connections: edit replaces the connection and its password", async (t) => {
+  const { ws, root } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  const p = srv.profile;
+  await ed.ctx.globalState.update("connections", [p]);
+  await ed.ctx.secrets.store(p.id, "pw");
+  const { api } = load(ed);
+  await api.refresh;
+  ed.answers.push("DEV 100", "Edit");
+  ed.answers.push("QAS", p.url, "100", "", "DEVELOPER", "5000", p.ca, "pw3");
+  await ed.run("fdm.manage");
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const [c, ...rest] = ed.ctx.globalState.get("connections");
+  a.deepEqual(rest, []);
+  a.equal(c.name, "QAS");
+  a.notEqual(c.id, p.id);
+  a.equal(ed.ctx.globalState.get("active"), c.id);
+  a.equal(await ed.ctx.secrets.get(c.id), "pw3");
+  a.equal(await ed.ctx.secrets.get(p.id), undefined, "the old password goes");
+  a.deepEqual(srv.seen, [], "editing sends nothing");
+  golden("flow-connection-edit", trace(ed, root, srv.seen, p));
+});
+
+test("diagnostics: a read-only report without the address or user is saved and opened", async (t) => {
+  const { ws } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  const p = srv.profile;
+  await ed.ctx.globalState.update("connections", [p]);
+  await ed.ctx.secrets.store(p.id, "pw");
+  const { api } = load(ed);
+  await api.refresh;
+  ed.answers.push("DEV 100", "");
+  await ed.run("fdm.diagnostics");
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const line = ed.log.find((l) => l.startsWith("Diagnostic report • "));
+  a.ok(line, JSON.stringify(ed.log));
+  const file = line.slice("Diagnostic report • ".length);
+  a.equal(
+    path.dirname(file),
+    path.join(ws, ".global", "diagnostics"),
+    "in the extension's storage",
+  );
+  const text = fs.readFileSync(file, "utf8");
+  const report = JSON.parse(text);
+  a.equal(report.client, "100");
+  for (const s of [new URL(p.url).host, p.user]) a.ok(!text.includes(s), s);
+  a.ok(
+    srv.seen.every((x) => x.startsWith("GET ")),
+    "diagnostics only read",
+  );
+});

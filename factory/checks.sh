@@ -3,6 +3,8 @@
 # Run from the checkout or worktree to be checked.
 set -euo pipefail
 npm run lint
+# No function in src/ over 150 lines, arrow functions and methods included.
+node factory/lengths.cjs 150
 npm test
 npx vsce package --no-dependencies --out "${TMPDIR:-/tmp}/fdm-gate-$$.vsix" >/dev/null
 rm -f "${TMPDIR:-/tmp}/fdm-gate-$$.vsix"

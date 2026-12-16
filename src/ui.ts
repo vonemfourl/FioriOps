@@ -39,6 +39,8 @@ export interface Ui {
     },
   ): PromiseLike<T | undefined>;
   inputBox(o: {
+    title?: string;
+    placeHolder?: string;
     prompt: string;
     value?: string;
     password?: boolean;
@@ -89,6 +91,12 @@ export interface Ui {
     openLabel: string;
     title: string;
   }): PromiseLike<string[] | undefined>;
+  /** Closes the open comparisons of one connection. */
+  closeComparisons(conn: string): PromiseLike<unknown>;
+  /** Saves a diagnostic report in the extension's storage; its path. */
+  saveReport(name: string, text: string): PromiseLike<string>;
+  /** Opens a local file as a text document. */
+  showDocument(path: string): PromiseLike<unknown>;
   /** Shows the log. */
   reveal(): void;
   /** Tells `text` and offers to add the folder or open it in a new window. */

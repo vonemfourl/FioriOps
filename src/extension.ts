@@ -1,14 +1,11 @@
 import * as v from "vscode";
 import { dirname } from "node:path";
 import { realpath } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { check, snapshot, Files, Cancelled } from "./build";
-import { diagnose as report } from "./diagnostics";
-import { bspName } from "./filestore";
+import { check, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
-import { Cache, GONE, LOCAL, SAP, parse, uri } from "./diff";
+import { Cache, GONE, LOCAL, Ref, SAP, parse, uri } from "./diff";
 import { Row, SOURCES, appName, plural } from "./flow";
-import { Profile, SapSession, validate, message, fieldError } from "./session";
+import { Profile, message } from "./session";
 import { Review } from "./core";
 import {
   Ctx,
@@ -17,9 +14,16 @@ import {
   history as entries,
   run as deployRun,
 } from "./deployment";
-import { Ui, cancel, required } from "./ui";
+import { Ui, cancel } from "./ui";
 import { diff, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
+import {
+  choose,
+  deepDiagnostics,
+  diagnose,
+  manage,
+  session,
+} from "./connections";
 // Every notification text passes plain(): see guard() in src/names.ts.
 let w = guard(v.window);
 const SHOWN =
@@ -32,29 +36,6 @@ function shown(e: unknown) {
   return e instanceof Error && SHOWN.test(e.message)
     ? plain(e.message, 300)
     : message(e);
-}
-async function input(prompt: string, value = "", password = false) {
-  return required(
-    await w.showInputBox({
-      prompt,
-      value,
-      password,
-      ignoreFocusOut: true,
-      validateInput: (x) => (x.trim() ? undefined : "Required"),
-    }),
-  );
-}
-async function pick(title: string, items: string[]) {
-  return required(
-    await w.showQuickPick(items, { title, ignoreFocusOut: true }),
-  );
-}
-async function confirm(title: string, detail: string) {
-  if (
-    (await w.showWarningMessage(title, { modal: true, detail }, "Continue")) !==
-    "Continue"
-  )
-    throw cancel;
 }
 /** A tree row. `root` lets inline buttons know which application they act on. */
 class View implements v.TreeDataProvider<Row> {
@@ -113,82 +94,19 @@ export async function projects() {
       .sort(),
   );
 }
-export function activate(ctx: v.ExtensionContext) {
-  const output = w.createOutputChannel("FioriOps");
-  ctx.subscriptions.push(output);
-  const views = ["Applications", "Connections", "Changes", "History"].map(
-    (_, i) => {
-      const view = new View();
-      ctx.subscriptions.push(
-        view.event,
-        w.registerTreeDataProvider("fdm" + i, view),
-      );
-      return view;
-    },
-  );
-  const state = ctx.workspaceState,
-    g = ctx.globalState;
-  const profiles = () => g.get<Profile[]>("connections", []);
-  const history = () => entries(cx);
-  let busy = false;
-  // Comparison documents live here only: never in state, history or the log.
-  const cache = new Cache();
-  // What each application's latest preview showed, by real path. In memory
-  // only: after a reload the Deploy buttons of a preview do nothing.
-  const reviews = new Map<string, Review>();
-  const canonical = (root: string) => realpath(root).catch(() => root);
-  // Import handoffs already reported as not matching, this session.
-  const told = new Set<string>();
-  for (const k of g.keys())
-    if (
-      k.startsWith("handoff") &&
-      Date.now() - (g.get<Handoff>(k)?.ts ?? 0) > HANDOFF_DAYS * 864e5
-    )
-      void g.update(k, undefined);
-  const docs = new v.EventEmitter<v.Uri>();
-  const refOf = (u: v.Uri) => {
-    try {
-      return parse(u);
-    } catch {
-      return undefined;
-    }
-  };
-  for (const scheme of [SAP, LOCAL])
-    ctx.subscriptions.push(
-      v.workspace.registerTextDocumentContentProvider(scheme, {
-        onDidChange: docs.event,
-        provideTextDocumentContent(u) {
-          const ref = refOf(u),
-            text = ref && cache.get(scheme, ref);
-          // Never an empty document for content that is not here.
-          check(text !== undefined, GONE);
-          return text;
-        },
-      }),
-    );
-  ctx.subscriptions.push(docs);
-  /** Drop one connection's comparison content and close its comparisons. */
-  async function forget(conn: string) {
-    cache.clear(conn);
-    if (cx.preview?.conn === conn) cx.preview = undefined;
-    for (const [k, r] of reviews) if (r.conn === conn) reviews.delete(k);
-    await v.window.tabGroups.close(
-      v.window.tabGroups.all
-        .flatMap((group) => group.tabs)
-        .filter(
-          (t) =>
-            t.input instanceof v.TabInputTextDiff &&
-            t.input.original.scheme === SAP &&
-            refOf(t.input.original)?.conn === conn,
-        ),
-    );
-  }
-  const counts = new Map<string, number>();
-  // Applications whose last plan has conflicts.
-  const conflicted = new Set<string>();
-  // The editor for the headless flows. It reads `w` at each call: tests
-  // replace it with inject().
-  const ui: Ui = {
+// The editor for the headless flows. It reads `w` at each call: tests
+// replace it with inject().
+function editorUi(o: {
+  ctx: v.ExtensionContext;
+  output: v.OutputChannel;
+  views: View[];
+  cache: Cache;
+  docs: v.EventEmitter<v.Uri>;
+  refOf: (u: v.Uri) => Ref | undefined;
+  fail: (e: unknown) => void;
+}): Ui {
+  const { ctx, output, views, cache, docs, refOf, fail } = o;
+  return {
     quickPick: (items, o) => w.showQuickPick(items as never, o) as never,
     inputBox: (o) => w.showInputBox(o),
     modal: (title, detail, ...actions) =>
@@ -244,6 +162,25 @@ export function activate(ctx: v.ExtensionContext) {
         })
       )?.map((u) => u.fsPath),
     reveal: () => output.show(true),
+    closeComparisons: (conn) =>
+      v.window.tabGroups.close(
+        v.window.tabGroups.all
+          .flatMap((group) => group.tabs)
+          .filter(
+            (t) =>
+              t.input instanceof v.TabInputTextDiff &&
+              t.input.original.scheme === SAP &&
+              refOf(t.input.original)?.conn === conn,
+          ),
+      ),
+    async saveReport(name, text) {
+      const dir = v.Uri.joinPath(ctx.globalStorageUri, "diagnostics");
+      await v.workspace.fs.createDirectory(dir);
+      const file = v.Uri.joinPath(dir, name);
+      await v.workspace.fs.writeFile(file, Buffer.from(text));
+      return file.fsPath;
+    },
+    showDocument: (f) => w.showTextDocument(v.Uri.file(f)),
     async offerFolder(text, f) {
       const folder = v.Uri.file(f);
       const next = await w.showInformationMessage(
@@ -265,21 +202,12 @@ export function activate(ctx: v.ExtensionContext) {
     fail: (e, prefix) =>
       fail(prefix ? new Error(prefix + shown(e), { cause: e }) : e),
   };
-  const cx: Ctx = {
-    ui,
-    state,
-    g,
-    profiles,
-    session,
-    roots: projects,
-    canonical,
-    cache,
-    reviews,
-    counts,
-    conflicted,
-    told,
-    apps: new Map(),
-  };
+}
+/** The Applications, Connections and History views. */
+async function showRows(c: Ctx, views: View[]) {
+  const { state, g, counts, conflicted } = c;
+  const profiles = c.profiles,
+    history = () => entries(c);
   const systemName = (sel?: Selection) =>
     !sel
       ? ""
@@ -289,340 +217,148 @@ export function activate(ctx: v.ExtensionContext) {
             return p ? p.name + " " + p.client : "removed connection";
           })()
         : "simulation";
-  async function refresh() {
-    const apps = await projects();
-    views[0].set(
-      apps.map((a) => {
-        const h = history().find((x) => x.root === a);
-        const sel = state.get<Selection>("sel" + a);
-        const pending = counts.get(a);
-        const where = sel ? sel.bsp + " on " + systemName(sel) : "";
-        const status =
-          h && h.result === "Cancelled" && pending !== 0
-            ? "Cancelled · " +
-              h.completed.length +
-              " of " +
-              plural(h.planned.length, "file") +
-              " uploaded · Retry to continue"
-            : h && h.result !== "Verified" && pending !== 0
-              ? "last deployment " + h.result.toLowerCase() + " · Retry"
-              : pending === undefined
-                ? sel
-                  ? where
-                  : "not previewed yet · click to preview"
-                : pending === 0
-                  ? "up to date · " + where
-                  : conflicted.has(a)
-                    ? plural(pending, "file") + " to review · " + where
-                    : plural(pending, "file") + " to deploy · " + where;
-        return {
-          label: appName(a),
-          description: status,
-          tooltip:
-            a +
-            (h
-              ? "\nLast deployment: " +
-                h.target.bsp +
-                " · " +
-                h.result +
-                " · " +
-                when(h.start)
-              : "") +
-            (sel ? "\nDeploys: " + SOURCES[sel.source ?? "webapp"].label : "") +
-            "\nClick to preview. Use the buttons to preview or deploy.",
-          icon:
-            h && h.result === "Cancelled" && pending !== 0
-              ? "circle-slash"
-              : h && h.result !== "Verified" && pending !== 0
-                ? "warning"
-                : pending === 0
-                  ? "pass"
-                  : "package",
-          command: "fdm.preview",
-          context: "app",
-          root: a,
-        };
-      }),
-    );
-    const list = profiles();
-    views[1].set(
-      list.map((p) => {
-        const active = p.id === g.get("active");
-        return {
-          label: p.name + " " + p.client,
-          description: (active ? "default · " : "") + new URL(p.url).host,
-          tooltip: p.url + " · client " + p.client + " · " + p.user,
-          icon: active ? "pass-filled" : "server",
-          command: "fdm.manage",
-          args: [],
-        };
-      }),
-    );
-    views[3].set(
-      history().map((h) => ({
-        label: h.target.bsp,
-        description:
-          h.result +
-          " · " +
-          (h.result === "Cancelled" ? h.completed.length + " of " : "") +
-          plural(
-            h.result === "Cancelled" ? h.planned.length : h.completed.length,
-            "file",
-          ) +
-          (h.source === "dist" ? " · build files" : "") +
-          " · " +
-          (h.target.system === "SIM" ? "simulation" : h.target.client) +
-          " · " +
-          when(h.start),
+  const apps = await projects();
+  views[0].set(
+    apps.map((a) => {
+      const h = history().find((x) => x.root === a);
+      const sel = state.get<Selection>("sel" + a);
+      const pending = counts.get(a);
+      const where = sel ? sel.bsp + " on " + systemName(sel) : "";
+      const status =
+        h && h.result === "Cancelled" && pending !== 0
+          ? "Cancelled · " +
+            h.completed.length +
+            " of " +
+            plural(h.planned.length, "file") +
+            " uploaded · Retry to continue"
+          : h && h.result !== "Verified" && pending !== 0
+            ? "last deployment " + h.result.toLowerCase() + " · Retry"
+            : pending === undefined
+              ? sel
+                ? where
+                : "not previewed yet · click to preview"
+              : pending === 0
+                ? "up to date · " + where
+                : conflicted.has(a)
+                  ? plural(pending, "file") + " to review · " + where
+                  : plural(pending, "file") + " to deploy · " + where;
+      return {
+        label: appName(a),
+        description: status,
         tooltip:
-          h.mode +
-          " deployment of " +
-          SOURCES[h.source ?? "webapp"].short +
-          " from " +
-          h.root +
-          (h.failed.length ? "\nFailed: " + h.failed.join(", ") : ""),
+          a +
+          (h
+            ? "\nLast deployment: " +
+              h.target.bsp +
+              " · " +
+              h.result +
+              " · " +
+              when(h.start)
+            : "") +
+          (sel ? "\nDeploys: " + SOURCES[sel.source ?? "webapp"].label : "") +
+          "\nClick to preview. Use the buttons to preview or deploy.",
         icon:
-          h.result === "Verified"
-            ? "pass"
-            : h.result === "In progress"
-              ? "loading~spin"
-              : h.result === "Cancelled"
-                ? "circle-slash"
-                : "error",
-        command: "fdm.logs",
+          h && h.result === "Cancelled" && pending !== 0
+            ? "circle-slash"
+            : h && h.result !== "Verified" && pending !== 0
+              ? "warning"
+              : pending === 0
+                ? "pass"
+                : "package",
+        command: "fdm.preview",
+        context: "app",
+        root: a,
+      };
+    }),
+  );
+  const list = profiles();
+  views[1].set(
+    list.map((p) => {
+      const active = p.id === g.get("active");
+      return {
+        label: p.name + " " + p.client,
+        description: (active ? "default · " : "") + new URL(p.url).host,
+        tooltip: p.url + " · client " + p.client + " · " + p.user,
+        icon: active ? "pass-filled" : "server",
+        command: "fdm.manage",
         args: [],
-      })),
-    );
-  }
-  async function choose() {
-    const items = profiles().map((p) => ({
-      label: p.name + " " + p.client,
-      description: new URL(p.url).host + " · " + p.user,
-      p,
-    }));
-    check(items.length, "Add a connection first");
-    return required(
-      await w.showQuickPick(items, { title: "Choose SAP connection" }),
-    ).p;
-  }
-  async function manage(op: string) {
-    const p = op === "add" ? undefined : await choose();
-    const action = p
-      ? await pick(p.name, [
-          "Select active",
-          "Edit",
-          "Reauthenticate",
-          "Delete",
-          "Refresh capabilities",
-        ])
-      : "Add";
-    if (p) {
-      if (action === "Select active") return g.update("active", p.id);
-      if (action === "Delete") {
-        await confirm("Remove profile?", p.name);
-        await forget(p.id);
-        await ctx.secrets.delete(p.id);
-        return g.update(
-          "connections",
-          profiles().filter((x) => x.id !== p.id),
-        );
-      }
-      if (action === "Reauthenticate") {
-        const password = await input("SAP password", "", true);
-        await forget(p.id);
-        return ctx.secrets.store(p.id, password);
-      }
-      if (action === "Refresh capabilities") return diagnose(p);
-    }
-    // One box per field, numbered, with an example and a check while typing.
-    const title = (n: number) =>
-      (p ? "Edit SAP Connection" : "Add SAP Connection") + " (" + n + "/8)";
-    const step = async (
-      n: number,
-      field: keyof Profile,
-      prompt: string,
-      placeHolder: string,
-      value = "",
-      optional = false,
-      password = false,
-    ) => {
-      const x = required(
-        await w.showInputBox({
-          title: title(n),
-          prompt,
-          placeHolder,
-          value,
-          password,
-          ignoreFocusOut: true,
-          validateInput: (x) =>
-            optional && !x.trim() ? undefined : fieldError(field, x),
-        }),
-      );
-      return password ? x : x.trim(); // a password is taken as typed
-    };
-    const next: Profile = {
-      id: randomUUID(),
-      name: await step(
-        1,
-        "name",
-        "A name for this system, shown in the list. Sign-in is by user name and password only; SSO and client certificates are not supported yet.",
-        "DEV 100 (development)",
-        p?.name,
-      ),
-      url: await step(
-        2,
-        "url",
-        "The system's HTTPS address, as in the browser for SAP GUI for HTML or the Launchpad, without the path.",
-        "https://sap.example.com:44300",
-        p?.url,
-      ),
-      client: await step(
-        3,
-        "client",
-        "The SAP client you log on to.",
-        "100",
-        p?.client,
-      ),
-      sid: await step(
-        4,
-        "sid",
-        "Optional: the system ID, shown in the list only. Leave empty to skip.",
-        "DEV",
-        p?.sid,
-        true,
-      ),
-      user: await step(5, "user", "Your SAP user name.", "DEVELOPER", p?.user),
-      timeout: Number(
-        await step(
-          6,
-          "timeout",
-          "How long to wait for one answer from SAP, in milliseconds.",
-          "15000",
-          String(p?.timeout ?? 15000),
-        ),
-      ),
-      ca: await step(
-        7,
-        "ca",
-        "Optional: a PEM file with your company's root certificate, if the system's certificate is not trusted by default. Leave empty to skip.",
-        "C:\\certs\\company-root.pem",
-        p?.ca,
-        true,
-      ),
-    };
-    validate(next);
-    await ctx.secrets.store(
-      next.id,
-      await step(
-        8,
-        "name",
-        "Password for " +
-          next.user +
-          " on " +
-          next.url +
-          ". Kept in VS Code secret storage, never in a file. Nothing is sent to SAP until you preview, deploy or import.",
-        "",
-        "",
-        false,
-        true,
-      ),
-    );
-    await g.update("connections", [
-      next,
-      ...profiles().filter((x) => x.id !== p?.id),
-    ]);
-    await g.update("active", next.id);
-    if (p) {
-      await forget(p.id);
-      await ctx.secrets.delete(p.id);
-    }
-  }
-  async function session(p: Profile) {
-    const secret = await ctx.secrets.get(p.id);
-    check(secret, "Reauthenticate");
-    return new SapSession(p, secret);
-  }
-  async function diagnose(p: Profile) {
-    output.show(true);
-    for (const line of await (await session(p)).probe())
-      output.appendLine(line);
-  }
-  async function deepDiagnostics(p: Profile) {
-    const bsp = (
-      required(
-        await w.showInputBox({
-          prompt:
-            "Existing BSP application to inspect read-only (blank to skip)",
-          ignoreFocusOut: true,
-        }),
-      ) ?? ""
+      };
+    }),
+  );
+  views[3].set(
+    history().map((h) => ({
+      label: h.target.bsp,
+      description:
+        h.result +
+        " · " +
+        (h.result === "Cancelled" ? h.completed.length + " of " : "") +
+        plural(
+          h.result === "Cancelled" ? h.planned.length : h.completed.length,
+          "file",
+        ) +
+        (h.source === "dist" ? " · build files" : "") +
+        " · " +
+        (h.target.system === "SIM" ? "simulation" : h.target.client) +
+        " · " +
+        when(h.start),
+      tooltip:
+        h.mode +
+        " deployment of " +
+        SOURCES[h.source ?? "webapp"].short +
+        " from " +
+        h.root +
+        (h.failed.length ? "\nFailed: " + h.failed.join(", ") : ""),
+      icon:
+        h.result === "Verified"
+          ? "pass"
+          : h.result === "In progress"
+            ? "loading~spin"
+            : h.result === "Cancelled"
+              ? "circle-slash"
+              : "error",
+      command: "fdm.logs",
+      args: [],
+    })),
+  );
+}
+/** Imports' baselines that waited too long for their folder are dropped. */
+function dropOldHandoffs(g: v.Memento) {
+  for (const k of g.keys())
+    if (
+      k.startsWith("handoff") &&
+      Date.now() - (g.get<Handoff>(k)?.ts ?? 0) > HANDOFF_DAYS * 864e5
     )
-      .trim()
-      .toUpperCase();
-    if (bsp) bspName(bsp);
-    let local: Files | undefined;
-    if (bsp) {
-      const roots = await projects();
-      const root = required(
-        await w.showQuickPick(["No local comparison", ...roots], {
-          title: "Compare remote bytes with local project",
-          ignoreFocusOut: true,
-        }),
-      );
-      if (root !== "No local comparison") local = (await snapshot(root)).files;
+      void g.update(k, undefined);
+}
+/** SAP's and the local side of a comparison, served from `cache` only. */
+function comparisons(ctx: v.ExtensionContext, cache: Cache) {
+  const docs = new v.EventEmitter<v.Uri>();
+  const refOf = (u: v.Uri) => {
+    try {
+      return parse(u);
+    } catch {
+      return undefined;
     }
-    const s = await session(p);
-    const result = await w.withProgress(
-      {
-        location: v.ProgressLocation.Notification,
-        title: "Read-only SAP diagnostics",
-      },
-      () =>
-        report(s, {
-          bsp: bsp || undefined,
-          local,
-          secrets: [
-            p.url,
-            new URL(p.url).host,
-            new URL(p.url).hostname,
-            p.user,
-          ],
-        }),
+  };
+  for (const scheme of [SAP, LOCAL])
+    ctx.subscriptions.push(
+      v.workspace.registerTextDocumentContentProvider(scheme, {
+        onDidChange: docs.event,
+        provideTextDocumentContent(u) {
+          const ref = refOf(u),
+            text = ref && cache.get(scheme, ref);
+          // Never an empty document for content that is not here.
+          check(text !== undefined, GONE);
+          return text;
+        },
+      }),
     );
-    const dir = v.Uri.joinPath(ctx.globalStorageUri, "diagnostics");
-    await v.workspace.fs.createDirectory(dir);
-    const file = v.Uri.joinPath(
-      dir,
-      "fdm-diagnostics-" + result.generated.replace(/[:.]/g, "-") + ".json",
-    );
-    await v.workspace.fs.writeFile(
-      file,
-      Buffer.from(
-        JSON.stringify({ client: p.client, sid: p.sid, ...result }, null, 2),
-      ),
-    );
-    output.show(true);
-    output.appendLine("Diagnostic report • " + file.fsPath);
-    await w.showTextDocument(file);
-  }
-  async function run(op: string, arg?: Row) {
-    if (op === "logs") return output.show();
-    if (op === "refresh") return refresh();
-    if (op === "history") {
-      output.show();
-      output.appendLine(JSON.stringify(history(), null, 2));
-      return;
-    }
-    if (["add", "manage"].includes(op)) return manage(op);
-    if (op === "test") return diagnose(await choose());
-    if (op === "diagnostics") return deepDiagnostics(await choose());
-    if (op === "import") return importApp(cx, await choose());
-    return deployRun(cx, op, arg);
-  }
-  const open = (r?: Row) => openLocal(cx, r);
-  const pullFile = (r?: Row) => pull(cx, false, r),
-    pullConflicts = (r?: Row) => pull(cx, true, r);
-  const fail = (e: unknown) => {
+  ctx.subscriptions.push(docs);
+  return { docs, refOf };
+}
+/** How a command that ended with an error tells the user. */
+function failure(output: v.OutputChannel) {
+  return (e: unknown) => {
     if (e === cancel) return;
     // Stopped by the user before the first write: not an error.
     if (e instanceof Cancelled) {
@@ -635,6 +371,83 @@ export function activate(ctx: v.ExtensionContext) {
     if (cause) output.appendLine("Cause • " + shown(cause));
     void w.showErrorMessage(msg);
   };
+}
+export function activate(ctx: v.ExtensionContext) {
+  const output = w.createOutputChannel("FioriOps");
+  ctx.subscriptions.push(output);
+  const views = ["Applications", "Connections", "Changes", "History"].map(
+    (_, i) => {
+      const view = new View();
+      ctx.subscriptions.push(
+        view.event,
+        w.registerTreeDataProvider("fdm" + i, view),
+      );
+      return view;
+    },
+  );
+  const state = ctx.workspaceState,
+    g = ctx.globalState;
+  const profiles = () => g.get<Profile[]>("connections", []);
+  const history = () => entries(cx);
+  let busy = false;
+  // Comparison documents live here only: never in state, history or the log.
+  const cache = new Cache();
+  // What each application's latest preview showed, by real path. In memory
+  // only: after a reload the Deploy buttons of a preview do nothing.
+  const reviews = new Map<string, Review>();
+  const canonical = (root: string) => realpath(root).catch(() => root);
+  // Import handoffs already reported as not matching, this session.
+  const told = new Set<string>();
+  dropOldHandoffs(g);
+  const { docs, refOf } = comparisons(ctx, cache);
+  const counts = new Map<string, number>();
+  // Applications whose last plan has conflicts.
+  const conflicted = new Set<string>();
+  // The editor for the headless flows.
+  const ui = editorUi({
+    ctx,
+    output,
+    views,
+    cache,
+    docs,
+    refOf,
+    fail: (e) => fail(e),
+  });
+  const cx: Ctx = {
+    ui,
+    state,
+    g,
+    profiles,
+    secrets: ctx.secrets,
+    session: (p) => session(cx, p),
+    roots: projects,
+    canonical,
+    cache,
+    reviews,
+    counts,
+    conflicted,
+    told,
+    apps: new Map(),
+  };
+  const refresh = () => showRows(cx, views);
+  async function run(op: string, arg?: Row) {
+    if (op === "logs") return output.show();
+    if (op === "refresh") return refresh();
+    if (op === "history") {
+      output.show();
+      output.appendLine(JSON.stringify(history(), null, 2));
+      return;
+    }
+    if (["add", "manage"].includes(op)) return manage(cx, op);
+    if (op === "test") return diagnose(cx, await choose(cx));
+    if (op === "diagnostics") return deepDiagnostics(cx, await choose(cx));
+    if (op === "import") return importApp(cx, await choose(cx));
+    return deployRun(cx, op, arg);
+  }
+  const fail = failure(output);
+  const open = (r?: Row) => openLocal(cx, r);
+  const pullFile = (r?: Row) => pull(cx, false, r),
+    pullConflicts = (r?: Row) => pull(cx, true, r);
   // Row actions: they act on the row they get, not on the wizard in run(),
   // so they are registered on their own. A comparison waits for a running
   // operation: its preview is being replaced. A pull writes local files and

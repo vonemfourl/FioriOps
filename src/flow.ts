@@ -204,6 +204,41 @@ export function group(
     : [];
 }
 
+/** The first row of Changes to Deploy: what to do next. */
+function nextRow(
+  p: Plan,
+  mode: string,
+  where: string,
+  x: { root: string; blocked: boolean; fresh: boolean; review: string },
+): Row {
+  const { root } = x;
+  return mode === "Preview" && p.upload.length && !x.blocked
+    ? {
+        label: "Deploy " + plural(p.upload.length, "file"),
+        description: "to " + where,
+        icon: "cloud-upload",
+        command: "fdm.deploy",
+        args: [{ label: "", root, review: x.review }],
+      }
+    : mode === "Preview" && p.needsFull && !x.fresh
+      ? {
+          label: "First deployment to an existing BSP",
+          description: "choose Full, or Use SAP Version as Baseline",
+          icon: "info",
+          command: "fdm.deploy",
+          args: [],
+        }
+      : p.conflicts.length && !p.full
+        ? {
+            label: plural(p.conflicts.length, "file") + " changed on SAP",
+            description: "review below, then deploy Full to overwrite",
+            icon: "warning",
+          }
+        : !p.upload.length
+          ? { label: "Up to date", description: where, icon: "pass" }
+          : { label: mode, description: where, icon: "info" };
+}
+
 /** Changes to Deploy for a plan: the next step first, then the files. */
 export function planRows(x: {
   root: string;
@@ -285,32 +320,7 @@ export function planRows(x: {
       n !== preloadName && !p.added.includes(n),
     ),
   );
-  const next: Row =
-    mode === "Preview" && p.upload.length && !x.blocked
-      ? {
-          label: "Deploy " + plural(p.upload.length, "file"),
-          description: "to " + where,
-          icon: "cloud-upload",
-          command: "fdm.deploy",
-          args: [{ label: "", root, review: x.review }],
-        }
-      : mode === "Preview" && p.needsFull && !x.fresh
-        ? {
-            label: "First deployment to an existing BSP",
-            description: "choose Full, or Use SAP Version as Baseline",
-            icon: "info",
-            command: "fdm.deploy",
-            args: [],
-          }
-        : p.conflicts.length && !p.full
-          ? {
-              label: plural(p.conflicts.length, "file") + " changed on SAP",
-              description: "review below, then deploy Full to overwrite",
-              icon: "warning",
-            }
-          : !p.upload.length
-            ? { label: "Up to date", description: where, icon: "pass" }
-            : { label: mode, description: where, icon: "info" };
+  const next = nextRow(p, mode, where, x);
   next.description += " · " + SOURCES[source].short;
   const rows = [
     next,

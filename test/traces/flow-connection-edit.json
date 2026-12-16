@@ -1,0 +1,18 @@
+{
+  "asked": [
+    "pick: Choose SAP connection",
+    "pick: DEV",
+    "input: A name for this system, shown in the list. Sign-in is by user name and password only; SSO and client certificates are not supported yet.",
+    "input: The system's HTTPS address, as in the browser for SAP GUI for HTML or the Launchpad, without the path.",
+    "input: The SAP client you log on to.",
+    "input: Optional: the system ID, shown in the list only. Leave empty to skip.",
+    "input: Your SAP user name.",
+    "input: How long to wait for one answer from SAP, in milliseconds.",
+    "input: Optional: a PEM file with your company's root certificate, if the system's certificate is not trusted by default. Leave empty to skip.",
+    "input: Password for DEVELOPER on <url>. Kept in VS Code secret storage, never in a file. Nothing is sent to SAP until you preview, deploy or import."
+  ],
+  "messages": [],
+  "log": [],
+  "tree": [],
+  "sap": []
+}

@@ -77,6 +77,7 @@ import {
   unfit,
 } from "./core";
 import type { Catalogue } from "./importflow";
+import type { Secrets } from "./connections";
 import { Store, Ui, cancel, confirm, input, pick, required } from "./ui";
 
 export type Entry = Journal & {
@@ -140,6 +141,7 @@ export type Ctx = {
   state: Store;
   g: Store;
   profiles(): Profile[];
+  secrets: Secrets;
   session(p: Profile): Promise<SapSession>;
   roots(): Promise<string[]>;
   canonical(root: string): Promise<string>;
