@@ -22,10 +22,11 @@ Each category is scored 0–10 from evidence in the repository. The anchors say 
 
 ## Record
 
-| Date       | Version (commit)                                      | Overall | Notes                                                                                                                                                |
-| ---------- | ----------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-16 | 0.3.2 (`97f93f8`)                                     | 6.5     | External review with another rubric; not comparable                                                                                                  |
-| 2026-12-16 | 0.3.3 candidate (`af27513`)                           | 5.5     | Adversarial prompt without this rubric; not comparable                                                                                               |
-| 2026-12-16 | 0.3.2 (`97f93f8`)                                     | 4.8     | This rubric, fresh grader. Product 5, Architecture 5, Code 5, Security 6, Testing 5, DX 6, Docs 4, Performance 4, Readiness 3                        |
-| 2026-12-16 | 0.3.3 candidate (`ff92c17`)                           | 5.1     | This rubric, fresh grader. Product 5, Architecture 6, Code 5, Security 6, Testing 6, DX 5, Docs 6, Performance 4, Readiness 3. Baseline for spec 021 |
-| 2026-12-16 | 0.3.3 candidate after spec 021 phases A–D (`71b1140`) | 5.8     | This rubric, fresh grader. Product 5, Architecture 6, Code 6, Security 6, Testing 7, DX 6, Docs 7, Performance 5, Readiness 4                        |
+| Date       | Version (commit)                                                 | Overall | Notes                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-16 | 0.3.2 (`97f93f8`)                                                | 6.5     | External review with another rubric; not comparable                                                                                                  |
+| 2026-12-16 | 0.3.3 candidate (`af27513`)                                      | 5.5     | Adversarial prompt without this rubric; not comparable                                                                                               |
+| 2026-12-16 | 0.3.2 (`97f93f8`)                                                | 4.8     | This rubric, fresh grader. Product 5, Architecture 5, Code 5, Security 6, Testing 5, DX 6, Docs 4, Performance 4, Readiness 3                        |
+| 2026-12-16 | 0.3.3 candidate (`ff92c17`)                                      | 5.1     | This rubric, fresh grader. Product 5, Architecture 6, Code 5, Security 6, Testing 6, DX 5, Docs 6, Performance 4, Readiness 3. Baseline for spec 021 |
+| 2026-12-16 | 0.3.3 candidate after spec 021 phases A–D (`71b1140`)            | 5.8     | This rubric, fresh grader. Product 5, Architecture 6, Code 6, Security 6, Testing 7, DX 6, Docs 7, Performance 5, Readiness 4                        |
+| 2026-12-16 | 0.3.3 candidate after phase C done and read option D (`6e31c7b`) | 6.2     | This rubric, fresh grader. Product 5, Architecture 7.5, Code 7, Security 6, Testing 7, DX 6.5, Docs 7, Performance 5.5, Readiness 4                  |

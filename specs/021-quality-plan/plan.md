@@ -62,7 +62,7 @@ Update 2026-12-16: the deploy flow is out. `src/deployment.ts` holds it as top-l
 
 Evidence: benchmark table before and after; SA-15 test; ADR.
 
-Status 2026-12-16: benchmark and SA-15 done (mocks); the read reductions are a proposed ADR (`docs/adr/2026-12-16-fewer-reads-per-deployment.md`) awaiting the owner; nothing was reduced yet.
+Status 2026-12-16: benchmark and SA-15 done (mocks). Read option D is done: planning and the first repository check share the package lookup and the transport check, 2 fewer requests for a new BSP and 3 for an existing one (SAP service mocks only). Options B and C stay proposed in `docs/adr/2026-12-16-fewer-reads-per-deployment.md` and wait for the owner after the live run.
 
 ### Phase E · Live evidence (owner's laptop, with Claude Code there)
 
