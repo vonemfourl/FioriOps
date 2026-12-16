@@ -1,6 +1,6 @@
 # Publishing
 
-Not shipped in the VSIX. Nothing has been published yet. Marketplace rules below are from `MARKETPLACE-CHECKLIST.md` and `@vscode/vsce` 4.1.1; check the current publishing documentation before the first submission.
+Not shipped in the VSIX. 0.3.0 was published on 2026-12-15 as `keivi.fioriops` on both stores, by uploading the VSIX on their websites (Marketplace: publisher page, New extension; Open VSX: Settings, Extensions, Publish extension). No token is needed that way. Marketplace rules below are from `MARKETPLACE-CHECKLIST.md` and `@vscode/vsce` 4.1.1; check the current publishing documentation before the first submission.
 
 ## Open owner decisions
 
@@ -50,7 +50,7 @@ Also open before a first public release, tracked in other specs: screenshots for
 
 ## First-time account setup (owner, once)
 
-Neither store had an account for the publisher on 2026-12-15: both rejected the tokens that were tried, the Marketplace had no public page for `keivi` and Open VSX had no `keivi` namespace. Menu names below may differ slightly from what the sites show. A token is never written into a file of this repository or into a chat.
+Done on 2026-12-15. Before that, neither store had an account for the publisher on 2026-12-15: both rejected the tokens that were tried, the Marketplace had no public page for `keivi` and Open VSX had no `keivi` namespace. Menu names below may differ slightly from what the sites show. A token is never written into a file of this repository or into a chat.
 
 VS Code Marketplace:
 
