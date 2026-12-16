@@ -638,3 +638,15 @@ test("no baseline, SAP equals the project: nothing to upload, the preload includ
     [preload],
   );
 });
+
+test("a preload changed only on SAP is a conflict, uploaded only by Full", () => {
+  const { digests } = require("../out/build");
+  const mine = digests(small);
+  const remote = { ...mine, [preload]: "teammate" };
+  const p = plan(small, "b1", remote, { index: mine, build: "b1" });
+  a.deepEqual(p.conflicts, [preload]);
+  a.deepEqual(p.upload, []);
+  const f = plan(small, "b1", remote, { index: mine, build: "b1" }, true);
+  a.deepEqual(f.conflicts, [preload]);
+  a.equal(f.upload.at(-1), preload);
+});

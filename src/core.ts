@@ -78,6 +78,8 @@ export function plan(
   for (const n of current.keys())
     if (!files.has(n) && !old.has(n)) deleted.push(n);
   check(files.has(preload), "Missing preload");
+  // A preload changed on SAP is a conflict like any file: only Full writes it.
+  if (!full && conflicts.includes(preload)) return result();
   if (
     full ||
     upload.length ||
@@ -90,19 +92,22 @@ export function plan(
     modified.length
   )
     upload.push(preload);
-  return {
-    added,
-    modified,
-    unchanged,
-    deleted,
-    conflicts,
-    upload,
-    bytes: upload.reduce((s, n) => s + files.get(n)!.length, 0),
-    next: { index, build },
-    remote,
-    full,
-    needsFull: !base && !full,
-  };
+  return result();
+  function result() {
+    return {
+      added,
+      modified,
+      unchanged,
+      deleted,
+      conflicts,
+      upload,
+      bytes: upload.reduce((s, n) => s + files.get(n)!.length, 0),
+      next: { index, build },
+      remote,
+      full,
+      needsFull: !base && !full,
+    };
+  }
 }
 export type Journal = {
   completed: string[];

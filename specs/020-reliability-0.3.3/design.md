@@ -1,6 +1,6 @@
 # 020 · Reliability and release transparency (0.3.3)
 
-Status: in implementation · Baseline: `97f93f8` (0.3.2) · Source: an external review of 0.3.2 (score 6.5/10) with six fixes for 0.3.3.
+Status: implemented, pending owner decisions · Baseline: `97f93f8` (0.3.2) · Source: an external review of 0.3.2 (score 6.5/10) with six fixes for 0.3.3.
 
 ## Problem
 
@@ -124,3 +124,23 @@ Without `arg.review` (Command Palette, Applications row buttons, "Deploy…" in 
 - `test/pull.test.cjs`: replace under umask 0077 and 0022 in child processes; mode kept, content right, cleanup on failure.
 - Fix 5: command-level test with two fake workspace stores sharing one global store.
 - Fix 3: command-level tests: invalid last file → zero writes and no request; Preview creates no request.
+
+## Review record (Elephant-Goldfish)
+
+Two Goldfish reviewers (implementation readiness, codebase details) read the plan above against the code at `97f93f8` without this conversation's context. Both rated it not ready. Resolution, as built:
+
+| Finding | Resolution |
+| --- | --- |
+| 🔴 A request chosen after the plan breaks Simulation and live runs on transportable packages before the plan (both validators require a request) | Planning uses a read-only repository in every mode: `FilestoreRepository(..., readOnly = true)` and a new `Simulator` `readOnly` flag that skips the request check and refuses `put`. After the plan the request is chosen, the Simulator gets a fresh `requests()` and turns writable, or a writing `FilestoreRepository` is made; it is validated before the confirmation. Command test: Simulation `ZFIORI`, Preview asks nothing and creates nothing; Full creates the request after the plan. |
+| 🟡 Record creation, `mode`, and the place of the stale check unspecified | The record is stored only when the Deploy row is offered (after the conflict and up-to-date checks); every run without a review id deletes the record of its root first. `mode = base or existing BSP ? Incremental : Full`. The check runs directly after `plan()`, before the tree, the preview, the counts and the log; a changed source (`switched`) counts as a mismatch. |
+| 🟡 `Selection.request` and `where` computed before the request | The remembered request is kept across read-only runs and updated after the choice; `where` and the confirmation name the request. |
+| 🟡 Aggregate limits use the wrong set | `unfit(files, uploads, remote)`: per-file checks on the uploads; node count over local files, files kept on SAP and their folders; byte total over local files (a lower bound: sizes of files kept on SAP are not known). Reconcile is not checked. |
+| 🟡 Fix 4 table incomplete; preload double-listed | Predicates as built: `conflict = actual ≠ before ∧ actual ≠ local`; `upload = full ∨ (¬conflict ∧ actual ≠ local)`; `unchanged = ¬full ∧ ¬conflict ∧ actual = local` (may overlap `added`/`modified`, which still drive the preload rule, row note "changed here, already the same on SAP"). Unchanged: a file deleted locally but changed on SAP stays a conflict (no deployment deletes); a preload changed only on SAP is a conflict and not an upload, except in Full. Applications row: "N files to review" for plans with conflicts. |
+| 🟡 Both gate states cannot be tested in one build | The open state is asserted on the README and description; the closed state is asserted on `close-transport-gate.patch`, and `git apply --check` keeps the patch current. ADR amended. The experimental note is always in the confirmation detail, and in the picker when it is shown. |
+| 🟡 Gate check must come before request creation | `chooseRequest` checks `TRANSPORT_DEPLOY` right after SAP's transport check. |
+| 🟡 Empty created request on every exit | A `try/finally` from the request choice to the end of the run reports "Transport request … was created for this deployment, but no file was uploaded into it." whenever no file was written or left uncertain. |
+| 🟡 Fix 5: user not told; BSP proposal lost in the new window | A handoff that does not match the target is reported once per run (live only). `chooseLiveBsp` proposes the imported BSP. All ops adopt a matching handoff; an existing baseline is never replaced. |
+| 🟡 `test/host.cjs` answer order; fake surface; phases and file list | Host answers updated (request answers only for writing runs). The fake covers what `activate()` and `run()` call; message buttons are clicked after the previous command settled. Built in the order Fix 6, 4, 3+1, 5, 2 with the suite green after each. |
+| 🟢 SHOWN entry unnecessary for direct warnings; Fix 6 already done | Not added to `SHOWN` (shown directly, through `guard()`); Fix 6 landed first (`f7a6781`). |
+
+Files: `src/core.ts`, `src/extension.ts`, `src/pull.ts`; `test/commands.test.cjs`, `test/vscode-fake.cjs` (new), `test/core.test.cjs`, `test/pull.test.cjs`, `test/package.test.cjs`, `test/host.cjs`; `README.md`, `package.json`, `USER-GUIDE.md`, `TROUBLESHOOTING.md`, `SAP-UAT-GUIDE.md`, `PUBLISHING.md`, `CHANGELOG.md`, `TEST-RESULTS.md`, the 2026-12-16 ADR; `specs/020-reliability-0.3.3/close-transport-gate.patch` (not applied).
