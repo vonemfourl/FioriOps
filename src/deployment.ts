@@ -76,6 +76,7 @@ import {
   reviewMismatch,
   unfit,
 } from "./core";
+import type { Catalogue } from "./importflow";
 import { Store, Ui, cancel, confirm, input, pick, required } from "./ui";
 
 export type Entry = Journal & {
@@ -151,6 +152,8 @@ export type Ctx = {
   conflicted: Set<string>;
   /** Import handoffs already reported as not matching, this session. */
   told: Set<string>;
+  /** Each connection's application list, for the import picker. */
+  apps: Catalogue;
 };
 /** One run: a transport request created during it, if any. */
 type Tx = { made: string };

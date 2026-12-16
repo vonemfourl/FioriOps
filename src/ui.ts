@@ -82,6 +82,17 @@ export interface Ui {
    * with its cause. `prefix` goes before the shown text.
    */
   fail(e: unknown, prefix?: string): void;
+  /** The `kind` of a separator line in a quick pick. */
+  separator: unknown;
+  /** Asks for one existing folder; its path, or undefined. */
+  chooseFolder(o: {
+    openLabel: string;
+    title: string;
+  }): PromiseLike<string[] | undefined>;
+  /** Shows the log. */
+  reveal(): void;
+  /** Tells `text` and offers to add the folder or open it in a new window. */
+  offerFolder(text: string, path: string): PromiseLike<unknown>;
 }
 export async function input(
   ui: Ui,

@@ -2,22 +2,14 @@ import * as v from "vscode";
 import { dirname } from "node:path";
 import { realpath } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { check, hash, snapshot, Files, Cancelled } from "./build";
+import { check, snapshot, Files, Cancelled } from "./build";
 import { diagnose as report } from "./diagnostics";
-import { bspName, listApps, AppEntry, FILESTORE_TERM } from "./filestore";
-import { importBsp } from "./importer";
-import { guard, outermost, plain, printable } from "./names";
+import { bspName } from "./filestore";
+import { guard, outermost, plain } from "./names";
 import { Cache, GONE, LOCAL, SAP, parse, uri } from "./diff";
 import { Row, SOURCES, appName, plural } from "./flow";
-import {
-  Profile,
-  SapSession,
-  validate,
-  message,
-  discovery,
-  fieldError,
-} from "./session";
-import { Base, key, Review } from "./core";
+import { Profile, SapSession, validate, message, fieldError } from "./session";
+import { Review } from "./core";
 import {
   Ctx,
   Handoff,
@@ -27,6 +19,7 @@ import {
 } from "./deployment";
 import { Ui, cancel, required } from "./ui";
 import { diff, openLocal, pull } from "./rowcommands";
+import { importApp } from "./importflow";
 // Every notification text passes plain(): see guard() in src/names.ts.
 let w = guard(v.window);
 const SHOWN =
@@ -240,6 +233,35 @@ export function activate(ctx: v.ExtensionContext) {
       v.workspace.textDocuments.some(
         (d) => d.isDirty && d.uri.scheme === "file" && d.uri.fsPath === f,
       ),
+    separator: v.QuickPickItemKind.Separator,
+    chooseFolder: async (o) =>
+      (
+        await w.showOpenDialog({
+          canSelectFolders: true,
+          canSelectFiles: false,
+          canSelectMany: false,
+          ...o,
+        })
+      )?.map((u) => u.fsPath),
+    reveal: () => output.show(true),
+    async offerFolder(text, f) {
+      const folder = v.Uri.file(f);
+      const next = await w.showInformationMessage(
+        text,
+        "Add to Workspace",
+        "Open in New Window",
+      );
+      if (next === "Add to Workspace")
+        v.workspace.updateWorkspaceFolders(
+          v.workspace.workspaceFolders?.length ?? 0,
+          0,
+          { uri: folder },
+        );
+      else if (next === "Open in New Window")
+        await v.commands.executeCommand("vscode.openFolder", folder, {
+          forceNewWindow: true,
+        });
+    },
     fail: (e, prefix) =>
       fail(prefix ? new Error(prefix + shown(e), { cause: e }) : e),
   };
@@ -256,6 +278,7 @@ export function activate(ctx: v.ExtensionContext) {
     counts,
     conflicted,
     told,
+    apps: new Map(),
   };
   const systemName = (sel?: Selection) =>
     !sel
@@ -582,158 +605,6 @@ export function activate(ctx: v.ExtensionContext) {
     output.appendLine("Diagnostic report • " + file.fsPath);
     await w.showTextDocument(file);
   }
-  const appCache = new Map<string, { at: number; apps: AppEntry[] }>();
-  const APP_CACHE_MS = 10 * 60 * 1000;
-  async function catalogue(s: SapSession, p: Profile, reload: boolean) {
-    const hit = appCache.get(p.id);
-    if (hit && !reload && Date.now() - hit.at < APP_CACHE_MS) return hit.apps;
-    const apps = await listApps(s);
-    appCache.set(p.id, { at: Date.now(), apps });
-    return apps;
-  }
-  /** Web IDE-style picker: searchable list of the system's BSP applications. */
-  async function chooseRemoteApp(s: SapSession, p: Profile) {
-    const RELOAD = "$(refresh) Reload application list";
-    const BY_NAME = "$(edit) Enter a BSP name…";
-    for (let reload = false; ; reload = true) {
-      const items = catalogue(s, p, reload).then((apps) => [
-        { label: RELOAD, alwaysShow: true },
-        { label: BY_NAME, alwaysShow: true },
-        { label: "", kind: v.QuickPickItemKind.Separator },
-        ...apps.map((a) => ({ label: a.name, detail: a.description })),
-      ]);
-      const choice = required(
-        await w.showQuickPick(items, {
-          title:
-            "Import application from SAPUI5 ABAP Repository • " +
-            p.name +
-            " " +
-            p.client,
-          placeHolder: "Search by BSP name or description",
-          matchOnDetail: true,
-          ignoreFocusOut: true,
-        }),
-      );
-      if (choice.label === RELOAD) continue;
-      if (choice.label === BY_NAME)
-        return (await input("BSP application name")).trim().toUpperCase();
-      return choice.label;
-    }
-  }
-  async function importApp(p: Profile) {
-    const s = await session(p);
-    const bsp = await chooseRemoteApp(s, p);
-    bspName(bsp);
-    const parent = required(
-      await w.showOpenDialog({
-        canSelectFolders: true,
-        canSelectFiles: false,
-        canSelectMany: false,
-        openLabel: "Import into this folder",
-        title: "Parent folder for the imported application",
-      }),
-    )[0];
-    check(parent, "Choose a folder");
-    const folder = v.Uri.joinPath(
-      parent,
-      bsp.replace(/\//g, "_").toLowerCase(),
-    );
-    await confirm(
-      "Import " + bsp + "?",
-      "Reads every file of " +
-        bsp +
-        " from " +
-        p.name +
-        " (read-only) into a new folder:\n" +
-        folder.fsPath +
-        "\nNothing on SAP is changed. Existing local files are never overwritten.",
-    );
-    const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
-    const r = await Promise.resolve(
-      w.withProgress(
-        {
-          location: v.ProgressLocation.Notification,
-          title: "Importing " + bsp,
-          cancellable: true,
-        },
-        (progress, token) =>
-          importBsp(
-            s,
-            bsp,
-            advertised,
-            folder.fsPath,
-            (done, total) => progress.report({ message: done + "/" + total }),
-            undefined,
-            () => token.isCancellationRequested,
-          ),
-      ),
-    ).catch((e) => {
-      if (!(e instanceof Cancelled)) throw e;
-      output.appendLine(
-        "Import of " + bsp + " cancelled. What was written was removed.",
-      );
-      throw cancel;
-    });
-    // The imported bytes are exactly the remote state: record them as the
-    // baseline so the first Incremental deployment sends only real changes.
-    const target = {
-      system: p.url,
-      client: p.client,
-      user: p.user,
-      pkg: "",
-      bsp,
-      request: "",
-    };
-    await state.update(key(target, folder.fsPath), {
-      index: r.index,
-      build: "",
-    } satisfies Base);
-    await state.update("bsp" + p.id + folder.fsPath, bsp);
-    // The folder may open in another window or workspace, with another
-    // workspace state: the baseline waits there for it (see run()).
-    await g.update("handoff" + hash(await canonical(folder.fsPath)), {
-      system: p.url,
-      client: p.client,
-      bsp,
-      index: r.index,
-      ts: Date.now(),
-    } satisfies Handoff);
-    output.show(true);
-    output.appendLine(
-      [
-        "Imported " + bsp + " • " + r.files + " files • " + r.bytes + " bytes",
-        "Folder • " + folder.fsPath,
-        r.generated.length
-          ? "Generated • " + r.generated.join(", ") + " (run npm install)"
-          : "No manifest.json with sap.app.id: add ui5.yaml and package.json yourself",
-        r.skipped.length
-          ? "Not imported • " +
-            r.skipped.map((n) => printable(n, 60)).join(", ") +
-            " (settings files of SAP's repository tooling; they stay on SAP)"
-          : "",
-        r.built
-          ? "Note • The BSP contains build output (-dbg.js files). Its JS files are likely minified; originals are not stored on SAP."
-          : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    );
-    const next = await w.showInformationMessage(
-      "Imported " + bsp + " • " + r.files + " files",
-      "Add to Workspace",
-      "Open in New Window",
-    );
-    if (next === "Add to Workspace")
-      v.workspace.updateWorkspaceFolders(
-        v.workspace.workspaceFolders?.length ?? 0,
-        0,
-        { uri: folder },
-      );
-    else if (next === "Open in New Window")
-      await v.commands.executeCommand("vscode.openFolder", folder, {
-        forceNewWindow: true,
-      });
-  }
   async function run(op: string, arg?: Row) {
     if (op === "logs") return output.show();
     if (op === "refresh") return refresh();
@@ -745,7 +616,7 @@ export function activate(ctx: v.ExtensionContext) {
     if (["add", "manage"].includes(op)) return manage(op);
     if (op === "test") return diagnose(await choose());
     if (op === "diagnostics") return deepDiagnostics(await choose());
-    if (op === "import") return importApp(await choose());
+    if (op === "import") return importApp(cx, await choose());
     return deployRun(cx, op, arg);
   }
   const open = (r?: Row) => openLocal(cx, r);
