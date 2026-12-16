@@ -229,11 +229,14 @@ test("an import's baseline reaches the folder's other workspace, and a teammate'
   const { ed, root, st } = await setup();
   const { hash } = require("../out/build");
   // As an import in another window records it: SAP's files at the import.
-  await ed.ctx.globalState.update("handoff" + hash(fs.realpathSync(root)), {
-    ...target,
-    index: st.get(remoteKey),
-    ts: Date.now(),
-  });
+  await ed.ctx.globalState.update(
+    "handoff" + hash(fs.realpathSync.native(root)),
+    {
+      ...target,
+      index: st.get(remoteKey),
+      ts: Date.now(),
+    },
+  );
   await st.update(remoteKey, {
     ...st.get(remoteKey),
     "Component.js": "teammate-2",
@@ -258,11 +261,14 @@ test("an existing baseline is never replaced by an import's", async () => {
   const { hash } = require("../out/build");
   const mine = { index: { "x.js": "1" }, build: "b" };
   await st.update(key(target, root), mine);
-  await ed.ctx.globalState.update("handoff" + hash(fs.realpathSync(root)), {
-    ...target,
-    index: {},
-    ts: Date.now(),
-  });
+  await ed.ctx.globalState.update(
+    "handoff" + hash(fs.realpathSync.native(root)),
+    {
+      ...target,
+      index: {},
+      ts: Date.now(),
+    },
+  );
   await preview(ed, root);
   a.deepEqual(st.get(key(target, root)), mine);
   a.equal(
