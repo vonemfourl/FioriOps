@@ -162,7 +162,7 @@ test("create request: body like SAP tooling, number parsed, bad input refused", 
   );
 });
 
-test("release gate: no transport request is created in this build", async () => {
+test("release gate: closed, no transport request is created", async () => {
   let calls = 0;
   const sap = {
     createTransport: async () => {
@@ -174,7 +174,7 @@ test("release gate: no transport request is created in this build", async () => 
       };
     },
   };
-  await a.rejects(createTransport(sap, "ZDEMO", "ZAPP", "t"), {
+  await a.rejects(createTransport(sap, "ZDEMO", "ZAPP", "t", false), {
     message:
       /^Transportable deployment is switched off in this build: package ZDEMO /,
   });

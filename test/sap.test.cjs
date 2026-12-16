@@ -462,14 +462,15 @@ test("preview in a transportable package needs no request and can never write", 
   a.equal(sap.params.length, 0);
 });
 
-// Release gate (spec 002): the shipped default, no opt-in argument.
+// Release gate (spec 002): open in the shipped build since 0.3.1; the
+// refusal is tested with the gate closed by argument.
 // Matched on the message itself, as the SHOWN allowlist in extension.ts does.
 const GATED = {
   message:
     /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/,
 };
-test("release gate: the shipped constant is off and no setting overrides it", () => {
-  a.equal(require("../out/cts").TRANSPORT_DEPLOY, false);
+test("release gate: the shipped constant is on and there is no setting for it", () => {
+  a.equal(require("../out/cts").TRANSPORT_DEPLOY, true);
   const { contributes } = require("../package.json");
   a.equal(contributes.configuration, undefined);
   // The refusal is on the allowlist of messages shown to the user.
@@ -482,7 +483,7 @@ test("release gate: the shipped constant is off and no setting overrides it", ()
       .includes("|Transportable deployment is switched off|"),
   );
 });
-test("release gate: a transportable target is refused with zero writes", async () => {
+test("release gate: closed, a transportable target is refused with zero writes", async () => {
   const sap = fakeSap();
   const t = { ...target, pkg: "ZDEMO", request: "D01K900002" };
   const repo = new FilestoreRepository(
@@ -490,6 +491,8 @@ test("release gate: a transportable target is refused with zero writes", async (
     "ZAPP",
     { pkg: "ZDEMO", request: "D01K900002" },
     "Test app",
+    false,
+    false,
   );
   await a.rejects(repo.validate(t), GATED);
   const f1 = files(app);
@@ -508,7 +511,14 @@ test("release gate: a transportable target is refused with zero writes", async (
   a.deepEqual(journal.completed, []);
   // Without a request the gate answers too, not "Transport request required".
   await a.rejects(
-    new FilestoreRepository(sap, "ZAPP", { pkg: "ZDEMO" }, "x").validate({
+    new FilestoreRepository(
+      sap,
+      "ZAPP",
+      { pkg: "ZDEMO" },
+      "x",
+      false,
+      false,
+    ).validate({
       ...target,
       pkg: "ZDEMO",
     }),
