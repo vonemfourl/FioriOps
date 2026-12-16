@@ -1,6 +1,6 @@
 # 020 · Reliability and release transparency (0.3.3)
 
-Status: implemented, pending owner decisions · Baseline: `97f93f8` (0.3.2) · Source: an external review of 0.3.2 (score 6.5/10) with six fixes for 0.3.3.
+Status: implemented, merged to main; transport gate kept open by owner decision (2026-12-16) · Baseline: `97f93f8` (0.3.2) · Source: an external review of 0.3.2 (score 6.5/10) with six fixes for 0.3.3.
 
 ## Problem
 
