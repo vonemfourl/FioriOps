@@ -1,0 +1,206 @@
+// The commands of a row in Changes to Deploy: compare with SAP, open the
+// local file, pull from SAP. Headless: the editor is reached through Ui.
+import { readFile } from "node:fs/promises";
+import { check, snapshot } from "./build";
+import { Base, Index, Simulator } from "./core";
+import { STALE, compare, remote as readRemote, rowFile } from "./diff";
+import { appName, plural, Row } from "./flow";
+import { printable } from "./names";
+import { collect, listing, patched, pullRows, write } from "./pull";
+import { Ctx, Preview, run } from "./deployment";
+import { confirm } from "./ui";
+
+/** SAP side of one previewed file, read now; undefined when not on SAP. */
+async function sapSide(c: Ctx, pv: Preview, name: string) {
+  if (pv.sim)
+    return new Simulator(
+      "",
+      "",
+      [],
+      c.state.get<Index>(pv.sim.index, {}),
+      false,
+      c.state.get<Record<string, string>>(pv.sim.bodies, {}),
+    ).body(name);
+  const p = c.profiles().find((x) => x.id === pv.conn);
+  check(p, "Add a connection first");
+  return readRemote(await c.session(p), pv.bsp, name);
+}
+const outdated = (c: Ctx) =>
+  c.ui.notify("warn", "Run Preview again to compare files with SAP.");
+/** Compare one file row with SAP. Reads only; nothing is stored. */
+export async function diff(c: Ctx, r?: Row) {
+  const { ui } = c;
+  const pv = c.preview,
+    f = rowFile(pv, r);
+  if (!pv || !f) return outdated(c);
+  const name = f.name;
+  const sap = await ui.progress(
+    {
+      title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP"),
+    },
+    () => sapSide(c, pv, name),
+  );
+  const disk = f.onDisk ? pv.root + "/webapp/" + name : undefined;
+  const local = disk ? await readFile(disk) : pv.files.get(name);
+  // After the last await: a preview that ran meanwhile, or a connection
+  // that was forgotten, must not get this content cached or shown.
+  if (c.preview !== pv) return;
+  const d = compare(
+    name,
+    local,
+    sap,
+    Object.hasOwn(pv.index, name) ? pv.index[name] : undefined,
+  );
+  if (d.kind === "stale") {
+    ui.notify("warn", STALE, {
+      label: "Preview Again",
+      command: "fdm.preview",
+      arg: { label: "", root: pv.root },
+    });
+    return;
+  }
+  if (d.kind === "binary") {
+    ui.explain(
+      name + " is a binary file, so it is not shown as text.",
+      d.summary,
+    );
+    return;
+  }
+  await ui.diff(
+    { conn: pv.conn, bsp: pv.bsp, ts: pv.ts, name },
+    d.sap,
+    disk ? { path: disk } : d.local,
+    appName(pv.root) +
+      " · " +
+      pv.bsp +
+      ": " +
+      name +
+      (pv.sim ? " (Simulated SAP ↔ " : " (SAP ↔ ") +
+      (disk ? "Local)" : local ? "Local build output)" : "Not in project)"),
+  );
+}
+export async function openLocal(c: Ctx, r?: Row) {
+  const f = rowFile(c.preview, r);
+  if (!c.preview || !f?.onDisk) return outdated(c);
+  await c.ui.open(c.preview.root + "/webapp/" + f.name);
+}
+/**
+ * Pull one row, or every conflict, from SAP into webapp/. Reads from SAP
+ * and writes local files only, after one confirmation that lists them.
+ */
+export async function pull(c: Ctx, all: boolean, r?: Row) {
+  const { ui, state } = c;
+  const pv = c.preview,
+    names = pullRows(pv, r, all);
+  if (!pv || !names) {
+    ui.notify("warn", "Run Preview again to pull files from SAP.");
+    return;
+  }
+  const sys = c.profiles().find((x) => x.id === pv.conn);
+  const from =
+    pv.bsp +
+    (pv.sim
+      ? " in Simulation"
+      : sys
+        ? " on " + sys.name + " " + sys.client
+        : "");
+  const items = await ui.progress(
+    {
+      title:
+        "Reading " +
+        plural(names.length, "file") +
+        (pv.sim ? " from simulation" : " from SAP"),
+    },
+    () => collect(pv.root, names, pv.index, (n) => sapSide(c, pv, n)),
+  );
+  // A connection that was forgotten meanwhile: its content is not used.
+  if (c.preview !== pv) return;
+  // Unsaved changes would be lost, or written back over the pulled file.
+  const dirty = items.find((i) => ui.unsaved(i.file));
+  check(
+    !dirty,
+    "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
+  );
+  const changed = items.filter((i) => i.changed).map((i) => i.name);
+  // Generated, or deleted on SAP: nothing there to pull.
+  const left = all ? pv.conflicts.length - names.length : 0;
+  ui.log("\nPull from " + from + " · " + listing(items));
+  await confirm(
+    ui,
+    "Pull " +
+      (items.length === 1
+        ? printable(items[0].name)
+        : plural(items.length, "file")) +
+      " from " +
+      (pv.sim ? "simulated SAP" : "SAP") +
+      "?",
+    "From " +
+      from +
+      ". Nothing on SAP is changed.\n\n" +
+      listing(items) +
+      "\n\nEach file is written exactly as it is stored on SAP, line endings included." +
+      (changed.length
+        ? "\n\nSAP changed again since this preview: " +
+          changed
+            .slice(0, 5)
+            .map((n) => printable(n))
+            .join(", ") +
+          (changed.length > 5 ? " and " + (changed.length - 5) + " more" : "") +
+          ". The current SAP version is written."
+        : "") +
+      (left
+        ? "\n\n" +
+          plural(left, "conflicting file") +
+          " cannot be pulled (generated, or no longer on SAP) and " +
+          (left === 1 ? "stays a conflict." : "stay conflicts.")
+        : ""),
+  );
+  const done = await write(pv.root, items);
+  const n = done.written.length;
+  if (n) {
+    // Read again: only the entries of the written files are replaced.
+    const base = state.get<Base>(pv.base);
+    if (base) {
+      // What a deployment would take now. Unreadable: existing entries only.
+      const staged = await snapshot(pv.root).then(
+        (x) => x.files,
+        () => new Map(),
+      );
+      await state.update(pv.base, patched(base, items, done.written, staged));
+    }
+    // The plan on screen is no longer true. It goes before the new preview
+    // runs, so a preview that fails or is dismissed leaves no stale rows.
+    c.cache.clear(pv.conn, pv.ts);
+    c.preview = undefined;
+    c.counts.delete(pv.root);
+    ui.changes([
+      {
+        label: "Pulled " + plural(n, "file") + " from " + from,
+        description: "run Preview to see the current state",
+        icon: "cloud-download",
+        command: "fdm.preview",
+        args: [{ label: "", root: pv.root }],
+      },
+    ]);
+    ui.log("Pulled " + plural(n, "file") + " · " + done.written.join(", "));
+  }
+  if (done.error)
+    ui.fail(
+      done.error,
+      "Pulled " + n + " of " + plural(items.length, "file") + ". ",
+    );
+  else
+    ui.notify(
+      "info",
+      "Pulled " +
+        plural(n, "file") +
+        " from " +
+        from +
+        " into " +
+        appName(pv.root) +
+        ". Nothing on SAP was changed.",
+    );
+  // Local files changed: the buttons of the earlier preview are void.
+  c.reviews.delete(await c.canonical(pv.root));
+  if (n) await run(c, "preview", { label: "", root: pv.root });
+}

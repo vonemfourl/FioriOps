@@ -1,6 +1,7 @@
 // What the headless flows ask of the editor. src/extension.ts implements it
 // on VS Code; every text it shows passes guard() there (rule 6).
 import type { Row } from "./flow";
+import type { Ref } from "./diff";
 
 /** Thrown when the user dismisses a question: the run ends without a message. */
 export const cancel = Symbol();
@@ -50,6 +51,8 @@ export interface Ui {
     detail: string,
     ...actions: string[]
   ): PromiseLike<string | undefined>;
+  /** A modal information with no choice. */
+  explain(title: string, detail: string): void;
   /** A notification that is never awaited: its buttons are data. */
   notify(kind: "info" | "warn", text: string, ...actions: Action[]): void;
   progress<T>(
@@ -63,6 +66,22 @@ export interface Ui {
   log(line: string): void;
   /** What a row opens for a local path. */
   file(path: string): unknown;
+  /** Opens a local file in an editor. */
+  open(path: string): PromiseLike<unknown>;
+  /** Shows SAP's text of `ref` beside the local file, or beside a text. */
+  diff(
+    ref: Ref,
+    sap: string,
+    local: string | { path: string },
+    title: string,
+  ): PromiseLike<unknown>;
+  /** Whether an editor holds unsaved changes of this local file. */
+  unsaved(path: string): boolean;
+  /**
+   * Shows an error as the command handler does: from the allowlist, logged
+   * with its cause. `prefix` goes before the shown text.
+   */
+  fail(e: unknown, prefix?: string): void;
 }
 export async function input(
   ui: Ui,

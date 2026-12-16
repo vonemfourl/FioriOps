@@ -7,20 +7,7 @@ import { diagnose as report } from "./diagnostics";
 import { bspName, listApps, AppEntry, FILESTORE_TERM } from "./filestore";
 import { importBsp } from "./importer";
 import { guard, outermost, plain, printable } from "./names";
-import {
-  Cache,
-  GONE,
-  LOCAL,
-  Ref,
-  SAP,
-  STALE,
-  compare,
-  parse,
-  remote as readRemote,
-  rowFile,
-  uri,
-} from "./diff";
-import { collect, listing, patched, pullRows, write } from "./pull";
+import { Cache, GONE, LOCAL, SAP, parse, uri } from "./diff";
 import { Row, SOURCES, appName, plural } from "./flow";
 import {
   Profile,
@@ -30,16 +17,16 @@ import {
   discovery,
   fieldError,
 } from "./session";
-import { Base, Index, Simulator, key, Review } from "./core";
+import { Base, key, Review } from "./core";
 import {
   Ctx,
   Handoff,
-  Preview,
   Selection,
   history as entries,
   run as deployRun,
 } from "./deployment";
 import { Ui, cancel, required } from "./ui";
+import { diff, openLocal, pull } from "./rowcommands";
 // Every notification text passes plain(): see guard() in src/names.ts.
 let w = guard(v.window);
 const SHOWN =
@@ -232,6 +219,29 @@ export function activate(ctx: v.ExtensionContext) {
     focus: () => void v.commands.executeCommand("fdm2.focus"),
     log: (line) => output.appendLine(line),
     file: (f) => v.Uri.file(f),
+    explain: (title, detail) =>
+      void w.showInformationMessage(title, { modal: true, detail }),
+    open: (f) => v.commands.executeCommand("vscode.open", v.Uri.file(f)),
+    diff(ref, sap, local, title) {
+      const doc = (scheme: string, text: string) => {
+        cache.set(scheme, ref, text);
+        const u = v.Uri.from({ scheme, ...uri(ref) });
+        docs.fire(u);
+        return u;
+      };
+      return v.commands.executeCommand(
+        "vscode.diff",
+        doc(SAP, sap),
+        typeof local === "string" ? doc(LOCAL, local) : v.Uri.file(local.path),
+        title,
+      );
+    },
+    unsaved: (f) =>
+      v.workspace.textDocuments.some(
+        (d) => d.isDirty && d.uri.scheme === "file" && d.uri.fsPath === f,
+      ),
+    fail: (e, prefix) =>
+      fail(prefix ? new Error(prefix + shown(e), { cause: e }) : e),
   };
   const cx: Ctx = {
     ui,
@@ -738,232 +748,9 @@ export function activate(ctx: v.ExtensionContext) {
     if (op === "import") return importApp(await choose());
     return deployRun(cx, op, arg);
   }
-  /** SAP side of one previewed file, read now; undefined when not on SAP. */
-  async function sapSide(pv: Preview, name: string) {
-    if (pv.sim)
-      return new Simulator(
-        "",
-        "",
-        [],
-        state.get<Index>(pv.sim.index, {}),
-        false,
-        state.get<Record<string, string>>(pv.sim.bodies, {}),
-      ).body(name);
-    const p = profiles().find((x) => x.id === pv.conn);
-    check(p, "Add a connection first");
-    return readRemote(await session(p), pv.bsp, name);
-  }
-  const outdated = () =>
-    void w.showWarningMessage("Run Preview again to compare files with SAP.");
-  /** Compare one file row with SAP. Reads only; nothing is stored. */
-  async function diff(r?: Row) {
-    const pv = cx.preview,
-      f = rowFile(pv, r);
-    if (!pv || !f) return outdated();
-    const name = f.name;
-    const sap = await w.withProgress(
-      {
-        location: v.ProgressLocation.Notification,
-        title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP"),
-      },
-      () => sapSide(pv, name),
-    );
-    const disk = f.onDisk ? v.Uri.file(pv.root + "/webapp/" + name) : undefined;
-    const local = disk
-      ? Buffer.from(await v.workspace.fs.readFile(disk))
-      : pv.files.get(name);
-    // After the last await: a preview that ran meanwhile, or a connection
-    // that was forgotten, must not get this content cached or shown.
-    if (cx.preview !== pv) return;
-    const c = compare(
-      name,
-      local,
-      sap,
-      Object.hasOwn(pv.index, name) ? pv.index[name] : undefined,
-    );
-    if (c.kind === "stale") {
-      const again = "Preview Again";
-      void w.showWarningMessage(STALE, again).then((x) =>
-        x === again
-          ? v.commands.executeCommand("fdm.preview", {
-              label: "",
-              root: pv.root,
-            })
-          : undefined,
-      );
-      return;
-    }
-    if (c.kind === "binary") {
-      void w.showInformationMessage(
-        name + " is a binary file, so it is not shown as text.",
-        { modal: true, detail: c.summary },
-      );
-      return;
-    }
-    const ref: Ref = { conn: pv.conn, bsp: pv.bsp, ts: pv.ts, name };
-    const doc = (scheme: string, text: string) => {
-      cache.set(scheme, ref, text);
-      const u = v.Uri.from({ scheme, ...uri(ref) });
-      docs.fire(u);
-      return u;
-    };
-    await v.commands.executeCommand(
-      "vscode.diff",
-      doc(SAP, c.sap),
-      disk ?? doc(LOCAL, c.local),
-      appName(pv.root) +
-        " · " +
-        pv.bsp +
-        ": " +
-        name +
-        (pv.sim ? " (Simulated SAP ↔ " : " (SAP ↔ ") +
-        (disk ? "Local)" : local ? "Local build output)" : "Not in project)"),
-    );
-  }
-  async function openLocal(r?: Row) {
-    const f = rowFile(cx.preview, r);
-    if (!cx.preview || !f?.onDisk) return outdated();
-    await v.commands.executeCommand(
-      "vscode.open",
-      v.Uri.file(cx.preview.root + "/webapp/" + f.name),
-    );
-  }
-  /**
-   * Pull one row, or every conflict, from SAP into webapp/. Reads from SAP
-   * and writes local files only, after one confirmation that lists them.
-   */
-  async function pull(all: boolean, r?: Row) {
-    const pv = cx.preview,
-      names = pullRows(pv, r, all);
-    if (!pv || !names) {
-      void w.showWarningMessage("Run Preview again to pull files from SAP.");
-      return;
-    }
-    const sys = profiles().find((x) => x.id === pv.conn);
-    const from =
-      pv.bsp +
-      (pv.sim
-        ? " in Simulation"
-        : sys
-          ? " on " + sys.name + " " + sys.client
-          : "");
-    const items = await w.withProgress(
-      {
-        location: v.ProgressLocation.Notification,
-        title:
-          "Reading " +
-          plural(names.length, "file") +
-          (pv.sim ? " from simulation" : " from SAP"),
-      },
-      () => collect(pv.root, names, pv.index, (n) => sapSide(pv, n)),
-    );
-    // A connection that was forgotten meanwhile: its content is not used.
-    if (cx.preview !== pv) return;
-    // Unsaved changes would be lost, or written back over the pulled file.
-    const dirty = items.find((i) =>
-      v.workspace.textDocuments.some(
-        (d) => d.isDirty && d.uri.scheme === "file" && d.uri.fsPath === i.file,
-      ),
-    );
-    check(
-      !dirty,
-      "Save or revert your changes first: webapp/" +
-        printable(dirty?.name ?? ""),
-    );
-    const changed = items.filter((i) => i.changed).map((i) => i.name);
-    // Generated, or deleted on SAP: nothing there to pull.
-    const left = all ? pv.conflicts.length - names.length : 0;
-    output.appendLine("\nPull from " + from + " · " + listing(items));
-    await confirm(
-      "Pull " +
-        (items.length === 1
-          ? printable(items[0].name)
-          : plural(items.length, "file")) +
-        " from " +
-        (pv.sim ? "simulated SAP" : "SAP") +
-        "?",
-      "From " +
-        from +
-        ". Nothing on SAP is changed.\n\n" +
-        listing(items) +
-        "\n\nEach file is written exactly as it is stored on SAP, line endings included." +
-        (changed.length
-          ? "\n\nSAP changed again since this preview: " +
-            changed
-              .slice(0, 5)
-              .map((n) => printable(n))
-              .join(", ") +
-            (changed.length > 5
-              ? " and " + (changed.length - 5) + " more"
-              : "") +
-            ". The current SAP version is written."
-          : "") +
-        (left
-          ? "\n\n" +
-            plural(left, "conflicting file") +
-            " cannot be pulled (generated, or no longer on SAP) and " +
-            (left === 1 ? "stays a conflict." : "stay conflicts.")
-          : ""),
-    );
-    const done = await write(pv.root, items);
-    const n = done.written.length;
-    if (n) {
-      // Read again: only the entries of the written files are replaced.
-      const base = state.get<Base>(pv.base);
-      if (base) {
-        // What a deployment would take now. Unreadable: existing entries only.
-        const staged = await snapshot(pv.root).then(
-          (x) => x.files,
-          () => new Map(),
-        );
-        await state.update(pv.base, patched(base, items, done.written, staged));
-      }
-      // The plan on screen is no longer true. It goes before the new preview
-      // runs, so a preview that fails or is dismissed leaves no stale rows.
-      cache.clear(pv.conn, pv.ts);
-      cx.preview = undefined;
-      counts.delete(pv.root);
-      views[2].set([
-        {
-          label: "Pulled " + plural(n, "file") + " from " + from,
-          description: "run Preview to see the current state",
-          icon: "cloud-download",
-          command: "fdm.preview",
-          args: [{ label: "", root: pv.root }],
-        },
-      ]);
-      output.appendLine(
-        "Pulled " + plural(n, "file") + " · " + done.written.join(", "),
-      );
-    }
-    if (done.error)
-      fail(
-        new Error(
-          "Pulled " +
-            n +
-            " of " +
-            plural(items.length, "file") +
-            ". " +
-            shown(done.error),
-          { cause: done.error },
-        ),
-      );
-    else
-      void w.showInformationMessage(
-        "Pulled " +
-          plural(n, "file") +
-          " from " +
-          from +
-          " into " +
-          appName(pv.root) +
-          ". Nothing on SAP was changed.",
-      );
-    // Local files changed: the buttons of the earlier preview are void.
-    reviews.delete(await canonical(pv.root));
-    if (n) await run("preview", { label: "", root: pv.root });
-  }
-  const pullFile = (r?: Row) => pull(false, r),
-    pullConflicts = (r?: Row) => pull(true, r);
+  const open = (r?: Row) => openLocal(cx, r);
+  const pullFile = (r?: Row) => pull(cx, false, r),
+    pullConflicts = (r?: Row) => pull(cx, true, r);
   const fail = (e: unknown) => {
     if (e === cancel) return;
     // Stopped by the user before the first write: not an error.
@@ -982,8 +769,8 @@ export function activate(ctx: v.ExtensionContext) {
   // operation: its preview is being replaced. A pull writes local files and
   // previews again, so it also holds the lock.
   const rowCommands: Record<string, (r?: Row) => Promise<void>> = {
-    "fdm.diff": diff,
-    "fdm.open": openLocal,
+    "fdm.diff": (r) => diff(cx, r),
+    "fdm.open": open,
     "fdm.pullFile": pullFile,
     "fdm.pullConflicts": pullConflicts,
   };
@@ -991,7 +778,7 @@ export function activate(ctx: v.ExtensionContext) {
   for (const [command, action] of Object.entries(rowCommands))
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row) => {
-        if (!v.workspace.isTrusted || (busy && action !== openLocal)) {
+        if (!v.workspace.isTrusted || (busy && action !== open)) {
           void w.showWarningMessage(
             v.workspace.isTrusted
               ? "Another FioriOps operation is still running."

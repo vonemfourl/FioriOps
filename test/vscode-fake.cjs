@@ -105,6 +105,8 @@ function editor(folder, global = new Memento()) {
       if (opts.modal) return Promise.resolve(answer("modal", text, rest));
       return new Promise((resolve) => (m.click = resolve));
     };
+  const executed = [],
+    providers = {};
   const window = {
     createOutputChannel: () => ({
       appendLine: (s) => log.push(s),
@@ -165,7 +167,9 @@ function editor(folder, global = new Memento()) {
       },
       executeCommand: (name, ...args) => {
         const fn = commands.get(name);
-        if (!fn) return Promise.resolve(undefined);
+        // The editor's own commands (vscode.diff, vscode.open, focus) are
+        // recorded, not run.
+        if (!fn) return Promise.resolve(void executed.push({ name, args }));
         const p = Promise.resolve(fn(...args));
         running.add(p);
         p.finally(() => running.delete(p));
@@ -183,7 +187,10 @@ function editor(folder, global = new Memento()) {
           .filter((p) => p.endsWith("/" + want))
           .map((p) => Uri.file(p));
       },
-      registerTextDocumentContentProvider: () => ({ dispose() {} }),
+      registerTextDocumentContentProvider: (scheme, p) => {
+        providers[scheme] = p;
+        return { dispose() {} };
+      },
       updateWorkspaceFolders: () => true,
       fs: {
         readFile: async (u) => fs.promises.readFile(u.fsPath),
@@ -210,6 +217,9 @@ function editor(folder, global = new Memento()) {
   return {
     vscode,
     ctx,
+    executed,
+    /** The text a content provider gives for a URI. */
+    text: (u) => providers[u.scheme].provideTextDocumentContent(u),
     answers,
     asked,
     cancel,

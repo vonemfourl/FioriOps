@@ -365,3 +365,42 @@ test("Cancel after the first file: it stays, the rest is offered to continue", a
   a.ok(ed.messages.some((m) => m.buttons.includes("Continue Deployment")));
   golden("sim-cancel", trace(ed, root));
 });
+
+test("Compare with SAP shows SAP's text beside the local file; Open opens the file", async () => {
+  const { ed, root, st } = await setup();
+  const teammate = Buffer.from("// teammate\n");
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "Component.js": digest(teammate),
+  });
+  await st.update("bodies" + key(target), {
+    "Component.js": teammate.toString("base64"),
+  });
+  await preview(ed, root);
+  const row = (rows) =>
+    rows
+      .flatMap((r) => [r, ...(r.children ?? [])])
+      .find((r) => r.label === "Component.js" && r.command === "fdm.diff");
+  const r = row(ed.rows());
+  a.ok(r, "the conflict row compares");
+  ed.executed.length = 0;
+  await ed.run(r.command, ...(r.args ?? [r]));
+  const [d] = ed.executed;
+  a.equal(d.name, "vscode.diff");
+  const [sap, local, title] = d.args;
+  a.equal(ed.text(sap), "// teammate\n");
+  a.equal(local.scheme, "file");
+  a.equal(local.fsPath, path.join(root, "webapp", "Component.js"));
+  a.equal(
+    title,
+    "freestyle · " + BSP + ": Component.js (Simulated SAP ↔ Local)",
+  );
+
+  ed.executed.length = 0;
+  await ed.run("fdm.open", r);
+  a.deepEqual(
+    ed.executed.map((x) => [x.name, x.args[0].fsPath]),
+    [["vscode.open", path.join(root, "webapp", "Component.js")]],
+  );
+  golden("sim-compare", trace(ed, root));
+});
