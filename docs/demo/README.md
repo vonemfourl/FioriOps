@@ -1,19 +1,8 @@
 # Demo clips
 
-Short silent clips for the listing page, one per feature. All were recorded in **Simulation** with the sample project `samples/fdm-dummy`, in a browser-hosted editor (code-server). No SAP system is shown or was used; the names in the clips (`ZTRAVEL_APP`, `$TMP`) are sample values.
+No clips at the moment. The clips recorded in Simulation (no SAP system) were removed in 0.3.1 because they did not show a real system. New clips are to be recorded against an SAP development system; the steps are in `prompts/live-sap-session.md`.
 
-| Clip                                     | Length | Shows                                                                                              |
-| ---------------------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
-| `preview-before-you-deploy.gif` / `.mp4` | 26 s   | Choose Simulation, source files, `$TMP` and a new BSP application; the preview lists the 12 files. |
-| `deploy-and-verify.gif` / `.mp4`         | 9 s    | One confirmation; ends on "Deployed and verified 12 files".                                        |
-| `only-what-changed.gif` / `.mp4`         | 14 s   | After a deployment, edit one file; the preview lists the 2 files that differ and 10 unchanged.     |
-| `compare-with-sap.gif` / `.mp4`          | 10 s   | Open a changed file next to its copy on the (simulated) system.                                    |
-| `01-first-run-simulation.mp4`            | 44 s   | The whole first take: the first two clips in one piece.                                            |
-| `02-deploy-only-what-changed.mp4`        | 45 s   | The whole second take: the last two clips, then the deployment of the 2 files.                     |
-
-The `.gif` files are the inline clips for the README (960 pixels wide, 8 frames a second) and ship in the VSIX. The `.mp4` files are the same recordings at 1920×1080 for sites that play video. The feature clips are cut from the two takes; `films/clips.json` says which steps of a take make which clip.
-
-## Record them again
+## Recording tooling (Simulation, code-server on Linux)
 
 The clips are made with the product-demo-agent-toolkit (`@chapterdev/product-demo-agent-toolkit`). `films/*.film.json` hold the steps of each clip, `films/look.json` the look (no sound, no music), `settings.json` the editor settings.
 
