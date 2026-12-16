@@ -9,7 +9,7 @@ npm ci --ignore-scripts   # fresh checkout
 npm run lint              # prettier --check + tsc --noEmit
 npm test                  # tsc, then node --test test/*.test.cjs (loopback HTTPS mocks)
 npm run package           # builds the VSIX
-bash factory/checks.sh    # everything the factory gate runs
+bash factory/checks.sh    # everything the factory gate runs; CI runs it too (.github/workflows/ci.yml)
 ```
 
 `npm run host` needs a desktop VS Code in `CODE_BIN`; it cannot run headless without one. Format changed files with `npx prettier --write <file>`.

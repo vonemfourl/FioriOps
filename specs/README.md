@@ -84,7 +84,7 @@ All ten jobs of the queue are merged; the records are in `factory/jobs/<job>/`. 
 
 | #   | State               | What ships, and what is held back                                                                                                |
 | :-- | :------------------ | :------------------------------------------------------------------------------------------------------------------------------- |
-| 002 | Built               | Live deployment to transportable packages is switched off by a build-time constant until the live test is recorded               |
+| 002 | Built               | Built and switched on by owner decision (ADR of 2026-12-16), labelled experimental; the live test is still open                  |
 | 014 | Built               | Source files or build files; `.ts` files in build output are left out and counted; no TypeScript project was run                 |
 | 003 | Built               | Compare with SAP and Review Conflicts                                                                                            |
 | 004 | Built               | Cancel, Continue Deployment; a retry without a baseline compares directly with SAP (ADR)                                         |
@@ -115,7 +115,7 @@ These block the specs named. They are the owner's to make.
 
 - Publisher ID, licence, Marketplace or Open VSX or both (001); the display name is decided: FioriOps
 - Who approves the transport test, and which BSP, package and user may be used (002)
-- Ship the first public release limited to `$TMP`, or wait for the transport test (002)
+- ~~Ship the first public release limited to `$TMP`, or wait for the transport test (002)~~ Decided 2026-12-16: transport deployment ships switched on, labelled experimental (ADR)
 - Is remote deletion allowed at all (008)
 - Which SAP releases will be listed as supported (018)
 - Which SSO method the first users need (016)
