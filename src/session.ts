@@ -92,6 +92,11 @@ export class SapSession {
   // connection, starts with a new session and an empty jar.
   private cookies: CookieJar;
   private token = "";
+  // Audit note SA-15: after SAP refused the password once, this operation
+  // sends nothing more, so a password that became invalid counts as few
+  // failed sign-ins as possible towards SAP's lock threshold. Only requests
+  // already on their way when the refusal came can still fail.
+  private refused = false;
   constructor(
     private p: Profile,
     private password: string,
@@ -237,6 +242,7 @@ export class SapSession {
     type = "application/octet-stream",
     html = false,
   ) {
+    if (this.refused) return Promise.reject(statusError(401));
     const u = new URL(path, this.p.url);
     check(u.origin === this.p.url, "Blocked origin");
     u.searchParams.set("sap-client", this.p.client);
@@ -263,6 +269,7 @@ export class SapSession {
         },
         (res) => {
           const status = res.statusCode ?? 0;
+          if (status === 401) this.refused = true;
           res.on("error", () => reject(Error("Incomplete response")));
           // A redirect, a proxy challenge or a sign-in page is not an SAP
           // answer: nothing of it (Location, cookies, token, body) is kept,

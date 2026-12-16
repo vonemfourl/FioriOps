@@ -705,3 +705,75 @@ test("deployment: reads run in parallel, every write is alone and is read back i
   a.ok(m.max > 1 && m.max <= LIMIT);
   for (const [rel, bytes] of f2) a.deepEqual(m.files.get(rel).bytes, bytes);
 });
+
+test("SA-15: once SAP refuses the password, the operation sends nothing more (mock)", async (t) => {
+  const { SapSession } = require("../out/session");
+  const { FilestoreRepository } = require("../out/sap");
+  const { plan, deploy } = require("../out/core");
+  const { preload } = require("../out/build");
+  const { serve } = require("./fake-sap.cjs");
+  const srv = await serve(t, undefined, { delay: 5 });
+  const target = {
+    system: "S",
+    client: "100",
+    user: "u",
+    pkg: "$TMP",
+    request: "",
+    bsp: "ZAPP",
+  };
+  const files = new Map([[preload, Buffer.from("p")]]);
+  for (let i = 0; i < 40; i++)
+    files.set("f" + (i % 4) + "/m" + i + ".js", Buffer.from("x" + i));
+  const writer = new FilestoreRepository(
+    new SapSession(srv.profile, "pw"),
+    "ZAPP",
+    { pkg: "$TMP" },
+    "Bench",
+  );
+  await writer.validate(target);
+  await deploy(
+    writer,
+    target,
+    files,
+    plan(files, "b", {}, undefined, true),
+    { completed: [], failed: [], uncertain: [], result: "Running" },
+    async () => {},
+  );
+  // The password stops working after the first few reads of the next run.
+  const read = srv.sap.read.bind(srv.sap);
+  let answered = 0,
+    refused = 0;
+  srv.sap.read = async (u) => {
+    if (++answered <= 5) return read(u);
+    refused++;
+    return { status: 401, headers: {}, body: Buffer.alloc(0) };
+  };
+  const session = new SapSession(srv.profile, "pw");
+  const reader = new FilestoreRepository(
+    session,
+    "ZAPP",
+    { pkg: "$TMP" },
+    "",
+    true,
+    undefined,
+    6,
+  );
+  await a.rejects(reader.inventory(), /Authentication failed or expired/);
+  const sent = srv.seen.length;
+  a.ok(refused >= 1 && refused <= 6, "refused " + refused);
+  // Every later request of this operation fails here, without being sent.
+  await a.rejects(
+    session.read("/sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content"),
+    /Authentication failed or expired/,
+  );
+  await a.rejects(
+    session.write(
+      "PUT",
+      "/sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fa.js/content",
+      Buffer.from("x"),
+      "1",
+    ),
+    /Authentication failed or expired/,
+  );
+  a.equal(srv.seen.length, sent);
+});

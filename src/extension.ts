@@ -1748,7 +1748,7 @@ export function activate(ctx: v.ExtensionContext) {
     } = x;
     const system = live ? live.p.name + " " + live.p.client : "simulation";
     const local = source === "dist" ? "build files" : "local files";
-    let where = bsp + " on " + system + " · " + pkg;
+    const where = bsp + " on " + system + " · " + pkg;
     // Never silent: a target other than the one the project file names.
     const off = deviations(config, {
       bsp,
@@ -1916,8 +1916,9 @@ export function activate(ctx: v.ExtensionContext) {
     let journal: Journal | undefined;
     try {
       const { writer, where } = await chooseWriter(x);
-      journal = await newJournal(x);
-      await record(x, writer, where, journal as Entry);
+      const j = await newJournal(x);
+      journal = j;
+      await record(x, writer, where, j);
     } finally {
       // Whatever ended the run: a request made for it and never written to.
       // A failed file may still have created the BSP in the request.

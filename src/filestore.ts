@@ -103,12 +103,11 @@ export const PARALLEL_READ_LIMIT = 6;
 // Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
 // ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
 // a setting.
-// Before it is raised (audit note SA-15): every request carries the user
-// name and password, so a password that became invalid during an inventory
-// would be refused up to PARALLEL_READ_LIMIT times at once, and each refusal
-// counts towards SAP's lock threshold (login/fails_to_user_lock). Make the
-// first 401 stop the reads that have not started, or accept and document
-// the count, before this constant changes.
+// Audit note SA-15: every request carries the user name and password. After
+// the first 401 nothing new starts here, and the session sends nothing more
+// in that operation, but reads already in progress can still be refused: up
+// to PARALLEL_READ_LIMIT failed sign-ins at once, each counting towards SAP's
+// lock threshold (login/fails_to_user_lock). Compare the two in the live run.
 export const READ_LIMIT: number = 1;
 /**
  * Bounded parallel map with results in input order. A cancel is honoured

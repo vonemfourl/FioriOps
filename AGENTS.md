@@ -54,4 +54,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - `ui5-deploy.yaml` is the lowest-ranked source of proposals, read by a built-in reader: `docs/adr/2026-12-15-ui5-deploy-yaml-is-the-lowest-ranked-source-of-proposals.md`
 - A message from SAP is shown and logged only as one bounded plain line: `docs/adr/2026-12-15-sap-messages-are-shown-and-logged-as-one-plain-line.md`
 - Transport deployment ships switched on before its live test, labelled as mock-tested only: `docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`
+- Proposed, not decided: fewer reads per deployment (benchmark and options): `docs/adr/2026-12-16-fewer-reads-per-deployment.md`
 - Older decisions are in `DECISION-LOG.md`.

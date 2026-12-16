@@ -154,11 +154,12 @@ const DISCOVERY = `<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:ato
 </app:workspace></app:service>`;
 
 /**
- * `fakeSap()` served over HTTPS on 127.0.0.1 with a throwaway certificate.
+ * `fakeSap()` served over HTTPS on 127.0.0.1 with a throwaway certificate;
+ * `delay` ms before each answer stands in for the network and SAP.
  * `seen` lists every request as "METHOD path" (no query); `created` the
  * transport requests made through it.
  */
-async function serve(t, sap = fakeSap()) {
+async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-sap-")),
     ca = path.join(d, "cert"),
     key = path.join(d, "key");
@@ -192,6 +193,7 @@ async function serve(t, sap = fakeSap()) {
       const chunks = [];
       q.on("data", (c) => chunks.push(c));
       q.on("end", async () => {
+        if (delay) await new Promise((r) => setTimeout(r, delay));
         const body = Buffer.concat(chunks),
           u = new URL(q.url, "https://x");
         seen.push(q.method + " " + u.pathname);

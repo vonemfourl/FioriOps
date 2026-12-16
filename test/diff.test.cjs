@@ -324,7 +324,6 @@ test("reading the SAP side: content, absence and failures (loopback mock)", asyn
     a.ok(e instanceof Error, name + " must reject");
     a.equal(message(e), text);
   };
-  await fails("expired.js", "Authentication failed or expired");
   await fails("forbidden.js", "Missing authorization");
   await fails("broken.js", "Unexpected HTTP 500");
   await fails(
@@ -334,6 +333,11 @@ test("reading the SAP side: content, absence and failures (loopback mock)", asyn
   await fails("huge.js", "Response too large");
   await fails("cut.js", "Check SAP host and connectivity");
   await a.rejects(d.remote(session, "ZAPP", "../x"), /Unsafe file path/);
+  // Last: after a refused password the session sends nothing more (SA-15).
+  await fails("expired.js", "Authentication failed or expired");
+  const sent = seen.length;
+  await fails("index.html", "Authentication failed or expired");
+  a.equal(seen.length, sent);
   a.ok(
     seen.every((x) => x.startsWith("GET ")),
     "reads only",
