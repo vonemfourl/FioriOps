@@ -1,0 +1,253 @@
+// The verified filestore and transport behaviour of SAP, in memory, and the
+// same model behind a loopback HTTPS server for the command-level tests.
+const https = require("node:https"),
+  fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+
+// In-memory model of the verified filestore behaviour (SAP-API-FEASIBILITY).
+function fakeSap() {
+  const files = new Map(),
+    folders = new Set(),
+    log = [],
+    params = [];
+  let app = false,
+    version = 0;
+  const rel = (u) => {
+    const m = /objects\/([^/?]+)\/content/.exec(u);
+    const full = decodeURIComponent(m[1]);
+    return full === "ZAPP" ? "" : full.slice(5);
+  };
+  // Real ETag shapes: text (page fragment) = timestamp, binary (MIME) = GUID.
+  const tag = (text) =>
+    text
+      ? String(20261215000000 + ++version)
+      : (++version).toString(16).toUpperCase().padStart(32, "0");
+  const reply = (status, body = Buffer.alloc(0), headers = {}) => ({
+    status,
+    headers,
+    body,
+  });
+  const feed = (dir) => {
+    const kids = [...folders]
+      .map((f) => [f, "folder"])
+      .concat([...files.keys()].map((f) => [f, "file"]))
+      .filter(
+        ([p]) =>
+          p.slice(0, p.lastIndexOf("/") < 0 ? 0 : p.lastIndexOf("/")) === dir,
+      );
+    return Buffer.from(
+      "<feed>" +
+        kids
+          .map(
+            ([p, t]) =>
+              `<entry><title>ZAPP/${p}</title><category term="${t}"/></entry>`,
+          )
+          .join("") +
+        "</feed>",
+    );
+  };
+  const header = (n) =>
+    `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>QAS</TARSYSTEM><AS4USER>DEV</AS4USER><AS4TEXT>Request ${n}</AS4TEXT><CLIENT>100</CLIENT></REQ_HEADER>`;
+  return {
+    files,
+    log,
+    params,
+    requests: ["D01K900001", "D01K900002"],
+    lockedIn: "",
+    async transportCheck(body) {
+      const pkg = /<DEVCLASS>([^<]*)</.exec(body.toString())[1];
+      const known = pkg === "$TMP" || pkg === this.pkg || pkg === "ZDEMO";
+      const local = pkg.startsWith("$");
+      const xml =
+        `<?xml version="1.0" encoding="utf-8"?><asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA>` +
+        `<DEVCLASS>${known ? pkg : ""}</DEVCLASS><DLVUNIT>${local ? "LOCAL" : "HOME"}</DLVUNIT><RESULT>S</RESULT>` +
+        `<RECORDING>${local ? "" : "X"}</RECORDING><MESSAGES/>` +
+        (this.lockedIn
+          ? `<REQUESTS><CTS_REQUEST>${header(this.lockedIn)}<TASK_HEADERS/></CTS_REQUEST></REQUESTS><LOCKS><CTS_OBJECT_LOCK><LOCK_HOLDER>${header(this.lockedIn)}<TASK_HEADERS><CTS_TASK_HEADER><TRKORR>D01K900099</TRKORR></CTS_TASK_HEADER></TASK_HEADERS></LOCK_HOLDER></CTS_OBJECT_LOCK></LOCKS>`
+          : local
+            ? "<REQUESTS/><LOCKS/>"
+            : `<REQUESTS>${this.requests.map((n) => `<CTS_REQUEST>${header(n)}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST>`).join("")}</REQUESTS><LOCKS/>`) +
+        `</DATA></asx:values></asx:abap>`;
+      return reply(200, Buffer.from(xml));
+    },
+    external(path, bytes) {
+      files.set(path, { bytes, etag: tag(false), text: false });
+    },
+    pkg: "$TMP",
+    async read(u) {
+      if (u.includes("/informationsystem/search"))
+        return reply(
+          200,
+          Buffer.from(
+            "<adtcore:objectReferences xmlns:adtcore='x'>" +
+              (app
+                ? `<adtcore:objectReference adtcore:type="WAPA/WO" adtcore:name="ZAPP" adtcore:packageName="${this.pkg}"/>`
+                : "") +
+              "</adtcore:objectReferences>",
+          ),
+        );
+      if (!app) return reply(404);
+      const r = rel(u);
+      if (r === "" || folders.has(r)) return reply(200, feed(r));
+      const f = files.get(r);
+      return f ? reply(200, f.bytes, { etag: f.etag }) : reply(404);
+    },
+    async write(method, u, body, ifMatch) {
+      const q = new URLSearchParams(u.split("?")[1]);
+      const isApp = u.includes("%20/content");
+      params.push({ corrNr: q.get("corrNr"), devclass: q.get("devclass") });
+      const at = isApp ? "" : rel(u);
+      log.push(
+        method +
+          " " +
+          (isApp
+            ? "<app>"
+            : method === "POST"
+              ? (at ? at + "/" : "") + q.get("name")
+              : at) +
+          (u.includes("type=folder") ? " (folder)" : ""),
+      );
+      if (isApp) {
+        app = true;
+        return reply(201);
+      }
+      const parent = rel(u);
+      if (method === "POST") {
+        const p = (parent ? parent + "/" : "") + q.get("name");
+        if (q.get("type") === "folder") folders.add(p);
+        else
+          files.set(p, {
+            bytes:
+              q.get("isBinary") === "true"
+                ? body
+                : Buffer.from(body.toString().replace(/\r?\n/g, "\r\n")),
+            etag: tag(q.get("isBinary") !== "true"),
+            text: q.get("isBinary") !== "true",
+          });
+        return reply(201);
+      }
+      const f = files.get(parent);
+      if (!ifMatch) return reply(400);
+      if (ifMatch !== f.etag) return reply(412);
+      // SAP refuses to change a file's storage mode on update.
+      if ((q.get("isBinary") === "true") === f.text)
+        return reply(
+          500,
+          Buffer.from("<message>Use '_' as a separator</message>"),
+        );
+      f.bytes = f.text
+        ? Buffer.from(body.toString().replace(/\r?\n/g, "\r\n"))
+        : body;
+      f.etag = tag(f.text);
+      return reply(200);
+    },
+  };
+}
+
+const DISCOVERY = `<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:atom="http://www.w3.org/2005/Atom">
+<app:workspace><atom:title>Filestore</atom:title>
+<app:collection href="/sap/bc/adt/filestore/ui5-bsp/objects"><atom:title>UI5 BSP</atom:title>
+<atom:category term="filestore-ui5-bsp" scheme="http://www.sap.com/adt/categories/filestore"/>
+</app:collection>
+<app:collection href="/sap/bc/adt/cts/transports"><atom:title>Transports</atom:title><atom:category term="transports"/></app:collection>
+</app:workspace></app:service>`;
+
+/**
+ * `fakeSap()` served over HTTPS on 127.0.0.1 with a throwaway certificate.
+ * `seen` lists every request as "METHOD path" (no query); `created` the
+ * transport requests made through it.
+ */
+async function serve(t, sap = fakeSap()) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-sap-")),
+    ca = path.join(d, "cert"),
+    key = path.join(d, "key");
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  require("node:child_process").execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      ca,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const seen = [],
+    created = [];
+  const s = https.createServer(
+    { cert: fs.readFileSync(ca), key: fs.readFileSync(key) },
+    (q, r) => {
+      const chunks = [];
+      q.on("data", (c) => chunks.push(c));
+      q.on("end", async () => {
+        const body = Buffer.concat(chunks),
+          u = new URL(q.url, "https://x");
+        seen.push(q.method + " " + u.pathname);
+        const send = (x) =>
+          r
+            .writeHead(x.status, { "x-csrf-token": "T", ...x.headers })
+            .end(x.body);
+        if (q.method !== "GET" && q.headers["x-csrf-token"] !== "T")
+          return send({
+            status: 403,
+            headers: { "x-csrf-token": "Required" },
+          });
+        if (u.pathname === "/sap/bc/adt/discovery")
+          return send({ status: 200, body: DISCOVERY });
+        if (u.pathname === "/sap/bc/adt/cts/transportchecks")
+          return send(await sap.transportCheck(body));
+        if (u.pathname === "/sap/bc/adt/cts/transports") {
+          const n = "D01K9" + String(100 + created.length).padStart(5, "0");
+          created.push(n);
+          sap.requests.push(n);
+          return send({
+            status: 200,
+            body: "/com.sap.cts/object_record/" + n,
+          });
+        }
+        if (q.method === "GET")
+          return send(await sap.read(q.url.replace(/[?&]sap-client=\d+/, "")));
+        if (u.pathname.startsWith("/sap/bc/adt/filestore/ui5-bsp/objects/"))
+          return send(
+            await sap.write(
+              q.method,
+              q.url.replace(/[?&]sap-client=\d+$/, ""),
+              body,
+              q.headers["if-match"],
+            ),
+          );
+        send({ status: 404 });
+      });
+    },
+  );
+  await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const profile = {
+    id: "c1",
+    name: "DEV",
+    url: "https://127.0.0.1:" + s.address().port,
+    client: "100",
+    user: "DEVELOPER",
+    sid: "DEV",
+    timeout: 5000,
+    ca,
+  };
+  return { sap, seen, created, profile };
+}
+
+module.exports = { fakeSap, serve };

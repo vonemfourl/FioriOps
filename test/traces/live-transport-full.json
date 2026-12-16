@@ -1,0 +1,60 @@
+{
+  "asked": [
+    "pick: Transport request for ZAPP in ZDEMO",
+    "input: Description of the new transport request (max 60 characters)",
+    "modal: Create a transport request on DEV 100?",
+    "modal: Deploy 3 files to ZAPP?"
+  ],
+  "messages": [
+    "warning: Create a transport request on DEV 100?\nPackage: ZDEMO\nDescription: ZAPP: test\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready. [Continue]",
+    "info: Created transport request D01K900100 for ZDEMO.",
+    "warning: Deploy 3 files to ZAPP?\nFull deployment · ZAPP on DEV 100 · ZDEMO\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: D01K900100. Transport deployment is experimental: check the request in SE09 or SE10 afterwards.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
+    "info: Deployed and verified 3 files on ZAPP on DEV 100 · ZDEMO · D01K900100."
+  ],
+  "log": [
+    "",
+    "<time>  Full deployment · ZAPP on DEV 100 · ZDEMO",
+    "Source: Source files (webapp/)",
+    "3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (new)",
+    "  upload  manifest.json  (new)",
+    "  upload  Component-preload.js  (generated)",
+    "Created transport request D01K900100 · ZDEMO · ZAPP: test",
+    "This SAP system does not offer recalculation of the application index. Run report /UI5/APP_INDEX_CALCULATE if Launchpad metadata is cached.",
+    "Result: Verified"
+  ],
+  "tree": [
+    {
+      "label": "Deployed 3 files",
+      "description": "verified on ZAPP on DEV 100 · ZDEMO · D01K900100"
+    }
+  ],
+  "sap": [
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "POST /sap/bc/adt/cts/transports",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "POST /sap/bc/adt/filestore/ui5-bsp/objects/%20/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "POST /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
+    "POST /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "POST /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content"
+  ]
+}

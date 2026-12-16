@@ -1,0 +1,67 @@
+{
+  "asked": [
+    "pick: Deploy to which system?",
+    "pick: What should be deployed from freestyle?",
+    "input: BSP application name on DEV 100 (an existing one, or a new Z name to create)",
+    "pick: Package for the new BSP ZAPP",
+    "input: Package name, for example ZDEMO",
+    "input: Description for the new BSP ZAPP (max 60 characters)",
+    "pick: Transport request for ZAPP in ZDEMO",
+    "input: Description of the new transport request (max 60 characters)",
+    "modal: Create a transport request on DEV 100?",
+    "modal: Deploy 3 files to ZAPP?"
+  ],
+  "messages": [
+    "warning: Create a transport request on DEV 100?\nPackage: ZDEMO\nDescription: ZAPP: test\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready. [Continue]",
+    "info: Created transport request D01K900100 for ZDEMO.",
+    "warning: Deploy 3 files to ZAPP?\nFull deployment · ZAPP on DEV 100 · ZDEMO\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: D01K900100. Transport deployment is experimental: check the request in SE09 or SE10 afterwards.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
+    "info: Transport request D01K900100 was created for this deployment, but no file was uploaded into it."
+  ],
+  "log": [
+    "",
+    "<time>  Full deployment · ZAPP on DEV 100 · ZDEMO",
+    "Source: Source files (webapp/)",
+    "3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (new)",
+    "  upload  manifest.json  (new)",
+    "  upload  Component-preload.js  (generated)",
+    "Created transport request D01K900100 · ZDEMO · ZAPP: test",
+    "Transport request D01K900100 was created for this deployment, but no file was uploaded into it."
+  ],
+  "tree": [
+    {
+      "label": "Full",
+      "description": "ZAPP on DEV 100 · ZDEMO · source files"
+    },
+    {
+      "label": "Upload (3)",
+      "description": "732 B",
+      "children": [
+        {
+          "label": "Component.js",
+          "description": "new",
+          "command": "vscode.open"
+        },
+        {
+          "label": "manifest.json",
+          "description": "new",
+          "command": "vscode.open"
+        },
+        {
+          "label": "Component-preload.js",
+          "description": "generated"
+        }
+      ]
+    }
+  ],
+  "sap": [
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "POST /sap/bc/adt/cts/transports",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks"
+  ]
+}

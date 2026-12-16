@@ -1,0 +1,55 @@
+{
+  "asked": [
+    "modal: Deploy 2 files to ZAPP?"
+  ],
+  "messages": [
+    "warning: Deploy 2 files to ZAPP?\nIncremental deployment · ZAPP on DEV 100 · $TMP\nSource: Source files (webapp/)\n2 files to upload (612 B) · 1 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
+    "info: Deployed and verified 2 files on ZAPP on DEV 100 · $TMP."
+  ],
+  "log": [
+    "",
+    "<time>  Incremental deployment · ZAPP on DEV 100 · $TMP",
+    "Source: Source files (webapp/)",
+    "2 files to upload (612 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (changed)",
+    "  upload  Component-preload.js  (generated)",
+    "This SAP system does not offer recalculation of the application index. Run report /UI5/APP_INDEX_CALCULATE if Launchpad metadata is cached.",
+    "Result: Verified"
+  ],
+  "tree": [
+    {
+      "label": "Deployed 2 files",
+      "description": "verified on ZAPP on DEV 100 · $TMP"
+    }
+  ],
+  "sap": [
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/repository/informationsystem/search",
+    "POST /sap/bc/adt/cts/transportchecks",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "PUT /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "PUT /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content"
+  ]
+}
