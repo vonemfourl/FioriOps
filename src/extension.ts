@@ -310,6 +310,8 @@ export function activate(ctx: v.ExtensionContext) {
   const canonical = (root: string) => realpath(root).catch(() => root);
   // A transport request created during the current run, if any.
   let made = "";
+  // Import handoffs already reported as not matching, this session.
+  const told = new Set<string>();
   for (const k of g.keys())
     if (
       k.startsWith("handoff") &&
@@ -1070,7 +1072,6 @@ export function activate(ctx: v.ExtensionContext) {
     p: Profile,
     root: string,
     reuse: Selection | undefined,
-    needsRequest: boolean,
     config: DeployConfig,
     detected: Detected,
   ) {
@@ -1088,21 +1089,8 @@ export function activate(ctx: v.ExtensionContext) {
         bsp,
         propose(config.package, detected.package),
       ));
-    // Preview and baseline adoption write nothing, so they need no request;
-    // the request is chosen when deploying.
-    const request = needsRequest
-      ? await chooseRequest(
-          s,
-          p,
-          pkg,
-          bsp,
-          (reuse?.pkg === pkg && reuse.request) ||
-            g.get<string>("req" + p.id + pkg),
-          Boolean(reuse),
-          detected.transport,
-        )
-      : "";
-    return { bsp, pkg, request, exists: app.exists };
+    // The transport request is chosen in run(), once the plan writes.
+    return { bsp, pkg, exists: app.exists };
   }
   async function transport(pkg: string, previous = "") {
     const items = requests()
@@ -1142,6 +1130,7 @@ export function activate(ctx: v.ExtensionContext) {
       r.description + " • " + pkg + " • " + r.task,
     );
     await state.update("requests", [r, ...requests()]);
+    made = r.label;
     return r.label;
   }
   async function run(op: string, arg?: Row) {
@@ -1314,16 +1303,7 @@ export function activate(ctx: v.ExtensionContext) {
       live = { p, client: await session(p) };
     }
     const chosen = live
-      ? await liveTarget(
-          live.client,
-          live.p,
-          root,
-          reuse,
-          // Chosen once the plan is known and something is to be written.
-          false,
-          config,
-          detected,
-        )
+      ? await liveTarget(live.client, live.p, root, reuse, config, detected)
       : undefined;
     const pkgFile = propose(config.package, detected.package),
       bspFile = propose(config.bsp, detected.bsp);
@@ -1428,7 +1408,8 @@ export function activate(ctx: v.ExtensionContext) {
       description,
       // Chosen when a run writes: kept for the next run of this target.
       request:
-        state.get<Selection>("sel" + root)?.pkg === pkg
+        state.get<Selection>("sel" + root)?.pkg === pkg &&
+        state.get<Selection>("sel" + root)?.profile === (live?.p.id ?? "")
           ? state.get<Selection>("sel" + root)?.request
           : undefined,
       source,
@@ -1463,7 +1444,8 @@ export function activate(ctx: v.ExtensionContext) {
         output.appendLine("Baseline from the import of " + bsp + " used.");
       }
       await g.update(hk, undefined);
-    } else if (handoff && live)
+    } else if (handoff && live && !told.has(hk)) {
+      told.add(hk);
       void w.showInformationMessage(
         appName(root) +
           " was imported from " +
@@ -1472,6 +1454,7 @@ export function activate(ctx: v.ExtensionContext) {
           handoff.client +
           "). Its baseline applies only to that application on that system, so this run compares directly with SAP.",
       );
+    }
     const base = state.get<Base>(k);
     // A retry continues the interrupted or cancelled run, so its source is the
     // reference. Without a baseline it compares directly with SAP, so files
@@ -1639,6 +1622,7 @@ export function activate(ctx: v.ExtensionContext) {
       mode === "Reconcile" ? [] : unfit(bundle.files, p.upload, remoteIndex);
     if (bad.length) {
       counts.set(root, p.upload.length);
+      conflicted.delete(root);
       const named = bad.map(
         (b) =>
           (b.name ? printable(b.name) : appName(root)) + " (" + b.why + ")",
@@ -2302,7 +2286,13 @@ export function activate(ctx: v.ExtensionContext) {
       }
     } finally {
       // Whatever ended the run: a request made for it and never written to.
-      if (made && !journal?.completed.length && !journal?.uncertain.length) {
+      // A failed file may still have created the BSP in the request.
+      if (
+        made &&
+        !journal?.completed.length &&
+        !journal?.uncertain.length &&
+        !journal?.failed.length
+      ) {
         const text =
           "Transport request " +
           made +

@@ -144,3 +144,7 @@ Two Goldfish reviewers (implementation readiness, codebase details) read the pla
 | 🟢 SHOWN entry unnecessary for direct warnings; Fix 6 already done | Not added to `SHOWN` (shown directly, through `guard()`); Fix 6 landed first (`f7a6781`). |
 
 Files: `src/core.ts`, `src/extension.ts`, `src/pull.ts`; `test/commands.test.cjs`, `test/vscode-fake.cjs` (new), `test/core.test.cjs`, `test/pull.test.cjs`, `test/package.test.cjs`, `test/host.cjs`; `README.md`, `package.json`, `USER-GUIDE.md`, `TROUBLESHOOTING.md`, `SAP-UAT-GUIDE.md`, `PUBLISHING.md`, `CHANGELOG.md`, `TEST-RESULTS.md`, the 2026-12-16 ADR; `specs/020-reliability-0.3.3/close-transport-gate.patch` (not applied).
+
+### Code review (Goldfish, on the diff `97f93f8..50cf56f`)
+
+No blocker. Fixed: the "created but no file uploaded" message now appears only when no write was attempted (a failed first file of a new BSP may already have created the application in the request); Simulation reports its unused simulated request the same way (command test). The dead request branch of `liveTarget` is removed. A remembered request is kept only for the same connection. A non-matching import handoff is reported once per session. Kept: a Preview with files that cannot be uploaded shows only "Cannot deploy" (its conflict mark is cleared); the node count of `unfit()` may differ by one from the inventory's own count around the root folder (unverified, far from the limit in practice).

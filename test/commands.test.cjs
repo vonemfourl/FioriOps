@@ -270,3 +270,21 @@ test("an existing baseline is never replaced by an import's", async () => {
     0,
   );
 });
+
+test("a request created for a deployment that is then cancelled is reported as unused", async () => {
+  const { ed, root, st } = await setup();
+  ed.answers.push("Simulation", 0, "ZFIORI", "New BSP", "ZNEW", "New app");
+  ed.answers.push("Create simulated request", "Demo", "Continue", undefined);
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0);
+  a.equal(st.get("history", []).length, 0);
+  a.equal(st.get("requests").length, 1);
+  a.ok(
+    ed.messages.some((m) =>
+      /^Transport request SIMK\d+ was created for this deployment, but no file was uploaded into it\.$/.test(
+        m.text,
+      ),
+    ),
+    JSON.stringify(ed.messages.map((m) => m.text)),
+  );
+});

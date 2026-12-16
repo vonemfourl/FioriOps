@@ -12,7 +12,7 @@ Linux 6.18 (cloud container), Node 22.23.5, npm 10.9.9, TypeScript 5.9.3, UI5 CL
 | npm test at `97f93f8` (0.3.2) | 205 passed, 0 failed, 1 skipped (Windows-only junction test), as root with umask 0022 |
 | Regression test on 0.3.2 code (`test/commands.test.cjs`, first test) | Failed from both Deploy buttons (tree and notification): the teammate's second edit of `Component.js` on simulated SAP was overwritten with the local file. Reproduces the reported overwrite |
 | Pull mode test on 0.3.2 code | Failed: a 0640 file became 0600 under umask 0077 |
-| `bash factory/checks.sh` (lint, tsc, `npm test`, VSIX packaging and listing rules) | RESULT_GATE |
+| `bash factory/checks.sh` (lint, tsc, `npm test`, VSIX packaging and listing rules) | Exit 0: 227 tests, 226 passed, 0 failed, 1 skipped (Windows-only junction test). 21 of them are new for 0.3.3 |
 | npm run package, `vsce ls` | Ships `out/*.js`, README, guides, change log, licence, icons and the six README clips; no tests, specs, patch or test harness |
 | npm run host | Not run: no desktop VS Code here. The scripted answers in `test/host.cjs` were changed to the new prompt order and are unverified. `test/commands.test.cjs` runs the registered commands in an in-memory editor (`test/vscode-fake.cjs`) instead |
 
