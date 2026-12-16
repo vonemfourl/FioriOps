@@ -24,6 +24,8 @@ Use reviewed contracts to implement the real adapter and contract fixtures. Requ
 
 ## D. The live transport test (open since 0.3.1)
 
+To run sections A and D with Claude Code on the owner's laptop, use the prompt in `docs/live-test-prompt.md`. It keeps every SAP detail, log and result outside the repository.
+
 Since 0.3.1 the released build deploys to transportable packages: `TRANSPORT_DEPLOY` in `src/cts.ts` is `true` by owner decision (2026-12-16), although no transport deployment has been run on a real system. Up to 0.3.0 the build refused it.
 
 The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) is still owed, with the released build:
