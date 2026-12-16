@@ -108,7 +108,8 @@ export async function inspect(root: string, rel: string): Promise<Local> {
 }
 
 /** The file system calls of a write; replaced in tests to make one fail. */
-export type Io = Pick<typeof fs, "mkdir" | "writeFile" | "rename">;
+export type Io = Pick<typeof fs, "mkdir" | "writeFile" | "rename"> &
+  Partial<Pick<typeof fs, "chmod">>;
 /**
  * Writes one file as a whole: missing folders one level at a time, then a
  * temporary file next to the target (created exclusively, so nothing is
@@ -150,6 +151,9 @@ export async function replace(
     await inspect(root, rel);
     wrote = true;
     await io.writeFile(tmp, bytes, { flag: "wx", mode });
+    // The umask narrows the mode of a new file: a replaced file keeps its own.
+    if (t.exists && process.platform !== "win32")
+      await (io.chmod ?? fs.chmod)(tmp, mode);
     check((await inspect(root, rel)).exists === t.exists, changed);
     await io.rename(tmp, t.file);
   } catch (e) {

@@ -914,3 +914,40 @@ test("a pull holds at most 64 MiB of file content in memory (SA-09)", async (t) 
   a.deepEqual(fs.readdirSync(web).sort(), ["a.js", "manifest.json"]);
   a.equal(fs.readFileSync(path.join(web, "a.js"), "utf8"), "1");
 });
+
+test(
+  "a replaced file keeps its mode under any umask; a new file follows it",
+  {
+    skip: win && "POSIX modes only",
+  },
+  async (t) => {
+    // process.umask() cannot be set in worker threads: one child per mask.
+    const { execFileSync } = require("node:child_process");
+    for (const [mask, created] of [
+      [0o022, 0o644],
+      [0o077, 0o600],
+    ]) {
+      const { dir, root, web } = project(t, { "a.js": "local\n" });
+      fs.chmodSync(path.join(web, "a.js"), 0o640);
+      const script = `
+      process.umask(${mask});
+      const pull = require(${JSON.stringify(path.resolve("out/pull.js"))});
+      (async () => {
+        await pull.replace(${JSON.stringify(root)}, "a.js", Buffer.from("sap\\n"), true);
+        await pull.replace(${JSON.stringify(root)}, "b.js", Buffer.from("new\\n"), false);
+        const io = { ...require("node:fs/promises"), rename: async () => { throw Object.assign(Error("EPERM"), { code: "EPERM" }); } };
+        await pull.replace(${JSON.stringify(root)}, "a.js", Buffer.from("lost\\n"), true, io).then(() => process.exit(3), () => {});
+      })().catch((e) => { console.error(e); process.exit(2); });`;
+      execFileSync(process.execPath, ["-e", script]);
+      const m = (n) => fs.statSync(path.join(web, n)).mode & 0o777;
+      a.equal(fs.readFileSync(path.join(web, "a.js"), "utf8"), "sap\n");
+      a.equal(m("a.js"), 0o640, "umask " + mask.toString(8));
+      a.equal(m("b.js"), created, "umask " + mask.toString(8));
+      a.deepEqual(
+        Object.keys(tree(dir)).filter((n) => n.includes(".fdm-pull-")),
+        [],
+        "no temporary file after the failed replacement",
+      );
+    }
+  },
+);
