@@ -4,10 +4,35 @@ const { test } = require("node:test"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
-const { SapSession, message, validate } = require("../out/session");
+const { SapSession, fieldError, message, validate } = require("../out/session");
 test("sensitive exception suppressed and insecure URL rejected", () => {
   a.ok(!message(Error("Authorization: secret")).includes("secret"));
   a.throws(() => validate({ url: "http://localhost" }));
+});
+test("a CA file that is not a regular PEM file of at most 1 MiB is refused when the session is made", (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-ca-"));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const p = {
+    url: "https://127.0.0.1:1",
+    user: "dev",
+    client: "100",
+    timeout: 1000,
+  };
+  const PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+  fs.writeFileSync(d + "/big.pem", PEM + "x".repeat(2 * 1024 * 1024));
+  fs.writeFileSync(d + "/text.pem", "not a certificate");
+  for (const ca of [d, d + "/big.pem", d + "/text.pem", d + "/missing.pem"]) {
+    const e = (() => {
+      try {
+        new SapSession({ ...p, ca }, "x");
+      } catch (x) {
+        return x;
+      }
+    })();
+    a.equal(message(e), "Cannot read the CA certificate file.", ca);
+  }
+  a.equal(fieldError("ca", "relative/root.pem") !== undefined, true);
+  a.equal(fieldError("ca", path.join(d, "root.pem")), undefined);
 });
 test("loopback TLS authentication, cookies, token, discovery, packages, denial and timeout", async (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-")),
@@ -79,6 +104,12 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
   };
   const client = new SapSession(p, pass);
   a.ok((await client.probe()).every((x) => x.includes("OK")));
+  // The CA file is read once, when the session is made.
+  const once = d + "/once.pem";
+  fs.copyFileSync(ca, once);
+  const early = new SapSession({ ...p, ca: once }, pass);
+  fs.rmSync(once);
+  a.ok((await early.probe()).every((x) => x.includes("OK")));
   a.deepEqual(await client.search("Z"), ["ZDEMO"]);
   await a.rejects(client.get("/deny"), /authorization/);
   await a.rejects(new SapSession(p, "").get("/"), /Authentication/);

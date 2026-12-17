@@ -1,5 +1,6 @@
 import { request } from "node:https";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { check, ensure } from "./build";
 import { CookieJar } from "./cookies";
 import {
@@ -38,6 +39,21 @@ export function validate(p: Profile) {
     "Use HTTPS origin without trailing slash, three-digit client and timeout 1000–120000 ms",
   );
 }
+export const CA_UNREADABLE = "Cannot read the CA certificate file.";
+const MAX_CA = 1024 * 1024;
+/**
+ * The CA file, read once per session: a regular file of at most 1 MiB that
+ * holds a PEM certificate. Its certificates replace the default roots.
+ */
+function readCa(file: string) {
+  let text = "";
+  try {
+    const st = statSync(file);
+    if (st.isFile() && st.size <= MAX_CA) text = readFileSync(file, "utf8");
+  } catch {} // the path is never shown: it may name the user's folders
+  check(text.includes("-----BEGIN CERTIFICATE-----"), CA_UNREADABLE);
+  return text;
+}
 /** What a field of Add SAP Connection lacks, said while it is typed. */
 export function fieldError(field: keyof Profile, x: string) {
   if (field === "url") {
@@ -59,6 +75,11 @@ export function fieldError(field: keyof Profile, x: string) {
     return Number(x) >= 1000 && Number(x) <= 120000
       ? undefined
       : "A number from 1000 to 120000 (milliseconds)";
+  // The file itself is read when the connection is used, not per keystroke.
+  if (field === "ca")
+    return isAbsolute(x.trim())
+      ? undefined
+      : "The full path of a PEM file, for example C:\\certs\\company-root.pem";
   return x.trim() ? undefined : "Required";
 }
 export const discovery = "/sap/bc/adt/discovery",
@@ -103,7 +124,9 @@ export class SapSession {
   ) {
     validate(p);
     this.cookies = new CookieJar(new URL(p.url).hostname);
+    this.ca = p.ca ? readCa(p.ca) : undefined;
   }
+  private ca: string | undefined;
   /** Text GET: rejects every status other than 200. */
   async get(path: string) {
     const r = await this.read(path, ACCEPT_XML);
@@ -253,7 +276,7 @@ export class SapSession {
           method,
           auth: this.p.user + ":" + this.password,
           rejectUnauthorized: true,
-          ca: this.p.ca ? readFileSync(this.p.ca) : undefined,
+          ca: this.ca,
           headers: {
             Accept: accept,
             "X-CSRF-Token": this.token || "Fetch",
@@ -404,7 +427,7 @@ export function parseSearch(xml: string) {
 export function message(e: unknown) {
   const s = e instanceof Error ? e.message : "";
   if (s === SSO || s === PROXY_AUTH) return s;
-  return /^(Authentication failed or expired|Missing authorization|Unsupported service|Unexpected HTTP \d+|Check TLS and corporate CA|Network timeout|Check SAP host and connectivity|Unexpected document|Response too large|Remote file missing|Too many objects|Listing changed during inventory|Filestore service not advertised|Paged listing not supported|Invalid BSP name)$/.test(
+  return /^(Authentication failed or expired|Missing authorization|Unsupported service|Unexpected HTTP \d+|Check TLS and corporate CA|Network timeout|Check SAP host and connectivity|Unexpected document|Response too large|Remote file missing|Too many objects|Listing changed during inventory|Filestore service not advertised|Cannot read the CA certificate file\.|Paged listing not supported|Invalid BSP name)$/.test(
     s,
   )
     ? s

@@ -27,7 +27,7 @@ To practise with a transport request, choose the package `ZFIORI` and then **Cre
 
 ## Deploy to SAP
 
-Add a connection with **Add SAP Connection** and check it with **Test SAP Connection**. Then run **Preview Deployment**, or select the eye icon on the application row.
+Add a connection with **Add SAP Connection** and check it with **Test SAP Connection**. If your system's certificate is issued by your company, give the full path of a PEM file as the CA certificate: its certificates replace the default ones for this connection, so the file must hold the root and every intermediate certificate your server's chain needs. The file must be a regular file of at most 1 MiB; otherwise the connection reports "Cannot read the CA certificate file." Then run **Preview Deployment**, or select the eye icon on the application row.
 
 ### Choose the target
 
