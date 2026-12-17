@@ -274,6 +274,18 @@ test("scrub removes host strings and truncates", () => {
   );
   a.equal(r.href, "<redacted>/sap/bc/adt/x");
   a.ok(r.t[0].length < 400);
+  // Any letter case, and percent-encoded as in a URL.
+  const s = scrub(
+    {
+      a: "user DevUser at HTTPS://SAP.EXAMPLE:44300",
+      b: "?u=dev%40user&v=dev%40USER",
+      c: "a.b*c is a.b*c, not axb*c",
+    },
+    ["devuser", "dev@user", "https://sap.example:44300", "a.b*c"],
+  );
+  a.equal(s.a, "user <redacted> at <redacted>");
+  a.equal(s.b, "?u=<redacted>&v=<redacted>");
+  a.equal(s.c, "<redacted> is <redacted>, not axb*c");
 });
 test("write guard: only POST/PUT under the filestore, conditional PUT needs a real ETag", async () => {
   const s = new SapSession(

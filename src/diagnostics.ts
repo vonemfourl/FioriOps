@@ -89,11 +89,16 @@ export function fidelity(local: Buffer, remote: Buffer | undefined): Fidelity {
 }
 /** Deep copy with every string truncated and secret substrings removed. */
 export function scrub<T>(value: T, secrets: string[]): T {
-  const words = secrets.filter((x) => x.length >= 3);
+  // Each secret in any letter case, as written and percent-encoded.
+  const forms = secrets
+    .filter((x) => x.length >= 3)
+    .flatMap((w) => [w, encodeURIComponent(w)])
+    .sort((x, y) => y.length - x.length)
+    .map((w) => new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"));
   const walk = (v: unknown): unknown => {
     if (typeof v === "string") {
       let s = v;
-      for (const w of words) s = s.split(w).join("<redacted>");
+      for (const re of forms) s = s.replace(re, "<redacted>");
       return s.length > MAX_STRING ? s.slice(0, MAX_STRING) + "…" : s;
     }
     if (Array.isArray(v)) return v.map(walk);
