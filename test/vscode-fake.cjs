@@ -88,6 +88,7 @@ function editor(folder, global = new Memento()) {
     cancel = {},
     messages = [],
     log = [],
+    progress = [],
     trees = {},
     watchers = [];
   const answer = (kind, title, items) => {
@@ -135,7 +136,8 @@ function editor(folder, global = new Memento()) {
     showTextDocument: async () => undefined,
     // With `cancel.after` set, Cancel counts as pressed once a progress
     // has reported that many times (a deployment reports once per file).
-    withProgress: (_, task) => {
+    withProgress: (o, task) => {
+      progress.push(o?.title ?? "");
       let reports = 0;
       return task(
         { report: () => void reports++ },
@@ -238,6 +240,8 @@ function editor(folder, global = new Memento()) {
     cancel,
     messages,
     log,
+    /** Titles of the progress notifications, in order. */
+    progress,
     trees,
     /** Run a command and every command its buttons started, to the end. */
     async run(name, ...args) {

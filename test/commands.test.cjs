@@ -680,3 +680,30 @@ test("a hanging git does not hold the deployment: its branch and commit read as 
   a.equal(h.result, "Verified");
   a.ok(Date.now() - start < 15000, "within the 5 s timeout and the run");
 });
+
+test("Deploy from a preview uses the preview's build; a local edit builds again and is refused", async () => {
+  const BUILD = /^Building /;
+  const { ed, root, st } = await setup();
+  await preview(ed, root);
+  a.equal(ed.progress.filter((x) => BUILD.test(x)).length, 1);
+  ed.progress.length = 0;
+  const row = deployRow(ed);
+  ed.answers.push(...Array(4).fill("Continue"));
+  await ed.run(row.command, ...row.args);
+  a.deepEqual(
+    ed.progress.filter((x) => BUILD.test(x)),
+    [],
+    "no second build",
+  );
+  a.equal(st.get("history")[0].result, "Verified");
+  // After a local edit the preview's build is not used.
+  const again = await setup();
+  await preview(again.ed, again.root);
+  fs.appendFileSync(path.join(again.root, "webapp", "Component.js"), "\n// x");
+  again.ed.progress.length = 0;
+  const r2 = deployRow(again.ed);
+  await again.ed.run(r2.command, ...r2.args);
+  a.equal(again.ed.progress.filter((x) => BUILD.test(x)).length, 1);
+  a.ok(again.ed.messages.some((m) => m.text === STALE));
+  a.equal(again.st.get("history", []).length, 0);
+});

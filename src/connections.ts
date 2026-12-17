@@ -6,7 +6,7 @@ import { ensure, snapshot, Files } from "./build";
 import { diagnose as report } from "./diagnostics";
 import { bspName } from "./filestore";
 import { Profile, SapSession, validate, fieldError } from "./session";
-import { Ctx } from "./deployment";
+import { Ctx, forgetPreview } from "./deployment";
 import { confirm, input, pick, required } from "./ui";
 
 /** The editor's secret storage: one password per connection id. */
@@ -30,7 +30,7 @@ export async function choose(c: Ctx) {
 async function forget(c: Ctx, conn: string) {
   c.cache.clear(conn);
   if (c.preview?.conn === conn) c.preview = undefined;
-  for (const [k, r] of c.reviews) if (r.conn === conn) c.reviews.delete(k);
+  for (const [k, r] of c.reviews) if (r.conn === conn) forgetPreview(c, k);
   await c.ui.closeComparisons(conn);
 }
 /**

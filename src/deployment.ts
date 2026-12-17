@@ -156,6 +156,8 @@ export type Ctx = {
   preview?: Preview;
   /** What each application's latest preview showed, by real path. */
   reviews: Map<string, Review>;
+  /** The built files of each latest preview, by real path and review id. */
+  built?: Map<string, { id: string; bundle: Bundle }>;
   /** Files left to deploy, and applications whose plan has conflicts. */
   counts: Map<string, number>;
   conflicted: Set<string>;
@@ -491,6 +493,7 @@ async function transport(c: Ctx, tx: Tx, pkg: string, previous = "") {
   return r.label;
 }
 type Live = { p: Profile; client: SapSession };
+type Bundle = Awaited<ReturnType<typeof prepare>>;
 type Known = Awaited<ReturnType<typeof remembered>>;
 type Before = {
   c: Ctx;
@@ -562,6 +565,7 @@ type PreviewIn = Pick<
   Displayed,
   | "blocked"
   | "bsp"
+  | "bundle"
   | "c"
   | "canon"
   | "id"
@@ -689,6 +693,11 @@ type StoppedIn = Pick<
   Displayed,
   "bsp" | "c" | "live" | "p" | "remoteIndex" | "root"
 >;
+/** A preview's Deploy buttons are void: its review and built files go. */
+export function forgetPreview(c: Ctx, canon: string) {
+  c.reviews.delete(canon);
+  c.built?.delete(canon);
+}
 /**
  * One command on one application: the target, the plan, then either the
  * preview or the deployment. Every stage below reads what the stages
@@ -718,9 +727,9 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   const canon = await c.canonical(root);
   const review = arg?.review ? reviews.get(canon) : undefined;
   // Any other run of the application makes its last preview's buttons void.
-  if (!arg?.review) reviews.delete(canon);
+  if (!arg?.review) forgetPreview(c, canon);
   const refuse = (what: string) => {
-    reviews.delete(canon);
+    forgetPreview(c, canon);
     ui.log(
       "Deploy from the preview refused: the " +
         what +
@@ -1181,24 +1190,39 @@ async function planStage(
       x.tx.seen,
     );
   await repo.validate(target);
-  const bundle = await ui.progress(
-    {
-      title:
-        source === "dist"
-          ? "Building the application with UI5 tooling"
-          : "Building Component-preload.js with UI5 tooling",
-      cancellable: true,
-    },
-    // Pinned: the configuration is read again there and must still agree.
-    // Nothing has been written yet: a cancel stops the build at once.
-    async (_, token) => {
-      const stop = new AbortController();
-      token.onCancellationRequested(() => stop.abort());
-      const built = await prepare(root, source, true, stop.signal);
-      if (token.isCancellationRequested) throw new Cancelled();
-      return built;
-    },
-  );
+  // A Deploy button of the preview on screen deploys its built files, once
+  // verify() shows that sources and build inputs are unchanged. Otherwise
+  // the build runs again and the review check below decides.
+  const kept = review && x.c.built?.get(canon);
+  const reused =
+    kept &&
+    kept.id === review.id &&
+    (await kept.bundle.verify().then(
+      () => true,
+      () => false,
+    ))
+      ? kept.bundle
+      : undefined;
+  const bundle =
+    reused ??
+    (await ui.progress(
+      {
+        title:
+          source === "dist"
+            ? "Building the application with UI5 tooling"
+            : "Building Component-preload.js with UI5 tooling",
+        cancellable: true,
+      },
+      // Pinned: the configuration is read again there and must still agree.
+      // Nothing has been written yet: a cancel stops the build at once.
+      async (_, token) => {
+        const stop = new AbortController();
+        token.onCancellationRequested(() => stop.abort());
+        const built = await prepare(root, source, true, stop.signal);
+        if (token.isCancellationRequested) throw new Cancelled();
+        return built;
+      },
+    ));
   const remoteIndex = await ui.progress(
     {
       title: live ? "Reading " + bsp + " from SAP" : "Reading simulated " + bsp,
@@ -1431,6 +1455,7 @@ async function previewEnd(x: PreviewIn) {
     now,
     switched,
     where,
+    bundle,
   } = x;
   await state.update("src" + k, source);
   // Conflicts first: a plan that only has conflicts is not up to date.
@@ -1451,6 +1476,7 @@ async function previewEnd(x: PreviewIn) {
     ui.notify("info", upToDate);
     return;
   }
+  x.c.built?.set(canon, { id, bundle });
   reviews.set(
     canon,
     Object.freeze({
@@ -1532,7 +1558,7 @@ async function upload(x: UploadIn) {
 }
 /** Request, writing repository and the user's confirmation. */
 async function chooseWriter(x: WriterIn) {
-  const { ui, state, g, reviews } = x.c;
+  const { ui, state, g } = x.c;
   const {
     root,
     canon,
@@ -1624,7 +1650,7 @@ async function chooseWriter(x: WriterIn) {
   } else await confirm(ui, question, detail);
   await bundle.verify();
   // Deployed from its preview: that review is used up.
-  reviews.delete(canon);
+  forgetPreview(x.c, canon);
   return { writer, where };
 }
 /** The history entry of this deployment, before its first write. */

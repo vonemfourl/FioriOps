@@ -533,6 +533,7 @@ export function activate(ctx: v.ExtensionContext) {
     canonical,
     cache,
     reviews,
+    built: new Map(),
     counts,
     conflicted,
     told,

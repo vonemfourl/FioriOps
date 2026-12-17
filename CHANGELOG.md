@@ -13,6 +13,7 @@
 - **`ui5-deploy.yaml` may start with `---`.** A leading document marker no longer makes the file unreadable; a second document is still not read.
 - **Deleting or editing a connection cleans up after it.** Its remembered packages and transport requests are removed, and so is the active mark when it was the active connection.
 - **A hanging git no longer holds a deployment.** Reading the branch and commit for the history entry stops after 5 seconds and records `-`.
+- **Deploy from a preview does not build again.** The Deploy button of the preview on screen uses that preview's built files once their sources and build inputs are confirmed unchanged; after a local edit it builds again and is refused as before. SAP is still read and compared before anything is asked.
 
 ## 0.3.3 • 2026-12-16
 
