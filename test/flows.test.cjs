@@ -117,7 +117,15 @@ async function deployed(t) {
   await ed.ctx.secrets.store(srv.profile.id, "pw");
   const { api } = load(ed);
   await api.refresh;
-  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
   await ed.run("fdm.full", { label: "", root });
   a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
   reset(ed, srv.seen);
@@ -172,6 +180,25 @@ async function firstFromHere(ed, root, profile) {
   await st.update(key(t, root), undefined);
   await st.update("history", []);
 }
+
+test("a BSP that holds the application twice, at its root and in webapp/, is refused before any write", async (t) => {
+  const { root, ed, sap, profile } = await deployed(t);
+  const top = [...sap.files];
+  asProject(sap);
+  for (const [n, f] of top) sap.files.set(n, f);
+  await firstFromHere(ed, root, profile);
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.ok(!sap.log.some((l) => /^(PUT|POST)/.test(l)), sap.log.join("\n"));
+  a.ok(
+    ed.messages.some((m) =>
+      m.text.startsWith("This BSP application holds the application twice"),
+    ),
+    JSON.stringify(ed.messages.map((m) => m.text)),
+  );
+});
 
 test("a BSP that holds the whole project: only the edited file goes up, into webapp/", async (t) => {
   const { root, ed, sap, profile } = await deployed(t);

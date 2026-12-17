@@ -2,7 +2,8 @@
   "asked": [
     "pick: Deploy to which system?",
     "pick: What should be deployed from freestyle?",
-    "input: BSP application name on DEV 100 (an existing one, or a new Z name to create)",
+    "pick: BSP application on DEV 100",
+    "input: Name of the new BSP application on DEV 100 (Z…, up to 15 characters)",
     "pick: Package for the new BSP ZAPP",
     "input: Package name, for example ZDEMO",
     "input: Description for the new BSP ZAPP (max 60 characters)",

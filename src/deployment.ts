@@ -212,16 +212,35 @@ async function chooseLiveBsp(
         : undefined,
     detected: detected.bsp,
   });
+  const sys = p.name + " " + p.client;
+  // Existing or new, chosen first and checked on SAP below: a mistyped name
+  // never creates a BSP, and a new one never lands in an existing BSP.
+  const kind = known
+    ? undefined
+    : required(
+        await ui.quickPick(
+          [
+            {
+              label: EXISTING_BSP,
+              description: "deploy into a BSP application already on " + sys,
+            },
+            {
+              label: NEW_BSP,
+              description: "create a BSP application on " + sys,
+            },
+          ],
+          { title: "BSP application on " + sys, ignoreFocusOut: true },
+        ),
+      ).label;
   const name = (
     known ??
     (await input(
       ui,
-      "BSP application name on " +
-        p.name +
-        " " +
-        p.client +
-        " (an existing one, or a new Z name to create)" +
-        hint(proposed),
+      (kind === NEW_BSP
+        ? "Name of the new BSP application on " +
+          sys +
+          " (Z…, up to 15 characters)"
+        : "Name of the existing BSP application on " + sys) + hint(proposed),
       proposed.value,
     ))
   )
@@ -230,8 +249,26 @@ async function chooseLiveBsp(
   bspName(name);
   const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
   const listing = await list(s, name, advertised);
+  ensure(
+    kind !== EXISTING_BSP || listing,
+    "BSP application " +
+      name +
+      " was not found on " +
+      sys +
+      ". Check the name, or choose New BSP application to create it.",
+  );
+  ensure(
+    kind !== NEW_BSP || !listing,
+    "BSP application " +
+      name +
+      " already exists on " +
+      sys +
+      ". Choose Existing BSP application to deploy into it.",
+  );
   return { label: name, description: "", pkg: "", exists: Boolean(listing) };
 }
+const EXISTING_BSP = "Existing BSP application";
+const NEW_BSP = "New BSP application";
 /** Package for a new BSP: recent ones, $TMP, typed or searched on SAP. */
 async function choosePackage(
   c: Ctx,
@@ -1561,6 +1598,7 @@ async function upload(x: UploadIn) {
   let journal: Journal | undefined;
   try {
     const { writer, where } = await chooseWriter(x);
+    await remember(x);
     const j = await newJournal(x);
     journal = j;
     await record(x, writer, where, j);
@@ -1824,26 +1862,32 @@ async function record(
     ui.log("Result: " + j.result);
   }
 }
+/**
+ * The BSP, package and request of a confirmed deployment, remembered before
+ * its first write: an interrupted or failed run proposes them again.
+ */
+async function remember(x: UploadIn) {
+  const { state, g } = x.c;
+  const { root, k, target, live, bsp, pkg } = x;
+  await state.update("last" + k, target.request);
+  if (!live) return;
+  await state.update("bsp" + live.p.id + root, bsp);
+  if (target.request) await g.update("req" + live.p.id + pkg, target.request);
+  const { keep, dropped } = recentPackages(
+    g.get<string[]>("pkgs" + live.p.id, []),
+    pkg,
+  );
+  await g.update("pkgs" + live.p.id, keep);
+  // A package that drops off the list takes its request with it.
+  for (const old of dropped) await g.update("req" + live.p.id + old, undefined);
+}
 /** Verified: baseline, remembered choices, the result and the app index. */
 async function deployed(x: DoneIn, where: string, verified: Base) {
-  const { ui, state, g, counts } = x.c;
-  const { root, k, source, target, live, bsp, pkg, p, bundle, config } = x;
+  const { ui, state, counts } = x.c;
+  const { root, k, source, live, bsp, p, bundle, config } = x;
   counts.set(root, 0);
   await state.update(k, verified);
   await state.update("src" + k, source);
-  await state.update("last" + k, target.request);
-  if (live) {
-    await state.update("bsp" + live.p.id + root, bsp);
-    if (target.request) await g.update("req" + live.p.id + pkg, target.request);
-    const { keep, dropped } = recentPackages(
-      g.get<string[]>("pkgs" + live.p.id, []),
-      pkg,
-    );
-    await g.update("pkgs" + live.p.id, keep);
-    // A package that drops off the list takes its request with it.
-    for (const old of dropped)
-      await g.update("req" + live.p.id + old, undefined);
-  }
   replace(x.c, undefined);
   ui.changes([
     {

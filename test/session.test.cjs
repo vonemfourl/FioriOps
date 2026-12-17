@@ -4,7 +4,15 @@ const { test } = require("node:test"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
-const { SapSession, fieldError, message, validate } = require("../out/session");
+const {
+  SapSession,
+  fieldError,
+  firstWait,
+  message,
+  validate,
+  MAX_REQUEST_MS,
+} = require("../out/session");
+const WRITE = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 test("sensitive exception suppressed and insecure URL rejected", () => {
   a.ok(!message(Error("Authorization: secret")).includes("secret"));
   a.throws(() => validate({ url: "http://localhost" }));
@@ -82,6 +90,26 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
       a.equal(q.headers.cookie, "sid=abc");
       a.equal(q.headers["x-csrf-token"], "xyz");
       if (q.url.includes("slow")) return;
+      // Four parts 400 ms apart: longer than the timeout, always progressing.
+      if (q.url.includes("trickle")) {
+        r.writeHead(200);
+        let n = 0;
+        const t = setInterval(() => {
+          r.write("x");
+          if (++n === 4) {
+            clearInterval(t);
+            r.end();
+          }
+        }, 400);
+        return;
+      }
+      // One part, then nothing.
+      if (q.url.includes("stall")) return r.writeHead(200).write("x");
+      // A write answered after 1.5 s, as SAP does for a large file.
+      if (q.url.includes("late")) {
+        q.resume();
+        return setTimeout(() => r.writeHead(200).end(), 1500);
+      }
       if (q.url.includes("deny")) return r.writeHead(403).end();
       r.end(
         q.url.includes("search")
@@ -114,6 +142,21 @@ test("loopback TLS authentication, cookies, token, discovery, packages, denial a
   await a.rejects(client.get("/deny"), /authorization/);
   await a.rejects(new SapSession(p, "").get("/"), /Authentication/);
   await a.rejects(client.get("/slow"), /timeout/);
+  // The timeout is the time without progress, not the whole transfer.
+  a.equal((await client.get("/trickle")).toString(), "xxxx");
+  await a.rejects(client.get("/stall"), /timeout/);
+  // A write waits longer for its answer, by its size.
+  const late = WRITE + "ZAPP%2Flate/content";
+  a.equal((await client.write("PUT", late, Buffer.alloc(600000))).status, 200);
+  await a.rejects(client.write("PUT", late, Buffer.from("x")), /timeout/);
+});
+test("the first wait grows with the bytes sent, up to five minutes", () => {
+  a.equal(firstWait(15000, 0), 15000);
+  a.equal(firstWait(15000, 262143), 15000);
+  a.equal(firstWait(15000, 262144), 25000);
+  a.equal(firstWait(15000, 2 * 1024 * 1024), 95000);
+  a.equal(firstWait(15000, 100 * 1024 * 1024), MAX_REQUEST_MS);
+  a.equal(MAX_REQUEST_MS, 300000);
 });
 test("redirect, sign-in page and proxy challenge: clear message, nothing followed or kept (loopback mock)", async (t) => {
   const { contentUrl, readFile } = require("../out/filestore"),

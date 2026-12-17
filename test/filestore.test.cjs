@@ -452,8 +452,11 @@ test("appFolder: webapp/ only when SAP holds a whole project, else the BSP's roo
   const f = fsx.appFolder;
   a.equal(f(["manifest.json", "Component.js"]), "");
   a.equal(f(["webapp/manifest.json", "package.json", "ui5.yaml"]), "webapp/");
-  // Both: the root manifest is the application the UI5 deployers wrote.
+  // Both: the root, for an import; a deployment refuses (twoCopies).
   a.equal(f(["manifest.json", "webapp/manifest.json"]), "");
+  a.ok(fsx.twoCopies(["manifest.json", "webapp/manifest.json"]));
+  a.ok(!fsx.twoCopies(["webapp/manifest.json", "ui5.yaml"]));
+  a.ok(!fsx.twoCopies(["manifest.json", "webapp/x.js"]));
   a.equal(f(["webapp/Component.js"]), "", "no manifest: the root");
   a.equal(f([]), "");
 });

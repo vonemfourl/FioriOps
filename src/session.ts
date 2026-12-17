@@ -284,6 +284,7 @@ export class SapSession {
     check(u.origin === this.p.url, "Blocked origin");
     u.searchParams.set("sap-client", this.p.client);
     return new Promise<Reply>((resolve, reject) => {
+      let progress = () => {};
       const req = request(
         u,
         {
@@ -354,6 +355,7 @@ export class SapSession {
           let size = 0;
           res
             .on("data", (chunk: Buffer) => {
+              progress();
               size += chunk.length;
               if (size > limit) req.destroy(Error("Size"));
               else chunks.push(chunk);
@@ -365,10 +367,24 @@ export class SapSession {
             );
         },
       );
-      const timer = setTimeout(() => req.destroy(Error("Timeout")), timeout);
+      // `timeout` is the time without progress: it starts again with every
+      // part of the answer, so a large file that keeps arriving is not cut
+      // off. A write gets more time for its size first, as SAP stores and
+      // converts the whole file before it answers. Nothing takes longer
+      // than MAX_REQUEST_MS.
+      const stop = () => req.destroy(Error("Timeout"));
+      let timer = setTimeout(stop, firstWait(timeout, payload?.length ?? 0));
+      const cap = setTimeout(stop, Math.max(MAX_REQUEST_MS, timeout));
+      progress = () => {
+        clearTimeout(timer);
+        timer = setTimeout(stop, timeout);
+      };
       if (payload) req.write(payload);
       req
-        .on("close", () => clearTimeout(timer))
+        .on("close", () => {
+          clearTimeout(timer);
+          clearTimeout(cap);
+        })
         .on("error", (e) =>
           reject(
             Error(
@@ -446,4 +462,16 @@ export function message(e: unknown) {
   )
     ? s
     : "Operation failed. Check profile, project, UI5 tooling and permissions.";
+}
+/** No request runs longer than this, however steadily it progresses. */
+export const MAX_REQUEST_MS = 300000;
+/**
+ * The wait for the first part of an answer: the profile's timeout, plus
+ * 10 s for every full 256 KiB sent, up to MAX_REQUEST_MS.
+ */
+export function firstWait(timeout: number, sent: number) {
+  return Math.min(
+    Math.max(MAX_REQUEST_MS, timeout),
+    timeout + Math.floor(sent / 262144) * 10000,
+  );
 }

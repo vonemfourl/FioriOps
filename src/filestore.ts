@@ -48,6 +48,19 @@ export function appFolder(files: readonly string[]) {
     ? APP_DIR
     : "";
 }
+/**
+ * Both: two copies (an earlier deployment wrote beside webapp/). Which one is
+ * the application is the owner's call, and FioriOps never deletes on SAP, so
+ * a deployment is refused before it reads or writes a file. An import still
+ * takes the root and lists webapp/manifest.json as not imported.
+ */
+export function twoCopies(files: readonly string[]) {
+  return (
+    files.includes("manifest.json") && files.includes(APP_DIR + "manifest.json")
+  );
+}
+export const TWO_COPIES =
+  "This BSP application holds the application twice: a manifest.json at its root and one in its webapp/ folder. Delete the copy you do not want on SAP (for example in SE80), then try again. FioriOps never deletes files on SAP.";
 
 export const PACKAGE_RE =
   /^(\$[A-Z0-9_]{1,29}|(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,30})$/;
@@ -253,6 +266,7 @@ export async function inventory(
   const listing = await list(s, bsp, advertised, isCancelled, limit);
   if (!listing)
     return { exists: false, index: {}, folders: [], dir: "", outside: [] };
+  ensure(!twoCopies(listing.files), TWO_COPIES);
   const dir = appFolder(listing.files);
   const files = listing.files.filter((f) => f.startsWith(dir));
   let total = 0;

@@ -42,7 +42,15 @@ const history = (ed) => ed.ctx.workspaceState.get("history", []);
 test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) => {
   const { ed, root, sap, seen, created, profile } = await setup(t);
   // System, source, BSP name, package, description; no request for $TMP.
-  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
   await ed.run("fdm.full", { label: "", root });
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   a.equal(history(ed)[0].result, "Verified");
@@ -68,7 +76,15 @@ test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) =>
 
 test("after a Simulation preview, the row Deploy asks for the system and deploys to SAP only what changed", async (t) => {
   const { ed, root, sap } = await setup(t);
-  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
   await ed.run("fdm.full", { label: "", root });
   a.equal(history(ed)[0].result, "Verified");
   // A practice run: the simulated ZAPP is empty, so every file is new there.
@@ -89,7 +105,14 @@ test("after a Simulation preview, the row Deploy asks for the system and deploys
   fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// edit\n");
   sap.log.length = 0;
   ed.asked.length = 0;
-  ed.answers.push("DEV 100", 0, "ZAPP", "Incremental", "Continue");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "Existing BSP application",
+    "ZAPP",
+    "Incremental",
+    "Continue",
+  );
   await ed.run("fdm.deploy", { label: "", root });
   a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
   a.ok(
@@ -109,6 +132,7 @@ test("live transport: Preview creates nothing; Full creates a request after the 
   ed.answers.push(
     "DEV 100",
     0,
+    "New BSP application",
     "ZAPP",
     "$(edit) Enter package name…",
     "ZDEMO",
@@ -155,6 +179,7 @@ test("live transport: a request created and then not used is reported", async (t
   ed.answers.push(
     "DEV 100",
     0,
+    "New BSP application",
     "ZAPP",
     "$(edit) Enter package name…",
     "ZDEMO",
@@ -193,7 +218,14 @@ test("a notification of the deploy flow reaches the user as one plain line", asy
       ts: Date.now(),
     },
   );
-  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+  );
   await ed.run("fdm.preview", { label: "", root });
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   const m = ed.messages.find((x) => / was imported from ZOTHER/.test(x.text));
@@ -207,6 +239,7 @@ test("live transport: a lock taken after the request was chosen stops the run be
   ed.answers.push(
     "DEV 100",
     0,
+    "New BSP application",
     "ZAPP",
     "$(edit) Enter package name…",
     "ZDEMO",
@@ -249,7 +282,15 @@ test("live transport: a lock taken after the request was chosen stops the run be
 
 /** Full to ZAPP in $TMP, so that a baseline exists. */
 async function first(ed, root) {
-  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
   await ed.run("fdm.full", { label: "", root });
   a.equal(history(ed)[0].result, "Verified");
   ed.messages.length = ed.log.length = 0;
@@ -289,6 +330,29 @@ test("live: an interrupted upload names the file and SAP's reason in the message
   const m = ed.messages.find((m) => m.level === "error").text;
   a.match(m, /^Upload interrupted\. The run stopped at Component\.js\./);
   a.match(m, /HTTP 500 Not today/);
+});
+
+test("live: an interrupted first deployment keeps its BSP, package and request for the next run", async (t) => {
+  const { ed, root, sap, profile } = await setup(t);
+  const write = sap.write;
+  sap.write = async () => ({ status: 500, headers: {}, body: Buffer.alloc(0) });
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  sap.write = write;
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(history(ed)[0].result, "Interrupted");
+  const st = ed.ctx.workspaceState;
+  a.equal(st.get("bsp" + profile.id + root), "ZAPP", "the BSP is proposed");
+  a.deepEqual(ed.ctx.globalState.get("pkgs" + profile.id), ["$TMP"]);
+  a.equal(st.get("sel" + root).bsp, "ZAPP", "row buttons reuse the target");
 });
 
 test("live: after pulling a teammate's change, Incremental goes on although their preload differs", async (t) => {
