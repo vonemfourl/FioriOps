@@ -103,12 +103,10 @@ function editing(c: Ctx, items: Pulled[]) {
   );
   return (file: string) => {
     const d = c.ui.document(file);
-    if (!d) return false;
+    if (d?.dirty) return "unsaved" as const;
     const was = seen.get(file);
-    return (
-      d.dirty ||
-      (was !== undefined && d.version !== undefined && d.version !== was)
-    );
+    if (was !== undefined && d?.version !== undefined && d.version !== was)
+      return "edited" as const;
   };
 }
 /** The text of the pull's confirmation: every path, and what is left out. */
@@ -197,7 +195,7 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
   if (c.preview !== pv) return;
   // Unsaved changes would be lost, or written back over the pulled file.
   const busy = editing(c, items);
-  const dirty = items.find((i) => busy(i.file));
+  const dirty = items.find((i) => busy(i.file) === "unsaved");
   ensure(
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),

@@ -134,28 +134,38 @@ async function held(file: string): Promise<Held> {
 }
 /**
  * Whether the file is as the user confirmed it: present or absent as then
- * and, when it existed, with the same raw bytes, and not unsaved in an
- * editor (`busy`).
+ * and, when it existed, with the same raw bytes, and not held by an editor
+ * (`busy`).
  */
 async function unchanged(
   t: Local,
   rel: string,
   expected: boolean | { exists: boolean; held?: Held } | undefined,
-  busy?: (file: string) => boolean,
+  busy?: Busy,
 ) {
   if (expected === undefined) return;
   const want = typeof expected === "boolean" ? { exists: expected } : expected;
   const changed = "Local files changed since the confirmation: " + shown(rel);
   if (t.exists !== want.exists) throw new LocalChanged(changed);
   if (want.held && t.exists) {
-    const now = await held(t.file);
+    const now = await held(t.file).catch((e) => {
+      // Deleted since inspect() looked: changed too.
+      throw code(e) === "ENOENT" ? new LocalChanged(changed) : e;
+    });
     if (now.sha !== want.held.sha || now.size !== want.held.size)
       throw new LocalChanged(changed);
   }
-  if (busy?.(t.file))
+  const b = busy?.(t.file);
+  if (b === "unsaved")
     throw new LocalChanged("Save or revert your changes first: " + shown(rel));
+  if (b) throw new LocalChanged(changed);
 }
 
+/**
+ * An editor's hold on a local file: "unsaved" changes, "edited" since the
+ * confirmation listed it (saved or undone), or undefined: none.
+ */
+export type Busy = (file: string) => "unsaved" | "edited" | undefined;
 /** The file system calls of a write; replaced in tests to make one fail. */
 export type Io = Pick<typeof fs, "mkdir" | "writeFile" | "rename"> &
   Partial<Pick<typeof fs, "chmod">>;
@@ -176,10 +186,14 @@ export async function replace(
   bytes: Buffer,
   expected?: boolean | { exists: boolean; held?: Held },
   io: Io = fs,
-  busy?: (file: string) => boolean,
+  busy?: Busy,
 ) {
   const t = await inspect(root, rel);
-  await unchanged(t, rel, expected, busy);
+  try {
+    await unchanged(t, rel, expected, busy);
+  } catch (e) {
+    throw wrap("read", rel, e);
+  }
   const made: string[] = [];
   // A leftover is skipped by the planner like every other dot file.
   const tmp = path.join(
@@ -355,7 +369,7 @@ export async function write(
   root: string,
   items: Pulled[],
   io: Io = fs,
-  busy?: (file: string) => boolean,
+  busy?: Busy,
 ) {
   const written: string[] = [];
   for (const i of items)

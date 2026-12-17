@@ -23,7 +23,8 @@ A developer pulls `Component.js` from SAP. While the confirmation is open, the e
 
 - A save between the last check and the rename itself: the remaining window is the time between reading the file once more and `rename()`, microseconds on a local disk. A save in that window is overwritten. No portable file API closes it.
 - On Windows `O_NOFOLLOW` does not exist; the check that the file is no link rests on `lstat` there, as for every other pull check.
-- A clean open document whose edit was undone during the question also stops the pull (its version changed). Safe, and the next pull works.
+- A clean open document whose edit was undone during the question also stops the pull (its version changed), reported as changed since the confirmation. Safe, and the next pull works.
+- Each listed local file is read whole to hash it, before the question and before its rename; a very large local file at a pulled path costs that memory.
 
 ## Requirements
 
@@ -37,5 +38,5 @@ A developer pulls `Component.js` from SAP. While the confirmation is open, the e
 
 ## Success Criteria
 
-- The probe `review-pull-matrix.cjs --assert` of the review passes (five cases).
+- The `node:test` cases named "pull …" in `test/commands.test.cjs` and the local-save cases in `test/pull.test.cjs` pass; they fail at 0.3.4. (The review's external probe `review-pull-matrix.cjs --assert` also passes; it is not kept in the repository.)
 - `bash factory/checks.sh` passes.

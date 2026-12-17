@@ -740,8 +740,13 @@ test("Deploy from a preview uses the preview's build; a local edit builds again 
  * A preview of ZREVIEW whose baseline is the local build and where SAP holds
  * `sap` (name → text) instead: those files are conflicts that can be pulled.
  */
-async function conflicts(sap) {
+async function conflicts(sap, local = {}) {
   const { ws, root } = workspace();
+  for (const [n, text] of Object.entries(local)) {
+    const f = path.join(root, "webapp", ...n.split("/"));
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, text);
+  }
   const ed = editor(ws);
   const st = ed.ctx.workspaceState;
   const { files } = await prepare(root, "webapp");
@@ -870,6 +875,7 @@ test("pull: an editor that changed the file during the confirmation, saved or no
   const file = path.join(c.root, "webapp", "Component.js");
   const before = fs.readFileSync(file, "utf8");
   // Open and clean at the question; edited and undone while it is open.
+  const base = c.st.get(key(target, c.root));
   const doc = { uri: Uri.file(file), isDirty: false, version: 1 };
   c.ed.vscode.workspace.textDocuments.push(doc);
   c.ed.answers.push(() => ((doc.version = 3), "Continue"));
@@ -877,9 +883,12 @@ test("pull: an editor that changed the file during the confirmation, saved or no
   a.equal(fs.readFileSync(file, "utf8"), before);
   a.ok(
     c.ed.messages.some((m) =>
-      /^Pulled 0 of 1 file\. Save or revert your changes first/.test(m.text),
+      /^Pulled 0 of 1 file\. Local files changed since the confirmation: webapp\/Component\.js\. It was not overwritten\.$/.test(
+        m.text,
+      ),
     ),
   );
+  a.deepEqual(c.st.get(key(target, c.root)), base, "the baseline stays");
 });
 
 test("pull: a link put in place of the file during the confirmation is refused; nothing outside is written", async (t) => {
@@ -917,4 +926,39 @@ test("pull: SAP changed since the preview: the confirmation says so and the curr
   a.match(q.detail, /SAP changed again since this preview: Component\.js/);
   a.equal(fs.readFileSync(file, "utf8"), "// SAP 2\n");
   a.equal(c.st.get(key(target, c.root)).index["Component.js"], digest(now));
+});
+
+test("pull of all conflicts: a save of the middle file keeps it and the file after it", async () => {
+  const c = await conflicts(
+    {
+      "Component.js": "// sap component\n",
+      "i18n/i18n.properties": "title=SAP\n",
+      "manifest.json": '{"sap.app":{"id":"demo.app","title":"SAP"}}\n',
+    },
+    { "i18n/i18n.properties": "title=Here\n" },
+  );
+  const web = path.join(c.root, "webapp");
+  const names = c.group.children.map((r) => r.label);
+  a.equal(names.length, 3);
+  const middle = path.join(web, ...names[1].split("/"));
+  const last = path.join(web, ...names[2].split("/"));
+  const lastBefore = fs.readFileSync(last, "utf8");
+  c.ed.messages.length = 0;
+  c.ed.answers.push(
+    () => (fs.writeFileSync(middle, "newer here\n"), "Continue"),
+  );
+  await c.ed.run("fdm.pullConflicts", c.group);
+  a.equal(fs.readFileSync(middle, "utf8"), "newer here\n");
+  a.equal(fs.readFileSync(last, "utf8"), lastBefore);
+  const base = c.st.get(key(target, c.root));
+  a.equal(base.index[names[1]], c.index[names[1]]);
+  a.equal(base.index[names[2]], c.index[names[2]]);
+  a.notEqual(base.index[names[0]], c.index[names[0]]);
+  a.ok(
+    c.ed.messages.some(
+      (m) =>
+        m.text.startsWith("Pulled 1 of 3 files. Local files changed") &&
+        m.text.endsWith("It was not overwritten, nor was the file after it."),
+    ),
+  );
 });

@@ -996,7 +996,7 @@ test("a local save after the confirmation stops the write: same length, line end
     },
   };
   const seen = [];
-  const busy = (f) => (seen.push(f), dirty);
+  const busy = (f) => (seen.push(f), dirty ? "unsaved" : undefined);
   const e = (await pull.write(root, [item], typing, busy)).error;
   a.match(e.message, /^Save or revert your changes first: webapp\/a\.js$/);
   a.ok(e instanceof pull.LocalChanged);
@@ -1030,5 +1030,25 @@ test("several files: a local save of the second keeps it and its baseline entry;
   a.deepEqual(pull.patched(base, items, r.written, new Set()).index, {
     "a.js": digest(Buffer.from("sap a.js")),
     "b.js": "old b",
+  });
+});
+
+test("several files: a local save of the middle one keeps it and every later file, on disk and in the baseline", async (t) => {
+  const { root, web } = project(t, { "a.js": "1", "b.js": "2", "c.js": "3" });
+  const names = ["a.js", "b.js", "c.js"];
+  const base = { index: { "a.js": "A", "b.js": "B", "c.js": "C" }, build: "" };
+  const items = await pull.collect(root, names, {}, async (n) =>
+    Buffer.from("sap " + n),
+  );
+  fs.unlinkSync(path.join(web, "b.js"));
+  const r = await pull.write(root, items);
+  a.deepEqual(r.written, ["a.js"]);
+  a.ok(r.error instanceof pull.LocalChanged, "a deleted file is a change");
+  a.equal(fs.existsSync(path.join(web, "b.js")), false);
+  a.equal(fs.readFileSync(path.join(web, "c.js"), "utf8"), "3");
+  a.deepEqual(pull.patched(base, items, r.written, new Set()).index, {
+    "a.js": digest(Buffer.from("sap a.js")),
+    "b.js": "B",
+    "c.js": "C",
   });
 });
