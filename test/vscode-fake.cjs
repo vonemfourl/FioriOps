@@ -88,7 +88,8 @@ function editor(folder, global = new Memento()) {
     cancel = {},
     messages = [],
     log = [],
-    trees = {};
+    trees = {},
+    watchers = [];
   const answer = (kind, title, items) => {
     asked.push({ kind, title });
     if (!answers.length)
@@ -119,7 +120,7 @@ function editor(folder, global = new Memento()) {
     },
     showQuickPick: async (items, opts = {}) => {
       const list = await items;
-      const a = answer("pick", opts.title ?? "", list);
+      const a = await answer("pick", opts.title ?? "", list);
       if (a === undefined) return undefined;
       if (typeof a === "number") return list[a];
       const hit = list.find((x) => (typeof x === "string" ? x : x.label) === a);
@@ -187,6 +188,18 @@ function editor(folder, global = new Memento()) {
           .filter((p) => p.endsWith("/" + want))
           .map((p) => Uri.file(p));
       },
+      // The pattern is not matched: every event reaches every watcher.
+      createFileSystemWatcher: () => {
+        const w = { create: [], change: [], delete: [] };
+        watchers.push(w);
+        const on = (k) => (f) => (w[k].push(f), { dispose() {} });
+        return {
+          onDidCreate: on("create"),
+          onDidChange: on("change"),
+          onDidDelete: on("delete"),
+          dispose() {},
+        };
+      },
       registerTextDocumentContentProvider: (scheme, p) => {
         providers[scheme] = p;
         return { dispose() {} };
@@ -241,6 +254,10 @@ function editor(folder, global = new Memento()) {
       m.click(button);
       await new Promise((r) => setImmediate(r));
       await this.idle();
+    },
+    /** Tell the file watchers that `file` was created, changed or deleted. */
+    touch(kind, file) {
+      for (const w of watchers) for (const f of w[kind]) f(Uri.file(file));
     },
     rows(view = "fdm2") {
       return trees[view].getChildren();

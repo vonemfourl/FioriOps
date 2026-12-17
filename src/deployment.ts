@@ -156,6 +156,8 @@ export type Ctx = {
   told: Set<string>;
   /** Each connection's application list, for the import picker. */
   apps: Catalogue;
+  /** The rows and count of the preview on screen, for a local edit undone. */
+  planned?: { root: string; rows: Row[]; count: number };
 };
 /**
  * One run: a transport request created during it, if any, and SAP's
@@ -1202,6 +1204,7 @@ function showPlan(x: Planned) {
   counts.set(root, p.upload.length + (p.full ? 0 : p.conflicts.length));
   if (p.conflicts.length && !p.full) conflicted.add(root);
   else conflicted.delete(root);
+  x.c.planned = { root, rows, count: counts.get(root)! };
   ui.focus();
   const upToDate = bsp + " is up to date with your " + local + ".";
   return { where, summary, blocked, id, upToDate };

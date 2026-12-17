@@ -300,3 +300,30 @@ test("small helpers", () => {
     root: "/r",
   });
 });
+
+test("localChanges: changed, new and deleted since the baseline; the preload and line endings do not count", () => {
+  const { digest } = require("../out/build");
+  const { localChanges, sameFiles } = require("../out/flow");
+  const files = new Map([
+    ["Component.js", Buffer.from("a\r\nb\r\n")],
+    ["view/Main.view.xml", Buffer.from("<v/>")],
+    ["util.js", Buffer.from("new")],
+    ["Component-preload.js", Buffer.from("x")],
+  ]);
+  const base = {
+    "Component.js": digest(Buffer.from("a\nb\n")),
+    "view/Main.view.xml": digest(Buffer.from("<old/>")),
+    "gone.js": digest(Buffer.from("g")),
+    "Component-preload.js": "other",
+  };
+  a.deepEqual(localChanges(files, base), {
+    added: ["util.js"],
+    modified: ["view/Main.view.xml"],
+    deleted: ["gone.js"],
+  });
+  const other = new Map(files);
+  other.set("Component-preload.js", Buffer.from("y"));
+  a.ok(sameFiles(files, other, "Component-preload.js"));
+  other.delete("util.js");
+  a.ok(!sameFiles(files, other, "Component-preload.js"));
+});

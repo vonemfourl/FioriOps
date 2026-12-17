@@ -3,6 +3,7 @@
 ## 0.3.3 • unreleased
 
 - **Deploy exactly what you previewed.** The **Deploy … files** button of a preview now uploads only if nothing changed since the preview: not on SAP, not in your project, not the target, source or build. Otherwise nothing is sent and you are asked to review again. Before, a first deployment to an existing application could overwrite a colleague's change made after the preview.
+- **Changes to Deploy follows your edits.** Saving, creating or deleting a file in `webapp/` updates the view within a second: the files changed since the last deployment are listed, and a preview on screen is marked out of date. Local files only: no build, no request to SAP. Tested in the test editor with Simulation.
 - **Checks before anything is written.** Empty files and files too large to read back are named before the first upload, and nothing is sent.
 - **Transport requests are chosen after the plan.** A preview, a plan with conflicts or a plan with nothing to upload never creates a request. A request created for a deployment that then stops is reported as empty.
 - **A more accurate Changes to Deploy.** A file changed only on SAP is listed only under Conflicts. A file deleted on both sides is no longer listed as kept on SAP. An application that already matches SAP uploads nothing, `Component-preload.js` included.

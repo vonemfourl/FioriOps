@@ -44,9 +44,10 @@ async function setup() {
     { label: BSP, description: "Review app", pkg: "$TMP" },
   ]);
   await st.update(remoteKey, remote);
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;
-  return { ed, root, st };
+  return { ed, root, st, api };
 }
 
 /** The answers of a first Preview: Simulation, source files, $TMP, ZREVIEW. */
@@ -403,4 +404,124 @@ test("Compare with SAP shows SAP's text beside the local file; Open opens the fi
     [["vscode.open", path.join(root, "webapp", "Component.js")]],
   );
   golden("sim-compare", trace(ed, root));
+});
+
+/** Past the watcher's pause, and its update finished. */
+async function settled(api) {
+  await new Promise((r) => setTimeout(r, 450));
+  await api.edits();
+}
+const labels = (ed) =>
+  ed
+    .rows()
+    .flatMap((r) => [
+      r.label,
+      ...(r.children ?? []).map((c) => "  " + c.label + " · " + c.description),
+    ]);
+
+test("after a deployment, local edits show in Changes to Deploy at once, without SAP", async () => {
+  const { ed, root, st, api } = await setup();
+  const web = (n) => path.join(root, "webapp", n);
+  fs.writeFileSync(web("util.js"), "sap.ui.define([], function () {});\n");
+  await preview(ed, root);
+  ed.answers.push("Continue");
+  await ed.run(deployRow(ed).command, ...deployRow(ed).args);
+  a.equal(st.get("history")[0].result, "Verified");
+  const remote = JSON.stringify(st.get(remoteKey)),
+    asked = ed.asked.length;
+  fs.appendFileSync(web("Component.js"), "\n// edited\n");
+  ed.touch("change", web("Component.js"));
+  fs.writeFileSync(web("extra.js"), "sap.ui.define([], function () {});\n");
+  ed.touch("create", web("extra.js"));
+  await settled(api);
+  a.deepEqual(labels(ed), [
+    "2 files changed since the last deployment",
+    "Changed locally (2)",
+    "  Component.js · changed",
+    "  extra.js · new",
+  ]);
+  const head = ed.rows()[0];
+  a.equal(
+    head.command,
+    "fdm.preview",
+    "SAP was not asked: it offers a preview",
+  );
+  a.equal(head.args[0].root, root);
+  // Deleting a deployed file: listed, and it stays on SAP.
+  fs.rmSync(web("util.js"));
+  ed.touch("delete", web("util.js"));
+  await settled(api);
+  a.deepEqual(labels(ed), [
+    "3 files changed since the last deployment",
+    "Changed locally (3)",
+    "  Component.js · changed",
+    "  extra.js · new",
+    "  util.js · deleted here, stays on SAP",
+  ]);
+  // Undone: nothing changed since the deployment.
+  fs.copyFileSync(
+    path.resolve("test/freestyle/webapp/Component.js"),
+    web("Component.js"),
+  );
+  fs.rmSync(web("extra.js"));
+  fs.writeFileSync(web("util.js"), "sap.ui.define([], function () {});\n");
+  ed.touch("change", web("Component.js"));
+  ed.touch("delete", web("extra.js"));
+  ed.touch("create", web("util.js"));
+  await settled(api);
+  a.deepEqual(labels(ed), ["No local changes since the last deployment"]);
+  a.equal(ed.asked.length, asked, "no question was asked");
+  a.equal(JSON.stringify(st.get(remoteKey)), remote, "SAP was not touched");
+  a.equal(st.get("history").length, 1);
+});
+
+test("an edit after a preview marks it out of date; undoing the edit brings its Deploy back", async () => {
+  const { ed, root, st, api } = await setup();
+  await preview(ed, root);
+  const before = JSON.stringify(ed.rows());
+  const file = path.join(root, "webapp", "Component.js"),
+    original = fs.readFileSync(file);
+  fs.appendFileSync(file, "\n// edited\n");
+  ed.touch("change", file);
+  await settled(api);
+  a.equal(
+    ed.rows()[0].description,
+    "the preview is out of date · preview again",
+  );
+  a.equal(ed.rows()[0].command, "fdm.preview");
+  a.ok(!deployRow(ed), "no Deploy button for a plan that no longer holds");
+  fs.writeFileSync(file, original);
+  ed.touch("change", file);
+  await settled(api);
+  a.equal(JSON.stringify(ed.rows()), before, "the preview's rows are back");
+  ed.answers.push("Continue");
+  await ed.run(deployRow(ed).command, ...deployRow(ed).args);
+  a.equal(st.get("history")[0].result, "Verified");
+});
+
+test("a file event during a command waits for its end", async () => {
+  const { ed, root, api } = await setup();
+  const file = path.join(root, "webapp", "Component.js");
+  let during;
+  // Fired while the preview asks its questions; the file itself is unchanged.
+  ed.answers.push("Simulation", 0, "$TMP", async () => {
+    ed.touch("change", file);
+    await new Promise((r) => setTimeout(r, 600));
+    during = JSON.stringify(ed.rows());
+    return BSP;
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(during, "[]", "the view did not change while the command ran");
+  await settled(api);
+  a.ok(deployRow(ed), "afterwards the preview's rows stand");
+});
+
+test("without a deployment from this workspace an edit only offers a preview", async () => {
+  const { ed, root, api } = await setup();
+  const file = path.join(root, "webapp", "Component.js");
+  fs.appendFileSync(file, "\n// edited\n");
+  ed.touch("change", file);
+  await settled(api);
+  a.deepEqual(labels(ed), ["Local files changed"]);
+  a.equal(ed.rows()[0].command, "fdm.preview");
 });

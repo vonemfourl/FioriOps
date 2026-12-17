@@ -226,3 +226,21 @@ test("README: non-affiliation note and current command names", () => {
     "fdm.pullFile",
   ]);
 });
+
+test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
+  const imports = [
+    ...read("src/local.ts").matchAll(/import \{([^}]*)\} from "\.\/(\w+)"/g),
+  ].map((m) => [
+    m[2],
+    m[1]
+      .split(",")
+      .map((s) => s.trim())
+      .sort(),
+  ]);
+  a.deepEqual(imports, [
+    ["build", ["isText", "snapshot"]],
+    ["core", ["Base", "key"]],
+    ["deployment", ["Ctx", "Selection", "history"]],
+    ["flow", ["localChanges", "localRows", "preloadName", "sameFiles"]],
+  ]);
+});

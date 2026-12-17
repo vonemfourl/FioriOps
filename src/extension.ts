@@ -1,5 +1,5 @@
 import * as v from "vscode";
-import { dirname } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { realpath } from "node:fs/promises";
 import { check, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
@@ -17,6 +17,7 @@ import {
 import { Ui, cancel } from "./ui";
 import { diff, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
+import { localEdit } from "./local";
 import {
   choose,
   deepDiagnostics,
@@ -203,6 +204,65 @@ function editorUi(o: {
       fail(prefix ? new Error(prefix + shown(e), { cause: e }) : e),
   };
 }
+/**
+ * Files created, changed or deleted in an application's webapp/ update
+ * Changes to Deploy from local files alone, after a short pause. While a
+ * command runs it owns the view: the update waits for its end.
+ */
+function watchEdits(
+  ctx: v.ExtensionContext,
+  cx: Ctx,
+  views: View[],
+  busy: () => boolean,
+) {
+  const edited = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined,
+    last: Promise<void> = Promise.resolve(),
+    flushing = false;
+  const inside = (root: string, f: string) => {
+    const r = relative(join(root, "webapp"), f);
+    return r !== "" && !r.startsWith("..") && !isAbsolute(r);
+  };
+  async function apply() {
+    while (edited.size && !busy()) {
+      const paths = [...edited];
+      edited.clear();
+      for (const root of await projects())
+        if (paths.some((f) => inside(root, f)))
+          await localEdit(cx, root, () => !busy());
+    }
+    if (!busy()) await showRows(cx, views);
+  }
+  const flush = () => {
+    if (flushing || busy() || !v.workspace.isTrusted || !edited.size)
+      return last;
+    flushing = true;
+    last = apply()
+      .catch(() => undefined)
+      .finally(() => {
+        flushing = false;
+        // Edits that arrived during the last step.
+        if (edited.size) timer = setTimeout(() => void flush(), 400);
+      });
+    return last;
+  };
+  const edit = (u: v.Uri) => {
+    if (u.scheme !== "file" || /[\\/](node_modules|\.git)[\\/]/.test(u.fsPath))
+      return;
+    edited.add(u.fsPath);
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), 400);
+  };
+  const watcher = v.workspace.createFileSystemWatcher("**/webapp/**");
+  ctx.subscriptions.push(
+    watcher,
+    watcher.onDidCreate(edit),
+    watcher.onDidChange(edit),
+    watcher.onDidDelete(edit),
+    { dispose: () => clearTimeout(timer) },
+  );
+  return { flush, settled: () => last };
+}
 /** The Applications, Connections and History views. */
 async function showRows(c: Ctx, views: View[]) {
   const { state, g, counts, conflicted } = c;
@@ -372,19 +432,21 @@ function failure(output: v.OutputChannel) {
     void w.showErrorMessage(msg);
   };
 }
+/** Applications, Connections, Changes to Deploy and History. */
+function treeViews(ctx: v.ExtensionContext) {
+  return ["Applications", "Connections", "Changes", "History"].map((_, i) => {
+    const view = new View();
+    ctx.subscriptions.push(
+      view.event,
+      w.registerTreeDataProvider("fdm" + i, view),
+    );
+    return view;
+  });
+}
 export function activate(ctx: v.ExtensionContext) {
   const output = w.createOutputChannel("FioriOps");
   ctx.subscriptions.push(output);
-  const views = ["Applications", "Connections", "Changes", "History"].map(
-    (_, i) => {
-      const view = new View();
-      ctx.subscriptions.push(
-        view.event,
-        w.registerTreeDataProvider("fdm" + i, view),
-      );
-      return view;
-    },
-  );
+  const views = treeViews(ctx);
   const state = ctx.workspaceState,
     g = ctx.globalState;
   const profiles = () => g.get<Profile[]>("connections", []);
@@ -430,6 +492,7 @@ export function activate(ctx: v.ExtensionContext) {
     apps: new Map(),
   };
   const refresh = () => showRows(cx, views);
+  const edits = watchEdits(ctx, cx, views, () => busy);
   async function run(op: string, arg?: Row) {
     if (op === "logs") return output.show();
     if (op === "refresh") return refresh();
@@ -480,6 +543,7 @@ export function activate(ctx: v.ExtensionContext) {
           if (lock) {
             busy = false;
             await refresh();
+            void edits.flush();
           }
         }
       }),
@@ -504,6 +568,7 @@ export function activate(ctx: v.ExtensionContext) {
         } finally {
           busy = false;
           await refresh();
+          void edits.flush();
         }
       }),
     );
@@ -518,6 +583,7 @@ export function activate(ctx: v.ExtensionContext) {
           },
           profiles,
           history,
+          edits: edits.settled,
         }
       : {}),
   };

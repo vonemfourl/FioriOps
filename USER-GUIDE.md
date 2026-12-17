@@ -52,6 +52,14 @@ FioriOps never releases a transport request. After the first deployment, check i
 | Unchanged | Files that are the same on both sides now, including files you changed that SAP already has |
 | Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed |
 
+**Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/`, the view updates within a second, without asking SAP:
+
+- After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment.
+- After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
+- Before the first deployment from this workspace, and for build files (`dist`), the row only says that local files changed: run a preview to compare with SAP.
+
+Deleted files are listed but never deleted on SAP. `Component-preload.js` is rebuilt by the preview. Only a preview checks SAP, so changes made there by others show up at the next preview.
+
 Select **Deploy … files** in the message or in **Changes to Deploy** to deploy exactly what the preview listed. If anything changed since the preview (a file on SAP, a local file, the target, the source or the build), FioriOps uploads nothing and says "The deployment plan changed. Review the files again." Nothing is uploaded until you confirm the summary.
 
 ### Full or incremental

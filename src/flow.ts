@@ -2,7 +2,7 @@
 // run uses, the review record of a preview, the rows of Changes to Deploy and
 // what the log and the dialogs say. src/extension.ts asks and shows; this
 // module only computes, so every branch runs under node --test.
-import { Files, isText } from "./build";
+import { Files, digests, isText } from "./build";
 import type { DeployConfig, Source } from "./config";
 import { Base, Index, Review, plan } from "./core";
 import { printable } from "./names";
@@ -495,4 +495,125 @@ export function cancelRows(
       true,
     ),
   ];
+}
+
+/** What changed in webapp/ since a baseline, read locally: no build, no SAP. */
+export function localChanges(files: Files, base: Index) {
+  const now = digests(files);
+  const added: string[] = [],
+    modified: string[] = [],
+    deleted: string[] = [];
+  for (const [n, d] of Object.entries(now))
+    if (n === preloadName) continue;
+    else if (!Object.hasOwn(base, n)) added.push(n);
+    else if (base[n] !== d) modified.push(n);
+  for (const n of Object.keys(base))
+    if (n !== preloadName && !Object.hasOwn(now, n)) deleted.push(n);
+  return { added, modified, deleted };
+}
+
+/**
+ * Changes to Deploy after a local edit: the files changed since the last
+ * deployment, and the conflicts the preview on screen found, if any. SAP was
+ * not asked, so the first row offers a preview, never a deployment.
+ */
+export function localRows(x: {
+  root: string;
+  bsp: string;
+  /** Compared with the last deployment, or with SAP as the preview read it. */
+  since: "deployment" | "preview";
+  changes: ReturnType<typeof localChanges>;
+  /** A preview was on screen and the local files no longer match it. */
+  stale: boolean;
+  conflicts: string[];
+  /** Whether a conflict compares as text. */
+  text: (name: string) => boolean;
+  open: (path: string) => unknown;
+}) {
+  const { root, changes: ch } = x;
+  const n = ch.added.length + ch.modified.length + ch.deleted.length;
+  const preview = { command: "fdm.preview", args: [{ label: "", root }] };
+  const head: Row = n
+    ? {
+        label:
+          plural(n, "file") +
+          (x.since === "deployment"
+            ? " changed since the last deployment"
+            : " differ from SAP as the preview read it"),
+        description: x.stale
+          ? "the preview is out of date · preview again"
+          : "not checked with SAP · preview to plan",
+        tooltip:
+          "Read from webapp/ only. Click to preview: it compares with SAP and rebuilds Component-preload.js.",
+        icon: "edit",
+        ...preview,
+      }
+    : {
+        label:
+          x.since === "deployment"
+            ? "No local changes since the last deployment"
+            : "Same as SAP as the preview read it",
+        description: x.stale
+          ? "the preview is out of date · preview again"
+          : x.bsp + " · not checked with SAP",
+        icon: "pass",
+        ...(x.stale ? preview : {}),
+      };
+  const file = (name: string, note: string, icon: string, open: boolean) => ({
+    label: name,
+    description: note,
+    icon,
+    root,
+    file: name,
+    ...(open
+      ? {
+          command: "vscode.open",
+          args: [x.open(root + "/webapp/" + name)],
+        }
+      : {}),
+  });
+  return [
+    head,
+    ...group(
+      root,
+      "Changed locally",
+      [
+        ...ch.modified.map((m) => file(m, "changed", "diff-modified", true)),
+        ...ch.added.map((m) => file(m, "new", "diff-added", true)),
+        ...ch.deleted.map((m) =>
+          file(m, "deleted here, stays on SAP", "diff-removed", false),
+        ),
+      ].sort((a, b) => a.label.localeCompare(b.label)),
+      "edit",
+      true,
+    ),
+    ...group(
+      root,
+      "Changed on SAP at the preview",
+      x.conflicts.map((m): Row => ({
+        label: m,
+        description: "changed on SAP since your last deployment",
+        icon: "warning",
+        root,
+        file: m,
+        context: "file",
+        ...(x.text(m) ? { command: "fdm.diff" } : {}),
+      })),
+      "warning",
+      true,
+    ),
+  ];
+}
+
+/** The same names and contents, leaving out `skip`. */
+export function sameFiles(a: Files, b: Files, skip: string) {
+  const x = digests(a),
+    y = digests(b);
+  delete x[skip];
+  delete y[skip];
+  const names = Object.keys(x);
+  return (
+    names.length === Object.keys(y).length &&
+    names.every((n) => Object.hasOwn(y, n) && x[n] === y[n])
+  );
 }
