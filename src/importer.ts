@@ -22,7 +22,7 @@ import {
   UNSAFE_NAME,
   housekeeping,
   printable,
-  refuseToolNames,
+  toolName,
 } from "./names";
 
 // Also with spaces before the extension ("NUL .txt"), as Windows reads them.
@@ -61,6 +61,11 @@ export type ImportResult = {
   generated: string[];
   /** SAP repository settings files that were left on SAP, not imported. */
   skipped: string[];
+  /**
+   * Names that local tools read as configuration or code (toolName()):
+   * left on SAP, neither read nor written.
+   */
+  tools: string[];
   /** True when the BSP looks like build output rather than sources. */
   built: boolean;
 };
@@ -93,9 +98,10 @@ export async function importBsp(
   ensure(listing, "BSP application not found");
   // Every name is judged before the first folder is created.
   const skipped = listing.files.filter(housekeeping),
-    files = listing.files.filter((f) => !housekeeping(f));
-  ensure(files.length, "BSP application has no files");
-  refuseToolNames(files);
+    rest = listing.files.filter((f) => !housekeeping(f)),
+    tools = rest.filter(toolName),
+    files = rest.filter((f) => !toolName(f));
+  ensure(rest.length, "BSP application has no files");
   files.forEach(localSafe);
   const lower = new Set<string>();
   for (const f of files) {
@@ -185,6 +191,7 @@ export async function importBsp(
     id,
     generated,
     skipped,
+    tools,
     built,
   };
 }

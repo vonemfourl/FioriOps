@@ -44,13 +44,13 @@ FioriOps never releases a transport request. After the first deployment, check i
 
 **Changes to Deploy** groups the files of the last preview:
 
-| Group | Meaning |
-| --- | --- |
-| Upload | New or different files that will be uploaded |
-| Conflicts | Files that were changed on SAP since your last deployment. They are not uploaded unless you deploy Full |
-| Kept on SAP | Files that exist only on SAP. They are never deleted |
-| Unchanged | Files that are the same on both sides now, including files you changed that SAP already has |
-| Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed |
+| Group         | Meaning                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| Upload        | New or different files that will be uploaded                                                            |
+| Conflicts     | Files that were changed on SAP since your last deployment. They are not uploaded unless you deploy Full |
+| Kept on SAP   | Files that exist only on SAP. They are never deleted                                                    |
+| Unchanged     | Files that are the same on both sides now, including files you changed that SAP already has             |
+| Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed     |
 
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/`, the view updates within a second, without asking SAP:
 
@@ -99,9 +99,9 @@ The **History** view lists every deployment with its result. **Show Deployment H
 
 ## Source files or build files
 
-| Choice | What is deployed | Use it for |
-| --- | --- | --- |
-| **Source files (webapp/)** | The files in `webapp/` and the generated `Component-preload.js` | JavaScript applications |
+| Choice                                | What is deployed                                                                                               | Use it for                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Source files (webapp/)**            | The files in `webapp/` and the generated `Component-preload.js`                                                | JavaScript applications                                      |
 | **Build files (output of ui5 build)** | The result of your project's `ui5 build`: minified files, readable `-dbg.js` copies and `Component-preload.js` | TypeScript applications and projects with custom build tasks |
 
 FioriOps remembers your choice for each application. To change it, run **Deploy…** from the title of the **Applications** view. To set it for the whole team, add `"source": "webapp"` or `"source": "dist"` to `fdm.config.json`.
@@ -209,13 +209,15 @@ Some files can run code or change settings on your computer when a folder is ope
 
 - names that start with a dot, such as `.git` or `.vscode`
 - `node_modules`, `package.json` and `ui5*.yaml`
+- `tsconfig.json` and `jsconfig.json`
 - tool configuration such as `eslint.config.js` and other `*.config.js` files
 - a second `manifest.json` in a folder named `webapp`
-- names that are not valid on Windows, differ only in upper and lower case, or contain invisible characters
 
-If an application contains such a file, the import stops and names up to three of them. Remove or rename the files on SAP, or export the application with another tool. Settings files of SAP's own repository tools (`.Ui5Repository…`) do not stop an import. They stay on SAP.
+An import leaves such files on SAP and lists them in the log under **Not imported**; the rest of the application is imported. **Pull All Conflicting Files from SAP** leaves them out in the same way and lists them under **Not pulled**; compare them with **Compare with SAP** instead. Settings files of SAP's own repository tools (`.Ui5Repository…`) also stay on SAP.
 
-A deployment does upload `*.config.js` modules, because they can be part of an application. Rename them if you want to import the application later.
+Names that are not valid on Windows, differ only in upper and lower case, or contain invisible characters stop the import, which names up to three of them. Remove or rename the files on SAP, or export the application with another tool.
+
+A deployment does upload `*.config.js` modules, because they can be part of an application; a later import leaves them on SAP. It does not upload `tsconfig.json` or `jsconfig.json`.
 
 ## Project settings: fdm.config.json
 
@@ -232,20 +234,20 @@ Place the optional file `fdm.config.json` next to `ui5.yaml` and commit it, so t
 }
 ```
 
-| Setting | Values | Purpose |
-| --- | --- | --- |
-| `bsp` | Up to 15 letters, digits or underscores, optionally after a `/NAMESPACE/` | Suggested BSP application |
-| `package` | ABAP package or `$TMP` | Suggested package for a new application |
-| `description` | 1 to 60 characters | Suggested description for a new application |
-| `client` | Three digits in quotes | Lists connections with this client first |
-| `language` | Two letters | Reserved for later use |
-| `source` | `"webapp"` or `"dist"` | Deploys source files or build files without asking |
-| `exclude` | List of patterns | Files that are not deployed and not bundled |
-| `preloadExclude` | List of patterns | Files that are deployed but not bundled in `Component-preload.js` |
-| `includeDebugSources` | `true` (default) or `false` | Build files: deploy the `-dbg.js` copies |
-| `includeSourceMaps` | `true` or `false` (default) | Build files: deploy the source maps |
-| `appIndex` | `true` (default) or `false` | Asks SAP to recalculate the application index |
-| `flpIntent` | `SemanticObject-action` | Launchpad target for **Open in Fiori Launchpad** |
+| Setting               | Values                                                                    | Purpose                                                           |
+| --------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `bsp`                 | Up to 15 letters, digits or underscores, optionally after a `/NAMESPACE/` | Suggested BSP application                                         |
+| `package`             | ABAP package or `$TMP`                                                    | Suggested package for a new application                           |
+| `description`         | 1 to 60 characters                                                        | Suggested description for a new application                       |
+| `client`              | Three digits in quotes                                                    | Lists connections with this client first                          |
+| `language`            | Two letters                                                               | Reserved for later use                                            |
+| `source`              | `"webapp"` or `"dist"`                                                    | Deploys source files or build files without asking                |
+| `exclude`             | List of patterns                                                          | Files that are not deployed and not bundled                       |
+| `preloadExclude`      | List of patterns                                                          | Files that are deployed but not bundled in `Component-preload.js` |
+| `includeDebugSources` | `true` (default) or `false`                                               | Build files: deploy the `-dbg.js` copies                          |
+| `includeSourceMaps`   | `true` or `false` (default)                                               | Build files: deploy the source maps                               |
+| `appIndex`            | `true` (default) or `false`                                               | Asks SAP to recalculate the application index                     |
+| `flpIntent`           | `SemanticObject-action`                                                   | Launchpad target for **Open in Fiori Launchpad**                  |
 
 **Patterns** are relative to `webapp/`. `*` matches within a folder, `**` matches any number of folders, `?` matches one character, and a trailing `/` means a whole folder. `preloadExclude` needs `specVersion` 2.3 or later in `ui5.yaml`.
 

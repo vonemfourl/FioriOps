@@ -1,8 +1,8 @@
 // Rules for names and text that SAP supplies, without vscode.
 // toolName() decides which remote file names may become local files (import
 // and pull). A deployment leaves out less, projectName(): application files
-// such as model/app.config.js must reach SAP, although a later import or
-// pull of that application is refused because of them.
+// such as model/app.config.js must reach SAP; a later import or pull of
+// that application leaves them on SAP and lists them.
 import * as path from "node:path";
 
 /**
@@ -89,15 +89,19 @@ export function printable(name: string, max = 120) {
 const TOOL_CONFIG = /\.config(-dbg)?\.(js|cjs|mjs|ts|cts|mts)$/;
 const UI5_PROJECT = /^ui5[\w.-]*\.ya?ml$/;
 const NESTED_APP = /(^|\/)webapp\/manifest\.json$/;
+// TypeScript and JavaScript project files: an editor loads the plugins they
+// name. No application needs them on SAP.
+const TS_PROJECT = /^[jt]sconfig\.json$/;
 
 /**
  * True for a webapp-relative name that tools on a workstation treat as
  * configuration or code without anyone starting the application: a segment
  * that starts with a dot (.git, .npmrc, .vscode, .eslintrc.js), a
  * node_modules segment, a package or UI5 project file (package.json,
- * ui5*.yaml), a manifest.json directly in a folder named webapp (a second
- * application for the Applications view) and a tool configuration module
- * (*.config.js and its cjs, mjs and TypeScript forms). The name is judged in
+ * ui5*.yaml), a TypeScript or JavaScript project file (tsconfig.json,
+ * jsconfig.json), a manifest.json directly in a folder named webapp (a
+ * second application for the Applications view) and a tool configuration
+ * module (*.config.js and its cjs, mjs and TypeScript forms). The name is judged in
  * its fold() form, so neither letter case nor a compatibility letter such as
  * the long s in "node_module\u017f" gets a name past the rule on a file
  * system that treats them as the same name.
@@ -110,6 +114,7 @@ export function toolName(rel: string) {
     parts.some((s) => s.startsWith(".") || s === "node_modules") ||
     name === "package.json" ||
     UI5_PROJECT.test(name) ||
+    TS_PROJECT.test(name) ||
     TOOL_CONFIG.test(name) ||
     NESTED_APP.test(low)
   );
@@ -117,9 +122,10 @@ export function toolName(rel: string) {
 
 /**
  * The names of toolName() that a deployment leaves out as well, besides dot
- * names: a node_modules segment and a package or UI5 project file
- * (package.json, ui5*.yaml), judged in fold() form. No application needs
- * them on SAP. A *.config.js module and a manifest.json in a folder named
+ * names: a node_modules segment, a package or UI5 project file
+ * (package.json, ui5*.yaml) and a TypeScript or JavaScript project file
+ * (tsconfig.json, jsconfig.json), judged in fold() form. No application
+ * needs them on SAP. A *.config.js module and a manifest.json in a folder named
  * webapp can be part of the application, so they are deployed.
  */
 export function projectName(rel: string) {
@@ -128,7 +134,8 @@ export function projectName(rel: string) {
   return (
     parts.includes("node_modules") ||
     name === "package.json" ||
-    UI5_PROJECT.test(name)
+    UI5_PROJECT.test(name) ||
+    TS_PROJECT.test(name)
   );
 }
 

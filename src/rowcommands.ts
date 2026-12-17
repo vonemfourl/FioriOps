@@ -6,7 +6,14 @@ import { Base, Index, Simulator } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import { appName, plural, Row } from "./flow";
 import { printable } from "./names";
-import { collect, listing, patched, pullRows, write } from "./pull";
+import {
+  collect,
+  listing,
+  patched,
+  pullRows,
+  toolConflicts,
+  write,
+} from "./pull";
 import { Ctx, Preview, run } from "./deployment";
 import { confirm } from "./ui";
 
@@ -122,9 +129,16 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
   );
   const changed = items.filter((i) => i.changed).map((i) => i.name);
-  // Generated, or deleted on SAP: nothing there to pull.
+  // Generated, deleted on SAP, or a tool file: not pulled.
   const left = all ? pv.conflicts.length - names.length : 0;
   ui.log("\nPull from " + from + " · " + listing(items));
+  const tools = all ? toolConflicts(pv) : [];
+  if (tools.length)
+    ui.log(
+      "Not pulled • " +
+        tools.map((n) => printable(n, 60)).join(", ") +
+        " (files local tools would read as configuration or run; compare them instead)",
+    );
   await confirm(
     ui,
     "Pull " +
@@ -151,7 +165,7 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
       (left
         ? "\n\n" +
           plural(left, "conflicting file") +
-          " cannot be pulled (generated, or no longer on SAP) and " +
+          " cannot be pulled (generated, a file local tools would run, or no longer on SAP) and " +
           (left === 1 ? "stays a conflict." : "stay conflicts.")
         : ""),
   );

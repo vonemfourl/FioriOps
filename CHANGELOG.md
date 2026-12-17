@@ -14,6 +14,7 @@
 - **Deleting or editing a connection cleans up after it.** Its remembered packages and transport requests are removed, and so is the active mark when it was the active connection.
 - **A hanging git no longer holds a deployment.** Reading the branch and commit for the history entry stops after 5 seconds and records `-`.
 - **Deploy from a preview does not build again.** The Deploy button of the preview on screen uses that preview's built files once their sources and build inputs are confirmed unchanged; after a local edit it builds again and is refused as before. SAP is still read and compared before anything is asked.
+- **Import and Pull All Conflicting Files leave tool files on SAP instead of stopping.** Files such as `.eslintrc.js`, `model/app.config.js` or a nested `webapp/manifest.json` are listed in the log as not imported or not pulled, and the rest of the application is imported or pulled. `tsconfig.json` and `jsconfig.json` are now treated the same way, and deployments leave them out.
 
 ## 0.3.3 • 2026-12-16
 

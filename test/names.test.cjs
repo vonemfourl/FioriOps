@@ -46,6 +46,9 @@ const REFUSED = [
   "vite.config.ts",
   ".Ui5RepositoryIgnore",
   "model/app.config-dbg.js",
+  "tsconfig.json",
+  "sub/jsconfig.json",
+  "TSCONFIG.json",
   // Letters that toLowerCase() keeps but a case-insensitive file system may
   // fold: long s (U+017F), dotless i (U+0131), and compatibility forms.
   ...FOLDED,
@@ -372,7 +375,7 @@ function everything(dir, prefix = "") {
     .sort();
 }
 
-test("a hostile listing cannot make import or pull write any file (loopback mock)", async (t) => {
+test("a hostile listing cannot make import or pull read or write a tool file (loopback mock)", async (t) => {
   const hostile = {
     ...APP,
     ".git/config": "[core]\n\tfsmonitor = touch /tmp/pwned\n",
@@ -383,16 +386,21 @@ test("a hostile listing cannot make import or pull write any file (loopback mock
   };
   const { session, seen } = await server(t, hostile);
   const dir = scratch(t);
-  await a.rejects(
-    importBsp(session, "ZAPP", true, path.join(dir, "zapp")),
-    /^Error: Unsafe remote file names: 5 of 11 /,
-  );
-  a.deepEqual(everything(dir), [], "import wrote nothing");
+  const tools = Object.keys(hostile).filter(names.toolName).sort();
+  a.equal(tools.length, 5);
+  const r = await importBsp(session, "ZAPP", true, path.join(dir, "zapp"));
+  a.deepEqual(r.tools.slice().sort(), tools, "listed, not imported");
   a.deepEqual(
-    seen.filter((x) => x.startsWith("file ")),
+    everything(path.join(dir, "zapp", "webapp")).filter((f) =>
+      tools.some((n) => f.includes(n.split("/")[0])),
+    ),
     [],
-    "no file was even read",
+    "no tool file was written",
   );
+  for (const n of tools)
+    a.ok(!seen.some((x) => x.startsWith("file ") && x.includes(n)), n);
+  fs.rmSync(path.join(dir, "zapp"), { recursive: true, force: true });
+  seen.length = 0;
   // Pull: the same names as conflicts of an existing project.
   const root = path.join(dir, "app");
   fs.mkdirSync(path.join(root, "webapp"), { recursive: true });
@@ -409,12 +417,15 @@ test("a hostile listing cannot make import or pull write any file (loopback mock
     kept: [],
   };
   const read = async (n) => (await readFile(session, "ZAPP", n)).body;
+  // Pull all leaves them out and lists them; collect() refuses them all the same.
   const all = pull.pullRows(pv, { root }, true);
-  a.equal(all.length, 11);
+  a.equal(all.length, 6);
+  a.deepEqual(pull.toolConflicts(pv).slice().sort(), tools);
   await a.rejects(
-    pull.collect(root, all, index, read),
+    pull.collect(root, Object.keys(hostile), index, read),
     /^Error: Unsafe remote file names: 5 of 11 /,
   );
+  a.deepEqual(everything(dir), before, "pull wrote nothing");
   for (const n of Object.keys(hostile).filter(names.toolName)) {
     // No row offers the file, and each layer below refuses it by itself.
     a.equal(pull.canPull(pv, n), false, n);
@@ -465,7 +476,7 @@ test("a name with a direction override stops import and pull (loopback mock)", a
   }
 });
 
-test("each refused name alone stops an import before the first write", async (t) => {
+test("each refused name alone is left on SAP by an import: listed, never read or written", async (t) => {
   const dir = scratch(t);
   for (const [i, bad] of REFUSED.filter(
     (n) => !names.housekeeping(n),
@@ -473,14 +484,11 @@ test("each refused name alone stops an import before the first write", async (t)
     const { ...files } = APP;
     files[bad] = "x";
     const reader = fake(files);
-    await a.rejects(
-      importBsp(reader, "ZAPP", true, path.join(dir, "d" + i)),
-      /^Error: Unsafe remote file names: 1 of 7 /,
-      bad,
-    );
-    a.equal(reader.files, 0, bad);
+    const r = await importBsp(reader, "ZAPP", true, path.join(dir, "d" + i));
+    a.deepEqual(r.tools, [bad], bad);
+    a.equal(reader.files, Object.keys(APP).length, bad);
+    a.ok(!fs.existsSync(path.join(dir, "d" + i, "webapp", bad)), bad);
   }
-  a.deepEqual(everything(dir), []);
 });
 
 test("letters a file system may fold do not get a name past import or pull", async (t) => {
@@ -492,12 +500,10 @@ test("letters a file system may fold do not get a name past import or pull", asy
     a.equal(names.fold(bad).includes("\u017F"), false);
     // Import, with the names as a stub reader lists them.
     const reader = fake({ ...APP, [bad]: "x" });
-    await a.rejects(
-      importBsp(reader, "ZAPP", true, path.join(dir, "i" + i)),
-      /^Error: Unsafe remote file names: 1 of 7 \([^)]*\), for example [\x20-\x7e]+\. Nothing was written\.$/,
-      bad,
-    );
-    a.equal(reader.files, 0);
+    const r = await importBsp(reader, "ZAPP", true, path.join(dir, "i" + i));
+    a.deepEqual(r.tools, [bad], bad);
+    a.equal(reader.files, Object.keys(APP).length);
+    fs.rmSync(path.join(dir, "i" + i), { recursive: true, force: true });
     // Pull: no button, and every layer refuses.
     const index = { [bad]: "0".repeat(64), "a.js": "0".repeat(64) };
     const pv = {
@@ -510,8 +516,9 @@ test("letters a file system may fold do not get a name past import or pull", asy
     a.equal(pull.canPull(pv, bad), false);
     let reads = 0;
     const read = async () => (reads++, Buffer.from("evil"));
+    a.deepEqual(pull.pullRows(pv, { root }, true), ["a.js"]);
     await a.rejects(
-      pull.collect(root, pull.pullRows(pv, { root }, true), index, read),
+      pull.collect(root, [bad, "a.js"], index, read),
       /^Error: Unsafe remote file names: 1 of 2 /,
     );
     await a.rejects(pull.inspect(root, bad), /^Error: Unsafe remote/);
@@ -732,8 +739,15 @@ test("the deploy direction leaves out project files and secrets, not application
     a.equal(names.projectName(n), false, n);
     a.equal(names.toolName(n), true, n);
   }
-  for (const n of ["a/node_module\u017f/x.js", "sub/Ui5-Local.YML"])
+  for (const n of [
+    "a/node_module\u017f/x.js",
+    "sub/Ui5-Local.YML",
+    "tsconfig.json",
+    "sub/JSConfig.json",
+  ])
     a.equal(names.projectName(n), true, n);
+  for (const n of ["tsconfig.base.json", "my-tsconfig.json"])
+    a.equal(names.toolName(n), false, n);
 });
 
 test("a pull shows every path or is refused before anything is read", async (t) => {

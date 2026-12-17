@@ -183,19 +183,23 @@ const offered = (pv: Pullable, name: string) =>
  */
 export const canPull = (pv: Pullable, name: string) =>
   offered(pv, name) && !toolName(name);
+/** Conflicts a pull of all of them leaves out as tool files. */
+export const toolConflicts = (pv: Pullable) =>
+  pv.conflicts.filter((n) => offered(pv, n) && toolName(n));
 /**
  * The files a row argument stands for, undefined when there is nothing to
  * pull: a row of another application or an earlier preview, a row outside
  * Conflicts and Kept on SAP, a generated file, or a preview of build files.
- * `all`: every conflict that is on SAP and not generated; a name among them
- * that is refused stops that pull as a whole in collect(). The names always
- * come from the preview, never from the argument.
+ * `all`: every conflict that is on SAP, not generated and not a toolName()
+ * (those are listed by toolConflicts()); a name that is refused all the same
+ * stops that pull as a whole in collect(). The names always come from the
+ * preview, never from the argument.
  */
 export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
   const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
   if (!pv || root !== pv.root) return undefined;
   const names = all
-    ? pv.conflicts.filter((n) => offered(pv, n))
+    ? pv.conflicts.filter((n) => canPull(pv, n))
     : typeof file === "string" &&
         (pv.conflicts.includes(file) || pv.kept.includes(file)) &&
         canPull(pv, file)
