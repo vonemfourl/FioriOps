@@ -434,8 +434,14 @@ function failure(output: v.OutputChannel) {
     const msg = shown(e);
     output.appendLine(msg);
     const cause = e instanceof Error ? e.cause : undefined;
-    if (cause) output.appendLine("Cause • " + shown(cause));
-    void w.showErrorMessage(msg);
+    const why = cause ? shown(cause) : "";
+    if (why) output.appendLine("Cause • " + why);
+    // Only a known cause helps the user, and only once.
+    void w.showErrorMessage(
+      why && why !== message(undefined) && !msg.includes(why)
+        ? msg + " Cause: " + why
+        : msg,
+    );
   };
 }
 /** Applications, Connections, Changes to Deploy and History. */

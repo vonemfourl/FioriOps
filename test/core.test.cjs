@@ -650,3 +650,38 @@ test("a preload changed only on SAP is a conflict, uploaded only by Full", () =>
   a.deepEqual(f.conflicts, [preload]);
   a.equal(f.upload.at(-1), preload);
 });
+
+test("a teammate's preload is no conflict once their source changes are in the project", () => {
+  const { digests } = require("../out/build");
+  const old = digests(small);
+  const files = new Map(small).set("a", Buffer.from("theirs, from Git"));
+  const now = digests(files);
+  const base = { index: old, build: "b1" };
+  const remote = { ...old, a: now.a, [preload]: "teammate" };
+  const p = plan(files, "b2", remote, base);
+  a.deepEqual(p.conflicts, []);
+  a.deepEqual(p.replaced, [preload]);
+  a.deepEqual(p.upload, [preload]);
+  // Another source of theirs is not here yet: both stay conflicts.
+  const q = plan(files, "b2", { ...remote, b: "teammate" }, base);
+  a.deepEqual(q.conflicts.sort(), ["b", preload].sort());
+  a.deepEqual(q.upload, []);
+});
+
+test("confirmed(): only what is still on SAP as it was confirmed leaves the conflicts", () => {
+  const { confirmed } = require("../out/core");
+  const { digests } = require("../out/build");
+  const mine = digests(small);
+  const base = { index: { a: "old", b: "old", [preload]: "old" }, build: "b1" };
+  const asked = { a: "x", b: null, [preload]: "z" };
+  const p = (remote) =>
+    plan(small, "b1", remote, confirmed(base, asked, remote));
+  const same = p({ a: "x", [preload]: "z" });
+  a.deepEqual(same.conflicts, []);
+  a.deepEqual(same.upload, ["a", "b", preload]);
+  a.ok(mine.a);
+  // "a" was changed again and "b" is back since the confirmation.
+  const again = p({ a: "y", b: "back", [preload]: "z" });
+  a.deepEqual(again.conflicts, ["a", "b"]);
+  a.deepEqual(base.index, { a: "old", b: "old", [preload]: "old" });
+});

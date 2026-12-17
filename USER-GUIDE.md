@@ -83,7 +83,7 @@ If your files already match SAP, **Use SAP Version as Baseline (No Upload)** rec
 4. It checks the complete application and marks the deployment **Verified**. Verified means every uploaded file was read back from SAP and matched yours. It does not check the contents of the transport request, the application index or that the application starts.
 5. It asks SAP to recalculate the [application index](#application-index).
 
-Text files are stored on SAP as page fragments, and images, fonts and other binary files as MIME objects. Differences in line endings are ignored.
+Text files are stored on SAP as page fragments, and images, fonts and other binary files as MIME objects. Differences in line endings are ignored. SAP does not accept a text file that mixes LF and CRLF line endings, so FioriOps sends such a file with CRLF throughout. Your local file stays as it is.
 
 ### Application index
 
@@ -150,7 +150,7 @@ Select **Cancel** in the progress notification.
 
 Files that were already uploaded stay on SAP. Because `Component-preload.js` is uploaded last, the application can keep running the previous version until you finish.
 
-To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment**. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files.
+To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment**. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files. If you had confirmed to overwrite files that changed on SAP, it continues with them, unless one was changed on SAP again: that file is then a conflict.
 
 If no deployment to this application has finished before, continuing overwrites every file that differs on SAP. Review the files under **Upload** first.
 
@@ -182,7 +182,7 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 - **Pull File from SAP** is on the rows under **Conflicts** and **Kept on SAP**.
 - **Pull All Conflicting Files from SAP** is on the **Conflicts** group.
 
-A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files.
+A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. If it is the only file changed on SAP, it stays a conflict.
 
 Good to know:
 

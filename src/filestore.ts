@@ -271,6 +271,21 @@ export type Placement = { pkg: string; request?: string };
 const mode = (rel: string, bytes: Buffer) =>
   isText(rel, bytes) ? "false" : "true";
 /**
+ * What is sent in text mode. SAP refuses text whose lines end in both LF and
+ * CRLF, and stores CRLF anyway: such a file goes up with CRLF throughout,
+ * which digest() treats as the same content. Any other file is sent as it is.
+ */
+function body(isBinary: string, bytes: Buffer) {
+  if (isBinary !== "false") return bytes;
+  const s = bytes.toString("utf8");
+  // Bytes that are not UTF-8 would not survive the conversion.
+  return s.includes("\r\n") &&
+    /(^|[^\r])\n/.test(s) &&
+    Buffer.from(s).equals(bytes)
+    ? Buffer.from(s.replace(/\r?\n/g, "\r\n"))
+    : bytes;
+}
+/**
  * Storage of an existing file, which SAP fixes at creation and refuses to
  * change on update (HTTP 500 "Use '_' as a separator", EU 275). A
  * text file (page fragment) carries a 14-digit timestamp ETag, a binary file
@@ -374,6 +389,7 @@ export async function createFile(
 ) {
   check(bytes.length > 0, "Empty files are not supported");
   const { parent, name } = split(rel);
+  const isBinary = mode(rel, bytes);
   return ok(
     await w.write(
       "POST",
@@ -381,13 +397,13 @@ export async function createFile(
         "?" +
         query({
           type: "file",
-          isBinary: mode(rel, bytes),
+          isBinary,
           name,
           devclass: at.pkg,
           charset: "UTF-8",
           corrNr: at.request,
         }),
-      bytes,
+      body(isBinary, bytes),
     ),
   );
 }
@@ -405,17 +421,18 @@ export async function updateFile(
   // overwritten. "*" is never sent.
   check(etag && etag !== "*", "Missing ETag for conditional update");
   const stored = storedAsBinary(etag);
+  const isBinary = stored === undefined ? mode(rel, bytes) : String(stored);
   return ok(
     await w.write(
       "PUT",
       contentUrl(bsp, rel) +
         "?" +
         query({
-          isBinary: stored === undefined ? mode(rel, bytes) : String(stored),
+          isBinary,
           charset: "UTF-8",
           corrNr: at.request,
         }),
-      bytes,
+      body(isBinary, bytes),
       etag,
     ),
   );

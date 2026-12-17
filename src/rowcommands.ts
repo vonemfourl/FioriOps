@@ -1,7 +1,7 @@
 // The commands of a row in Changes to Deploy: compare with SAP, open the
 // local file, pull from SAP. Headless: the editor is reached through Ui.
 import { readFile } from "node:fs/promises";
-import { check, snapshot } from "./build";
+import { check, preload, snapshot } from "./build";
 import { Base, Index, Simulator } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import { appName, plural, Row } from "./flow";
@@ -166,7 +166,17 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
         (x) => x.files,
         () => new Map(),
       );
-      await state.update(pv.base, patched(base, items, done.written, staged));
+      const next = patched(base, items, done.written, staged);
+      // The last conflicting source is pulled: the teammate's preload, which
+      // is generated and cannot be pulled, may be replaced by the one built
+      // here. The plan names it and the deployment asks first.
+      const open = pv.conflicts.filter((x) => !done.written.includes(x));
+      const resolved =
+        pv.conflicts.length > 1 && open.length === 1 && open[0] === preload;
+      await state.update(
+        pv.base,
+        resolved ? { ...next, preload: pv.index[preload] } : next,
+      );
     }
     // The plan on screen is no longer true. It goes before the new preview
     // runs, so a preview that fails or is dismissed leaves no stale rows.
