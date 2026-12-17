@@ -416,6 +416,11 @@ export function planSummary(x: {
           : "first deployment from this workspace") +
         "). Files that differ are overwritten."
       : "") +
+    (p.replaced.length
+      ? "\n" +
+        p.replaced.join(", ") +
+        " changed on SAP since your last deployment and is replaced by the one built from your files."
+      : "") +
     "\n" +
     plural(p.upload.length, "file") +
     " to upload (" +

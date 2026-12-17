@@ -75,6 +75,9 @@ import {
   RepositoryAdapter,
   reviewMismatch,
   unfit,
+  Overwrites,
+  confirmed,
+  unchangedSince,
 } from "./core";
 import type { Catalogue } from "./importflow";
 import type { Secrets } from "./connections";
@@ -90,6 +93,8 @@ export type Entry = Journal & {
   source?: Source;
   git: string;
   planned: string[];
+  /** Conflicts the user confirmed to overwrite, as SAP held them then. */
+  overwrites?: Overwrites;
 };
 /** What the user picked for an application, reused by the row buttons. */
 export type Selection = {
@@ -954,7 +959,7 @@ async function planStage(
   const base = state.get<Base>(k);
   const m = await modeOf(x, arg, review, base);
   if (!m) return;
-  const { mode, switched } = m;
+  const { mode, switched, last } = m;
   const sim = live
     ? undefined
     : new Simulator(
@@ -1016,11 +1021,19 @@ async function planStage(
   // workspace, compare directly with the files on SAP and upload only the
   // ones that differ. Later runs also detect changes made by others.
   const direct = !base && !fresh && mode !== "Full";
+  // A continued deployment does not ask again for what SAP still holds as it
+  // was when overwriting it was confirmed. A preview asks for nothing.
+  const overwrites =
+    base && mode !== "Preview"
+      ? unchangedSince(last?.overwrites ?? {}, remoteIndex)
+      : {};
   const p = plan(
     bundle.files,
     bundle.build,
     remoteIndex,
-    direct ? { index: remoteIndex, build: "" } : base,
+    direct
+      ? { index: remoteIndex, build: "" }
+      : base && confirmed(base, overwrites, remoteIndex),
     // A new BSP is empty on SAP: every file is an upload, nothing to compare.
     mode === "Full" || (fresh && !base),
   );
@@ -1050,6 +1063,7 @@ async function planStage(
     bundle,
     remoteIndex,
     direct,
+    overwrites,
     p,
     mode,
     switched,
@@ -1069,8 +1083,9 @@ async function modeOf(
   // reference. Without a baseline it compares directly with SAP, so files
   // that run already uploaded are skipped and none of them is a conflict.
   let planned = state.get<Source>("src" + k);
+  let last: Entry | undefined;
   if (op === "retry") {
-    const last = history(x.c).find(
+    last = history(x.c).find(
       (h) => h.root === root && key(h.target) === key(target),
     );
     if (!last || last.result === "Verified") {
@@ -1106,7 +1121,7 @@ async function modeOf(
     sourceSwitched(source, planned, !!base || op === "retry") &&
     !["Preview", "Reconcile"].includes(wanted);
   const mode = switched ? "Preview" : wanted;
-  return { mode, switched };
+  return { mode, switched, last };
 }
 /** Files that cannot be uploaded stop the run before anything is sent. */
 function cannotUpload(x: Planned) {
@@ -1386,9 +1401,14 @@ async function chooseWriter(x: Shown) {
     if (sel)
       await state.update("sel" + root, { ...sel, request: target.request });
   }
-  const question = p.conflicts.length
+  const over = new Set([
+    ...p.conflicts,
+    ...p.replaced,
+    ...Object.keys(x.overwrites).filter((n) => p.upload.includes(n)),
+  ]).size;
+  const question = over
       ? "Overwrite " +
-        plural(p.conflicts.length, "file") +
+        plural(over, "file") +
         (live ? " that changed on SAP?" : " that changed on simulated SAP?")
       : live
         ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
@@ -1432,6 +1452,15 @@ async function newJournal(x: Shown) {
     source,
     git: (await git("--abbrev-ref")) + " " + (await git("--verify")),
     planned: p.upload,
+    overwrites: {
+      ...x.overwrites,
+      ...Object.fromEntries(
+        [...p.conflicts, ...p.replaced].map((n) => [
+          n,
+          Object.hasOwn(x.remoteIndex, n) ? x.remoteIndex[n] : null,
+        ]),
+      ),
+    },
     completed: [],
     uncertain: [],
     failed: [],

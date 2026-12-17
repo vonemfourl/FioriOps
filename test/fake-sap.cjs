@@ -47,6 +47,8 @@ function fakeSap() {
         "</feed>",
     );
   };
+  // SAP refuses text whose lines end in both LF and CRLF (live run, 0.3.3).
+  const mixed = (b) => /\r\n/.test(b) && /(^|[^\r])\n/.test(b);
   const header = (n) =>
     `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>QAS</TARSYSTEM><AS4USER>DEV</AS4USER><AS4TEXT>Request ${n}</AS4TEXT><CLIENT>100</CLIENT></REQ_HEADER>`;
   return {
@@ -113,6 +115,8 @@ function fakeSap() {
         return reply(201);
       }
       const parent = rel(u);
+      if (q.get("isBinary") === "false" && mixed(body.toString()))
+        return reply(500, Buffer.from("<message>Mixed line ends</message>"));
       if (method === "POST") {
         const p = (parent ? parent + "/" : "") + q.get("name");
         if (q.get("type") === "folder") folders.add(p);

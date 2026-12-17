@@ -12,9 +12,15 @@ import {
 import type { IsCancelled } from "./build";
 import { PACKAGE_RE } from "./cts";
 import { MAX_NODES, MAX_TOTAL_BYTES } from "./filestore";
+import { printable } from "./names";
 import { MAX_BYTES } from "./session";
 export type Index = Record<string, string>;
-export type Base = { index: Index; build: string };
+export type Base = {
+  index: Index;
+  build: string;
+  /** SAP's preload digest when the last conflicting source was pulled. */
+  preload?: string;
+};
 export type Target = {
   system: string;
   client: string;
@@ -78,7 +84,22 @@ export function plan(
   for (const n of current.keys())
     if (!files.has(n) && !old.has(n)) deleted.push(n);
   check(files.has(preload), "Missing preload");
-  // A preload changed on SAP is a conflict like any file: only Full writes it.
+  // A teammate's deployment changes the preload too. It is generated: when
+  // it is the only conflict and SAP has other sources that equal the
+  // project's, or the last conflicting source was just pulled, the one
+  // built here replaces it, named in the confirmation.
+  const replaced: string[] = [];
+  if (
+    !full &&
+    conflicts.length === 1 &&
+    conflicts[0] === preload &&
+    ((base?.preload && current.get(preload) === base.preload) ||
+      Object.entries(index).some(
+        ([n, h]) => n !== preload && current.get(n) === h && old.get(n) !== h,
+      ))
+  )
+    replaced.push(conflicts.pop()!);
+  // Any other preload changed on SAP is a conflict: only Full writes it.
   if (!full && conflicts.includes(preload)) return result();
   if (
     full ||
@@ -100,6 +121,7 @@ export function plan(
       unchanged,
       deleted,
       conflicts,
+      replaced,
       upload,
       bytes: upload.reduce((s, n) => s + files.get(n)!.length, 0),
       next: { index, build },
@@ -108,6 +130,27 @@ export function plan(
       needsFull: !base && !full,
     };
   }
+}
+/** SAP's digests of files confirmed to be overwritten; null: not on SAP. */
+export type Overwrites = Record<string, string | null>;
+/** Those of `asked` that SAP still holds as they were confirmed. */
+export const unchangedSince = (asked: Overwrites, remote: Index) =>
+  Object.fromEntries(
+    Object.entries(asked).filter(
+      ([n, h]) => (Object.hasOwn(remote, n) ? remote[n] : null) === h,
+    ),
+  );
+/**
+ * The baseline for continuing a deployment whose overwriting was confirmed:
+ * a file SAP still holds as it was then is no conflict. One changed again
+ * since is.
+ */
+export function confirmed(base: Base, asked: Overwrites, remote: Index): Base {
+  const index = new Map(Object.entries(base.index));
+  for (const [n, h] of Object.entries(unchangedSince(asked, remote)))
+    if (h === null) index.delete(n);
+    else index.set(n, h);
+  return { ...base, index: Object.fromEntries(index) };
 }
 export type Journal = {
   completed: string[];
@@ -172,7 +215,12 @@ export async function deploy(
       }
       j.result = "Interrupted";
       await save();
-      throw Error("Upload interrupted. Reconcile before retry.", { cause });
+      throw Error(
+        "Upload interrupted. The run stopped at " +
+          printable(n) +
+          ". Run Retry Interrupted Deployment to continue.",
+        { cause },
+      );
     }
     await save();
   }

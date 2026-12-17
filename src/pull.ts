@@ -314,10 +314,10 @@ export function patched(
     written.filter((n) => Object.hasOwn(base.index, n) || staged.has(n)),
   );
   return {
+    ...base,
     index: Object.fromEntries([
       ...Object.entries(base.index).filter(([n]) => !done.has(n)),
       ...items.filter((i) => done.has(i.name)).map((i) => [i.name, i.digest]),
     ]),
-    build: base.build,
   };
 }

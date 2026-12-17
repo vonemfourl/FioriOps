@@ -208,3 +208,133 @@ test("live transport: a lock taken after the request was chosen stops the run be
   );
   a.equal(history(ed).length, 1);
 });
+
+/** Full to ZAPP in $TMP, so that a baseline exists. */
+async function first(ed, root) {
+  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  ed.messages.length = ed.log.length = 0;
+}
+const webapp = (root, ...f) => path.join(root, "webapp", ...f);
+const puts = (sap) => sap.log.filter((x) => x.startsWith("PUT"));
+
+test("live: a text file with mixed line ends is uploaded, the local file is kept", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  const f = webapp(root, "Component.js");
+  const mixed =
+    fs.readFileSync(f, "utf8").replace(/\r?\n/g, "\r\n") + "// lf\n";
+  fs.writeFileSync(f, mixed);
+  await first(ed, root); // create
+  fs.writeFileSync(f, mixed + "// again\n");
+  ed.answers.push("Continue");
+  await ed.run("fdm.deploy", { label: "", root }); // update
+  a.equal(history(ed)[0].result, "Verified");
+  a.match(sap.files.get("Component.js").bytes.toString(), /\/\/ again\r\n$/);
+  a.equal(fs.readFileSync(f, "utf8"), mixed + "// again\n");
+});
+
+test("live: an interrupted upload names the file and SAP's reason in the message", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  fs.appendFileSync(webapp(root, "Component.js"), "\n// edit\n");
+  const write = sap.write;
+  sap.write = async () => ({
+    status: 500,
+    headers: {},
+    body: Buffer.from("<message>Not today</message>"),
+  });
+  ed.answers.push("Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  sap.write = write;
+  a.equal(history(ed)[0].result, "Interrupted");
+  const m = ed.messages.find((m) => m.level === "error").text;
+  a.match(m, /^Upload interrupted\. The run stopped at Component\.js\./);
+  a.match(m, /HTTP 500 Not today/);
+});
+
+test("live: after pulling a teammate's change, Incremental goes on although their preload differs", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  await ed.run("fdm.preview", { label: "", root });
+  const row = ed
+    .rows()
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.label === "Component.js");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.equal(fs.readFileSync(webapp(root, "Component.js"), "utf8"), "// theirs\n");
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+  a.ok(ed.messages.some((m) => /^Overwrite 1 file that changed/.test(m.text)));
+});
+
+test("live: a preload changed on SAP alone still blocks Incremental, also after pulling an unrelated file", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  sap.external("extra.js", Buffer.from("// only on SAP\n"));
+  await ed.run("fdm.preview", { label: "", root });
+  const row = ed
+    .rows()
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.label === "extra.js");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.ok(fs.existsSync(webapp(root, "extra.js")));
+  ed.messages.length = 0;
+  sap.log.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(sap.log, []);
+  a.ok(ed.messages.some((m) => /1 file changed on SAP/.test(m.text)));
+});
+
+test("live: a cancelled Full that overwrites conflicts can be continued; a newer change on SAP blocks", async (t) => {
+  for (const again of [false, true]) {
+    const { ed, root, sap } = await setup(t);
+    await first(ed, root);
+    sap.external("manifest.json", Buffer.from('{"theirs":1}'));
+    sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+    ed.cancel.after = 2; // after the first file
+    ed.answers.push("Continue");
+    await ed.run("fdm.full", { label: "", root });
+    ed.cancel.after = undefined;
+    a.equal(history(ed)[0].result, "Cancelled");
+    if (again) sap.external("manifest.json", Buffer.from('{"theirs":2}'));
+    sap.log.length = ed.messages.length = 0;
+    if (!again) ed.answers.push("Continue");
+    await ed.run("fdm.retry", { label: "", root });
+    a.equal(ed.answers.length, 0, "every scripted answer was asked");
+    if (again) {
+      a.deepEqual(sap.log, []);
+      a.ok(ed.messages.some((m) => /1 file changed on SAP/.test(m.text)));
+      continue;
+    }
+    a.equal(history(ed)[0].result, "Verified");
+    a.equal(puts(sap).at(-1), "PUT Component-preload.js");
+    a.ok(
+      ed.messages.some((m) => /^Overwrite 2 files that changed/.test(m.text)),
+      "the confirmation still says that files are overwritten",
+    );
+  }
+});
+
+test("live: a teammate's source arrived through Git: their preload is replaced only after a question that says so", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  fs.writeFileSync(webapp(root, "Component.js"), "// theirs\n");
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+  a.ok(ed.messages.some((m) => /^Overwrite 1 file that changed/.test(m.text)));
+});

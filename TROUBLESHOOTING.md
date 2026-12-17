@@ -44,7 +44,7 @@ Run **FioriOps: Show FioriOps Log** to see the details of the last run.
 | Remote changed. Preview again. | Someone changed the application after your preview. Run the preview again. |
 | The deployment plan changed. Review the files again. | Something changed between the preview and **Deploy … files**: a file on SAP or in your project, the target, the source or the build. Nothing was sent. Select **Preview Again**. |
 | Some files cannot be uploaded | The named files are empty or larger than 16 MiB as stored on SAP. Add content to an empty file or remove it; leave large files out with `exclude` in `fdm.config.json`. Nothing was sent. |
-| Upload interrupted | Run **Retry Interrupted Deployment** with the same target. |
+| Upload interrupted | The message names the file where the run stopped and, if known, the cause. Run **Retry Interrupted Deployment** with the same target. |
 | Cancelled: … files were uploaded | The uploaded files stay on SAP. Choose **Continue Deployment** to upload the rest. |
 | Cancel does not stop at once | The current file is finished and checked first. |
 | HTTP 412, or the file could not be locked | Someone else is editing the file. Run the preview again later. |
