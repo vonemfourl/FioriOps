@@ -54,6 +54,24 @@ export async function diff(c: Ctx, r?: Row) {
   // After the last await: a preview that ran meanwhile, or a connection
   // that was forgotten, must not get this content cached or shown.
   if (c.preview !== pv) return;
+  // A simulated BSP holds only what was deployed to the simulation: an
+  // empty side says nothing about SAP, so the way to SAP is offered.
+  if (pv.sim && sap === undefined) {
+    ui.notify(
+      "info",
+      "This preview was a simulation: " +
+        name +
+        " is not in the simulated " +
+        pv.bsp +
+        ". Preview on SAP to compare with the files on SAP.",
+      {
+        label: "Preview on SAP",
+        command: "fdm.preview",
+        arg: { label: "", root: pv.root },
+      },
+    );
+    return;
+  }
   const d = compare(
     name,
     local,

@@ -118,22 +118,23 @@ Start on a development system. After your first deployment with a transport requ
 
 Run these from the Command Palette under **FioriOps**.
 
-| Command                                 | What it does                                                                                       |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Deploy…                                 | Asks for system, source, BSP and package, then how to deploy                                       |
-| Preview Deployment                      | Shows what would be uploaded; changes nothing                                                      |
-| Deploy All Files (Full)                 | Uploads every file after confirmation, overwriting the copies on SAP, conflicts included           |
-| Deploy Changed Files (Incremental)      | Uploads only the files that differ, after confirmation                                             |
-| Retry Interrupted Deployment            | Continues an interrupted or cancelled deployment                                                   |
-| Use SAP Version as Baseline (No Upload) | Records the state on SAP as the last deployed state when every file matches yours; uploads nothing |
-| Import BSP Application from SAP         | Downloads an application into a new folder                                                         |
-| Add SAP Connection                      | Stores a new connection                                                                            |
-| Manage SAP Connections                  | Edit, re-enter the password, refresh capabilities, delete or select the active connection          |
-| Test SAP Connection                     | Read-only check of the connection                                                                  |
-| Run SAP Diagnostics (Read-Only)         | Writes a JSON report about the system's services                                                   |
-| Show Deployment History as JSON         | Prints the recorded runs to the output                                                             |
-| Show FioriOps Log                       | Opens the output channel                                                                           |
-| Refresh                                 | Reloads the views                                                                                  |
+| Command                                  | What it does                                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Deploy…                                  | Asks for system, source, BSP and package, then how to deploy                                       |
+| Preview Deployment                       | Shows what would be uploaded; changes nothing                                                      |
+| Deploy All Files (Full)                  | Uploads every file after confirmation, overwriting the copies on SAP, conflicts included           |
+| Deploy Changed Files (Incremental)       | Uploads only the files that differ, after confirmation                                             |
+| Retry Interrupted Deployment             | Continues an interrupted or cancelled deployment                                                   |
+| Use SAP Version as Baseline (No Upload)  | Records the state on SAP as the last deployed state when every file matches yours; uploads nothing |
+| Import BSP Application from SAP          | Downloads an application into a new folder                                                         |
+| Add SAP Connection                       | Stores a new connection                                                                            |
+| Manage SAP Connections                   | Edit, re-enter the password, refresh capabilities, delete or select the active connection          |
+| Test SAP Connection                      | Read-only check of the connection                                                                  |
+| Run SAP Diagnostics (Read-Only)          | Writes a JSON report about the system's services                                                   |
+| Start Fresh (Forget Remembered Choices)… | Forgets the target each application used last and, if chosen, the Simulation's data                |
+| Show Deployment History as JSON          | Prints the recorded runs to the output                                                             |
+| Show FioriOps Log                        | Opens the output channel                                                                           |
+| Refresh                                  | Reloads the views                                                                                  |
 
 In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**, **Open Local File** and **Pull File from SAP**. The Conflicts group offers **Pull All Conflicting Files from SAP**.
 

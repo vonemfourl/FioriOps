@@ -9,6 +9,7 @@ Run **FioriOps: Show FioriOps Log** to see the details of the last run.
 | Commands are missing | Use VS Code on the desktop and trust the workspace. |
 | The application is not listed | Open a folder that contains `webapp/manifest.json`, then select **Refresh**. To deploy, the project also needs `ui5.yaml` and `package.json`. |
 | UI5 CLI not found in the project | Run `npm install`. `@ui5/cli` must be in the `devDependencies`. |
+| Every file is listed as new, or only simulated transport requests are offered | The preview or deployment ran in Simulation, which holds only what was deployed to the simulation. Select **Preview on SAP**, or the eye icon on the application row, and choose your system. To forget every remembered choice, run **Start Fresh (Forget Remembered Choices)…**; reinstalling the extension does not. |
 | This is a TypeScript application | Run **Deploy…** from the title of the **Applications** view and choose **Build files (output of ui5 build)**. See [TypeScript applications](USER-GUIDE.md#typescript-applications). |
 | Preload build or source validation failed | Run `npx ui5 build` in the project and correct what it reports. Check that Node.js is on the PATH. |
 | Preload exclusion not applied | Check the pattern in `preloadExclude`, and that `ui5.yaml` has `specVersion` 2.3 or later. |

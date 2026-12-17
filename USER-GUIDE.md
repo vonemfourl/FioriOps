@@ -25,6 +25,10 @@ Simulation is a practice system inside your workspace. It needs no connection an
 
 To practise with a transport request, choose the package `ZFIORI` and then **Create simulated request**. Simulated packages and requests exist only in your workspace.
 
+A simulated BSP holds only what you deployed to the simulation, so a preview there lists every file as new and compares nothing with SAP. Its button reads **Deploy N files to Simulation**, and the row **Preview on SAP** below it starts a preview on a system. After a simulation, the Deploy and Preview buttons of the application row ask for the system again: **Simulation** is marked "used last time", and choosing a system asks for its BSP. **Compare with SAP** on a file the simulated BSP does not hold says so and offers **Preview on SAP**.
+
+To start over, run **FioriOps: Start Fresh (Forget Remembered Choices)…**. **Remembered choices** forgets the system, BSP, package and source each application used last; **Remembered choices and Simulation** also forgets the simulated BSPs, transport requests and their History entries. Uninstalling the extension keeps what it remembers in a workspace, so use this command instead. Nothing is sent to SAP, and connections, passwords and the deployment records of SAP systems stay.
+
 ## Deploy to SAP
 
 Add a connection with **Add SAP Connection** and check it with **Test SAP Connection**. If your system's certificate is issued by your company, give the full path of a PEM file as the CA certificate: its certificates replace the default ones for this connection, so the file must hold the root and every intermediate certificate your server's chain needs. The file must be a regular file of at most 1 MiB; otherwise the connection reports "Cannot read the CA certificate file." Then run **Preview Deployment**, or select the eye icon on the application row.

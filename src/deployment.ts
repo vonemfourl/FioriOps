@@ -754,7 +754,14 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   const r = await remembered(c, op, arg, root);
   if (review && !r.reuse) return refuse("target");
   const sys = await chooseSystem(c, root, r);
-  const app = await chooseApp(c, tx, root, r, sys.live, sys.source);
+  const app = await chooseApp(
+    c,
+    tx,
+    root,
+    { ...r, reuse: sys.reuse },
+    sys.live,
+    sys.source,
+  );
   const keys = await targetKeys(c, canon, root, app.bsp, app.target, sys.live);
   const pl = await planStage(
     { c, tx, op, root, canon, ...r, ...sys, ...app, ...keys },
@@ -856,7 +863,12 @@ async function remembered(
       )
     : [];
   const reuse = reuses(op === "retry", changed) ? known : undefined;
+  // Simulation is a practice run, never the silent target of a row button:
+  // only a retry of a simulated run, or the Deploy button of a simulated
+  // preview, keeps it without asking for the system again.
+  const ask = reuse?.profile === "" && op !== "retry" && !arg?.review;
   return {
+    ask,
     config,
     deployFile,
     detected,
@@ -871,6 +883,7 @@ async function remembered(
 async function chooseSystem(c: Ctx, root: string, r: Known) {
   const { ui, state } = c;
   const {
+    ask,
     config,
     deployFile,
     detected,
@@ -878,8 +891,8 @@ async function chooseSystem(c: Ctx, root: string, r: Known) {
     expected,
     known,
     changed,
-    reuse,
   } = r;
+  let { reuse } = r;
   // A run that reuses the remembered target does not ask for one, so the
   // line that names the proposals is left out there.
   for (const note of logged(deployFile.notes, !reuse)) ui.log(note);
@@ -895,31 +908,35 @@ async function chooseSystem(c: Ctx, root: string, r: Known) {
         known.pkg +
         "). Choose the target again.",
     );
-  const selection = reuse
-    ? { id: reuse.profile }
-    : required(
-        await ui.quickPick(
-          [
-            ...systems.map((p) => ({
-              label: p.name + " " + p.client,
-              description: new URL(p.url).host + " · " + p.user,
-              detail: matched(p, config.client, detected),
-              id: p.id,
-            })),
+  const selection =
+    reuse && !ask
+      ? { id: reuse.profile }
+      : required(
+          await ui.quickPick(
+            [
+              ...systems.map((p) => ({
+                label: p.name + " " + p.client,
+                description: new URL(p.url).host + " · " + p.user,
+                detail: matched(p, config.client, detected),
+                id: p.id,
+              })),
+              {
+                label: "Simulation",
+                description:
+                  (ask ? "used last time · " : "") +
+                  "practice run in this workspace, nothing is sent to SAP",
+                id: "",
+              },
+            ],
             {
-              label: "Simulation",
-              description:
-                "practice run in this workspace, nothing is sent to SAP",
-              id: "",
+              title: "Deploy to which system?",
+              placeHolder: expected,
+              ignoreFocusOut: true,
             },
-          ],
-          {
-            title: "Deploy to which system?",
-            placeHolder: expected,
-            ignoreFocusOut: true,
-          },
-        ),
-      );
+          ),
+        );
+  // A system other than the remembered Simulation: its choices are asked.
+  if (ask && selection.id) reuse = undefined;
   // Set in fdm.config.json: used as it is. Otherwise the row buttons reuse
   // the last answer and the dialog asks.
   const last = state.get<Selection>("sel" + root)?.source;
@@ -946,7 +963,7 @@ async function chooseSystem(c: Ctx, root: string, r: Known) {
     const p = systems.find((x) => x.id === selection.id)!;
     live = { p, client: await c.session(p) };
   }
-  return { live, source };
+  return { live, source, reuse };
 }
 /** Package, BSP and description; remembered for the row buttons. */
 async function chooseApp(
@@ -1402,6 +1419,7 @@ function showPlan(x: ShowIn) {
     where,
     fresh,
     blocked,
+    sim: !live,
     review: id,
     open: (f) => ui.file(f),
   });

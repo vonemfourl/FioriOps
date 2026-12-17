@@ -4,6 +4,7 @@
     "pick: What should be deployed from freestyle?",
     "pick: Simulation · package",
     "pick: Simulation • BSP",
+    "pick: Deploy to which system?",
     "modal: Use the files on ZREVIEW as the baseline?"
   ],
   "messages": [

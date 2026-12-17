@@ -119,6 +119,11 @@
         "category": "FioriOps"
       },
       {
+        "command": "fdm.fresh",
+        "title": "Start Fresh (Forget Remembered Choices)…",
+        "category": "FioriOps"
+      },
+      {
         "command": "fdm.import",
         "title": "Import BSP Application from SAP",
         "category": "FioriOps",

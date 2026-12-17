@@ -26,6 +26,8 @@ export type Store = {
   get<T>(key: string): T | undefined;
   get<T>(key: string, value: T): T;
   update(key: string, value: unknown): PromiseLike<void>;
+  /** Every key held; the editor's state has them. */
+  keys?(): readonly string[];
 };
 export interface Ui {
   quickPick<T>(

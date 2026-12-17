@@ -156,6 +156,7 @@ test("the reviewed Deploy refuses every change after the preview", async (t) => 
     const { ed, root, st } = await setup();
     await preview(ed, root);
     const old = notification(ed);
+    ed.answers.push("Simulation"); // a row button asks again after Simulation
     await ed.run("fdm.preview", { label: "", root });
     a.equal(
       ed.messages.filter((m) => /^Ready to deploy/.test(m.text)).length,
@@ -210,7 +211,13 @@ test("Simulation, transportable package: Preview creates no request; Deploy asks
   a.equal(ed.answers.length, 0);
   a.ok(!ed.asked.some((q) => /transport/i.test(q.title)), "no request asked");
   a.equal(st.get("requests", []).length, 0);
-  ed.answers.push("Create simulated request", "Demo", "Continue", "Continue");
+  ed.answers.push(
+    "Simulation", // a row button asks again after Simulation
+    "Create simulated request",
+    "Demo",
+    "Continue",
+    "Continue",
+  );
   await ed.run("fdm.full", { label: "", root });
   a.equal(ed.answers.length, 0, JSON.stringify(ed.messages.map((m) => m.text)));
   const [h] = st.get("history");
@@ -324,7 +331,7 @@ test("Use SAP Version as Baseline: only when SAP holds exactly the local files",
     ...st.get(remoteKey),
     "Component.js": digest(files.get("Component.js")),
   });
-  ed.answers.push("Continue");
+  ed.answers.push("Simulation", "Continue");
   await ed.run("fdm.reconcile", { label: "", root });
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   a.deepEqual(st.get(key(target, root)).index, st.get(remoteKey));
@@ -404,6 +411,64 @@ test("Compare with SAP shows SAP's text beside the local file; Open opens the fi
     [["vscode.open", path.join(root, "webapp", "Component.js")]],
   );
   golden("sim-compare", trace(ed, root));
+});
+
+test("Compare with SAP after a Simulation preview: a file not in the simulated BSP points to a preview on SAP", async () => {
+  const { ed, root } = await setup();
+  fs.writeFileSync(path.join(root, "webapp", "extra.js"), "// new here\n");
+  await preview(ed, root);
+  const r = ed
+    .rows()
+    .flatMap((x) => [x, ...(x.children ?? [])])
+    .find((x) => x.label === "extra.js");
+  a.ok(r, "the new file is listed");
+  ed.executed.length = 0;
+  await ed.run("fdm.diff", r);
+  a.deepEqual(ed.executed, [], "no empty comparison is opened");
+  const m = ed.messages.at(-1);
+  a.equal(
+    m.text,
+    "This preview was a simulation: extra.js is not in the simulated " +
+      BSP +
+      ". Preview on SAP to compare with the files on SAP.",
+  );
+  a.deepEqual(m.buttons, ["Preview on SAP"]);
+});
+
+test("Start Fresh forgets the remembered choices, and with Simulation its BSPs, requests and history", async (t) => {
+  for (const all of [false, true])
+    await t.test(all ? "with Simulation" : "choices only", async () => {
+      const { ed, root, st } = await setup();
+      ed.answers.push("Simulation", 0, "$TMP", BSP, "Full", "Continue");
+      await ed.run("fdm.deploy", { label: "", root });
+      a.equal(st.get("history")[0].result, "Verified");
+      a.ok(st.get("sel" + root), "the target is remembered");
+      ed.answers.push(
+        all ? "Remembered choices and Simulation" : "Remembered choices",
+        "Continue",
+      );
+      await ed.run("fdm.fresh");
+      a.equal(ed.answers.length, 0, "every scripted answer was asked");
+      a.equal(st.get("sel" + root), undefined);
+      a.equal(st.keys().filter((k) => /^(sel|src|last|bsp)/.test(k)).length, 0);
+      if (all) {
+        a.equal(st.get("catalog"), undefined);
+        a.equal(st.get(remoteKey), undefined);
+        a.equal(st.get(key(target, root)), undefined, "simulated baseline");
+        a.deepEqual(st.get("history"), []);
+      } else {
+        a.ok(st.get("catalog").length, "the simulated BSPs stay");
+        a.ok(st.get(remoteKey), "the simulated files stay");
+        a.equal(st.get("history").length, 1);
+      }
+      // The row's Preview asks everything again, like a first run.
+      ed.asked.length = 0;
+      ed.answers.push("Simulation", 0, "$TMP", all ? "New BSP" : BSP);
+      if (all) ed.answers.push("ZFRESH", "Fresh app");
+      await ed.run("fdm.preview", { label: "", root });
+      a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+      a.equal(ed.asked[0].title, "Deploy to which system?");
+    });
 });
 
 /** Past the watcher's pause, and its update finished. */
@@ -701,7 +766,7 @@ test("a hanging git does not hold the deployment: its branch and commit read as 
   const { ed, root, st } = await setup();
   await preview(ed, root);
   const start = Date.now();
-  ed.answers.push(...Array(4).fill("Continue"));
+  ed.answers.push("Simulation", ...Array(4).fill("Continue"));
   await ed.run("fdm.full", { label: "", root });
   const [h] = st.get("history");
   a.equal(h.git, "- -");

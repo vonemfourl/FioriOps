@@ -17,6 +17,7 @@ import {
 import { Ui, cancel } from "./ui";
 import { diff, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
+import { startFresh } from "./fresh";
 import { localEdit } from "./local";
 import {
   choose,
@@ -443,6 +444,10 @@ function dispatch(
     test: async () => diagnose(cx, await choose(cx)),
     diagnostics: async () => deepDiagnostics(cx, await choose(cx)),
     import: async () => importApp(cx, await choose(cx)),
+    fresh: async () => {
+      await startFresh(cx);
+      await refresh();
+    },
   };
   return async (op: string, arg?: Row) => {
     if (Object.hasOwn(commands, op)) return void (await commands[op]());

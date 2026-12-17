@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Start Fresh.** The new command **FioriOps: Start Fresh (Forget Remembered Choices)…** forgets the system, BSP, package and source each application used last, so the next run asks again. Choose **Remembered choices and Simulation** to also forget the simulated BSPs, transport requests and their History entries. Uninstalling the extension does not clear what it remembers in a workspace; this command does. Nothing is sent to SAP; connections, passwords, and the baselines and History of SAP systems stay. Tested in the test editor with Simulation.
+- **Simulation no longer sticks to the application.** After a simulated preview or deployment, the Deploy and Preview buttons of the application row ask for the system again (Simulation is marked "used last time") instead of silently staying in Simulation, where only simulated transport requests could be chosen. The Deploy button of a simulated preview now reads **Deploy N files to Simulation**, and a **Preview on SAP** row below it starts a preview on a system. Compare with SAP on a file the simulated BSP does not hold explains that instead of showing an empty comparison. Tested in the test editor with Simulation and against the loopback SAP mock.
 - **Pull never replaces a newer local save.** Each file is checked again just before it is written: if it was saved since the confirmation listed it (also with the same length, or with only its line endings changed) or an editor changed it, it is not written and a warning offers **Preview Again**. In Pull All Conflicting Files the files before it keep their pull, the rest stay as they are, and only the pulled files advance the baseline. Tested in the test editor with Simulation and on the engine.
 
 ## 0.3.4 • 2026-12-17

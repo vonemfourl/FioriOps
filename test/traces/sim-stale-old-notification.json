@@ -3,7 +3,8 @@
     "pick: Deploy to which system?",
     "pick: What should be deployed from freestyle?",
     "pick: Simulation · package",
-    "pick: Simulation • BSP"
+    "pick: Simulation • BSP",
+    "pick: Deploy to which system?"
   ],
   "messages": [
     "info: Ready to deploy 2 files (source files) to ZREVIEW on simulation · $TMP. Nothing has been sent yet. [Deploy 2 files | Show Changes]",

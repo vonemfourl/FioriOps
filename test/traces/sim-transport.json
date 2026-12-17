@@ -6,6 +6,7 @@
     "pick: Simulation • BSP",
     "input: New BSP name (Z…, up to 15 characters)",
     "input: Description for the new BSP ZNEW (max 60 characters)",
+    "pick: Deploy to which system?",
     "pick: Simulation • Workbench transport",
     "input: Simulated request description",
     "modal: Create simulated transport and task?",

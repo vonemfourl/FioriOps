@@ -226,13 +226,23 @@ function nextRow(
   p: Plan,
   mode: string,
   where: string,
-  x: { root: string; blocked: boolean; fresh: boolean; review: string },
+  x: {
+    root: string;
+    blocked: boolean;
+    fresh: boolean;
+    review: string;
+    sim?: boolean;
+  },
 ): Row {
   const { root } = x;
   return mode === "Preview" && p.upload.length && !x.blocked
     ? {
-        label: "Deploy " + plural(p.upload.length, "file"),
-        description: "to " + where,
+        // Simulation in the label: the description is cut off first.
+        label:
+          "Deploy " +
+          plural(p.upload.length, "file") +
+          (x.sim ? " to Simulation" : ""),
+        description: (x.sim ? "nothing is sent to SAP · " : "to ") + where,
         icon: "cloud-upload",
         command: "fdm.deploy",
         args: [{ label: "", root, review: x.review }],
@@ -267,6 +277,8 @@ export function planRows(x: {
   where: string;
   fresh: boolean;
   blocked: boolean;
+  /** A preview of Simulation: its Deploy button stays in Simulation. */
+  sim?: boolean;
   /** The review id the Deploy button carries. */
   review: string;
   /** The editor's address of a local file, for "vscode.open". */
@@ -341,6 +353,18 @@ export function planRows(x: {
   next.description += " · " + SOURCES[source].short;
   const rows = [
     next,
+    // Simulation compares with simulated files only: SAP is one click away.
+    ...(x.sim && mode === "Preview"
+      ? [
+          {
+            label: "Preview on SAP",
+            description: "this preview was a simulation · choose a system",
+            icon: "cloud",
+            command: "fdm.preview",
+            args: [{ label: "", root }],
+          },
+        ]
+      : []),
     ...group(
       root,
       "Conflicts",

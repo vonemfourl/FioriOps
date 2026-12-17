@@ -22,6 +22,11 @@
       "description": "review below, then deploy Full to overwrite · source files"
     },
     {
+      "label": "Preview on SAP",
+      "description": "this preview was a simulation · choose a system",
+      "command": "fdm.preview"
+    },
+    {
       "label": "Conflicts (1)",
       "description": "",
       "children": [

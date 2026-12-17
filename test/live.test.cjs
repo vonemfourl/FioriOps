@@ -66,6 +66,44 @@ test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) =>
   golden("live-tmp-incremental", trace(ed, root, seen, profile));
 });
 
+test("after a Simulation preview, the row Deploy asks for the system and deploys to SAP only what changed", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  ed.answers.push("DEV 100", 0, "ZAPP", "$TMP", "Test app", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  // A practice run: the simulated ZAPP is empty, so every file is new there.
+  ed.answers.push(0, "Simulation", 0, "$TMP", "New BSP", "ZAPP", "Sim app");
+  // From the Command Palette: every choice is asked.
+  await ed.run("fdm.preview");
+  a.equal(
+    ed.answers.length,
+    0,
+    JSON.stringify([ed.asked, ed.messages.map((m) => m.text)]),
+  );
+  const rows = ed.rows();
+  a.match(rows[0].label, /^Deploy \d+ files to Simulation$/);
+  a.match(rows[0].description, /^nothing is sent to SAP · /);
+  a.equal(rows[1].label, "Preview on SAP");
+  // The application row's Deploy: the system is asked again, Simulation is
+  // only marked as the last one, and SAP gets only the edited file.
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// edit\n");
+  sap.log.length = 0;
+  ed.asked.length = 0;
+  ed.answers.push("DEV 100", 0, "ZAPP", "Incremental", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.ok(
+    ed.asked.some((q) => q.title === "Deploy to which system?"),
+    "the system is asked again",
+  );
+  a.equal(history(ed)[0].result, "Verified");
+  a.notEqual(history(ed)[0].target.system, "SIM", "deployed to SAP");
+  a.deepEqual(
+    sap.log.filter((x) => x.startsWith("PUT") || x.startsWith("POST")),
+    ["PUT Component.js", "PUT Component-preload.js"],
+  );
+});
+
 test("live transport: Preview creates nothing; Full creates a request after the plan and records every file in it", async (t) => {
   const { ed, root, sap, seen, created, profile } = await setup(t, "ZDEMO");
   ed.answers.push(
