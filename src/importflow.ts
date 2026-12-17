@@ -136,6 +136,18 @@ export async function importApp(c: Ctx, p: Profile) {
           r.tools.map((n) => printable(n, 60)).join(", ") +
           " (files local tools would read as configuration or run; they stay on SAP)"
         : "",
+      r.dir
+        ? "Folder on SAP • " +
+          bsp +
+          "/" +
+          r.dir +
+          " holds the application; it was imported into webapp/" +
+          (r.outside.length
+            ? ". Not imported • " +
+              r.outside.map((n) => printable(n, 60)).join(", ") +
+              " (beside it on SAP; they stay there)"
+            : "")
+        : "",
       r.built
         ? "Note • The BSP contains build output (-dbg.js files). Its JS files are likely minified; originals are not stored on SAP."
         : "",

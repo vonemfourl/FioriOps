@@ -8,6 +8,7 @@ const test = require("node:test"),
 const { editor, load, Uri } = require("./vscode-fake.cjs");
 const { serve } = require("./fake-sap.cjs");
 const { trace, golden } = require("./trace.cjs");
+const { key } = require("../out/core");
 
 function workspace(t) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-flow-"));
@@ -148,6 +149,102 @@ test("import: every file into a new folder, its baseline handed over", async (t)
     "an import only reads",
   );
   golden("flow-import", trace(ed, root, seen, profile));
+});
+
+/**
+ * ZAPP as some tools upload a whole project: the application in webapp/,
+ * project files beside it.
+ */
+function asProject(sap) {
+  const moved = [...sap.files].map(([n, f]) => ["webapp/" + n, f]);
+  const dirs = [...sap.folders].map((d) => "webapp/" + d);
+  sap.files.clear();
+  sap.folders.clear();
+  for (const d of ["webapp", ...dirs]) sap.folders.add(d);
+  for (const [n, f] of moved) sap.files.set(n, f);
+  sap.external("package.json", Buffer.from("{}"));
+  sap.external("ui5.yaml", Buffer.from("specVersion: '3.0'"));
+}
+/** As after an import: no deployment from this workspace yet. */
+async function firstFromHere(ed, root, profile) {
+  const st = ed.ctx.workspaceState;
+  const t = { system: profile.url, client: profile.client, bsp: "ZAPP" };
+  await st.update(key(t, root), undefined);
+  await st.update("history", []);
+}
+
+test("a BSP that holds the whole project: only the edited file goes up, into webapp/", async (t) => {
+  const { root, ed, sap, profile } = await deployed(t);
+  asProject(sap);
+  await firstFromHere(ed, root, profile);
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages.map((m) => m.text)));
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  a.deepEqual(sap.log, [
+    "PUT webapp/Component.js",
+    "PUT webapp/Component-preload.js",
+  ]);
+  a.ok(!sap.files.has("Component.js"), "nothing beside webapp/");
+  a.equal(sap.files.get("package.json").bytes.toString(), "{}");
+  a.ok(
+    ed.log.some((l) =>
+      l.includes(
+        "On SAP this application is in the folder ZAPP/webapp/: your webapp/ is compared with it and written there.",
+      ),
+    ),
+  );
+  // Compare with SAP reads the file in webapp/ on SAP.
+  const f = sap.files.get("webapp/Component.js");
+  sap.files.set("webapp/Component.js", {
+    ...f,
+    bytes: Buffer.from("// teammate\r\n"),
+  });
+  await firstFromHere(ed, root, profile);
+  await ed.run("fdm.preview", { label: "", root });
+  const row = ed
+    .rows()
+    .flatMap((r) => [r, ...(r.children ?? [])])
+    .find((r) => r.label === "Component.js" && r.command === "fdm.diff");
+  a.ok(row, "Component.js differs from SAP and compares");
+  ed.executed.length = 0;
+  await ed.run(row.command, ...(row.args ?? [row]));
+  const [d] = ed.executed;
+  a.equal(d.name, "vscode.diff");
+  a.equal(ed.text(d.args[0]), "// teammate\n");
+});
+
+test("import of a BSP that holds the whole project: its webapp/ becomes webapp/", async (t) => {
+  const { ws, root, ed, sap } = await deployed(t);
+  asProject(sap);
+  const parent = path.join(ws, "imports");
+  fs.mkdirSync(parent);
+  ed.answers.push("DEV 100", "ZAPP", [Uri.file(parent)], "Continue");
+  const done = ed.run("fdm.import");
+  await answer(ed, /^Imported ZAPP/);
+  await done;
+  const folder = path.join(parent, "zapp");
+  const lf = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  a.equal(
+    lf(path.join(folder, "webapp", "Component.js")),
+    lf(path.join(root, "webapp", "Component.js")),
+  );
+  a.ok(!fs.existsSync(path.join(folder, "webapp", "webapp")));
+  a.notEqual(
+    fs.readFileSync(path.join(folder, "package.json"), "utf8"),
+    "{}",
+    "SAP's package.json stays on SAP",
+  );
+  a.ok(
+    ed.log.some((l) =>
+      l.includes(
+        "Folder on SAP • ZAPP/webapp/ holds the application; it was imported into webapp/. Not imported • package.json, ui5.yaml (beside it on SAP; they stay there)",
+      ),
+    ),
+    ed.log.join("\n"),
+  );
 });
 
 test("pull: a file changed on SAP replaces the local one after a confirmation", async (t) => {

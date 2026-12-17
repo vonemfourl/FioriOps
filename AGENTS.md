@@ -57,4 +57,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - Transport deployment ships switched on before its live test, labelled as mock-tested only: `docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`
 - Fewer reads per deployment: option D done (shared package lookup and planning check); B and C wait for the owner after the live run: `docs/adr/2026-12-16-fewer-reads-per-deployment.md`
 - A generated preload may be replaced, a retry keeps confirmed overwrites, mixed line ends go up as CRLF: `docs/adr/2026-12-16-generated-preload-confirmed-overwrites-and-mixed-line-ends.md`
+- A BSP that holds a whole project is used through its `webapp/` folder: `docs/adr/2026-12-17-a-bsp-that-holds-a-whole-project-is-used-through-its-webapp-folder.md`
 - Older decisions are in `DECISION-LOG.md`.

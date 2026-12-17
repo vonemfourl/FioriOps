@@ -32,7 +32,7 @@ async function sapSide(c: Ctx, pv: Preview, name: string) {
     ).body(name);
   const p = c.profiles().find((x) => x.id === pv.conn);
   ensure(p, "Add a connection first");
-  return readRemote(await c.session(p), pv.bsp, name);
+  return readRemote(await c.session(p), pv.bsp, (pv.folder ?? "") + name);
 }
 const outdated = (c: Ctx) =>
   c.ui.notify("warn", "Run Preview again to compare files with SAP.");

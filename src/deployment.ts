@@ -126,6 +126,8 @@ export type Preview = {
   kept: string[];
   /** Simulation: workspace state keys of the simulated index and content. */
   sim?: { index: string; bodies: string };
+  /** Where the application is in the BSP on SAP: "" or "webapp/". */
+  folder?: string;
 };
 export const STALE_PLAN =
   "The deployment plan changed. Review the files again.";
@@ -556,6 +558,7 @@ type ShowIn = Pick<
   | "pkg"
   | "remote"
   | "remoteIndex"
+  | "repo"
   | "root"
   | "sim"
   | "source"
@@ -1396,7 +1399,9 @@ function showPlan(x: ShowIn) {
     k,
     remote,
     bodies,
+    repo,
   } = x;
+  const folder = "folder" in repo ? repo.folder : "";
   const system = live ? live.p.name + " " + live.p.client : "simulation";
   const local = source === "dist" ? "build files" : "local files";
   const where = bsp + " on " + system + " · " + pkg;
@@ -1431,6 +1436,7 @@ function showPlan(x: ShowIn) {
     files: bundle.files,
     base: k,
     sim: sim ? { index: remote, bodies } : undefined,
+    folder,
   });
   ui.changes(rows);
   const summary = planSummary({
@@ -1444,6 +1450,8 @@ function showPlan(x: ShowIn) {
     direct,
     retry: op === "retry",
     plan: p,
+    folder,
+    bsp,
   });
   ui.log(
     planLog(new Date().toLocaleTimeString(), summary, uploads, p, bundle.left),

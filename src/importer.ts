@@ -9,6 +9,7 @@ import { Cancelled, check, ensure, digest } from "./build";
 import type { IsCancelled } from "./build";
 import {
   ByteReader,
+  appFolder,
   list,
   mapLimit,
   readFile,
@@ -68,6 +69,10 @@ export type ImportResult = {
   tools: string[];
   /** True when the BSP looks like build output rather than sources. */
   built: boolean;
+  /** Where the application is in the BSP: "" or "webapp/" (appFolder). */
+  dir: string;
+  /** Files of the BSP outside `dir`: left on SAP, not imported. */
+  outside: string[];
 };
 
 /** True: an empty folder is there. False: nothing is there. Else it throws. */
@@ -96,9 +101,16 @@ export async function importBsp(
   const existed = await absentOrEmpty(dest);
   const listing = await list(s, bsp, advertised, isCancelled, limit);
   ensure(listing, "BSP application not found");
+  // A BSP that holds a whole project: its webapp/ is the application, named
+  // without the folder, and the files beside it stay on SAP.
+  const dir = appFolder(listing.files);
+  const outside = listing.files.filter((f) => !f.startsWith(dir));
+  const inside = listing.files
+    .filter((f) => f.startsWith(dir))
+    .map((f) => f.slice(dir.length));
   // Every name is judged before the first folder is created.
-  const skipped = listing.files.filter(housekeeping),
-    rest = listing.files.filter((f) => !housekeeping(f)),
+  const skipped = inside.filter(housekeeping),
+    rest = inside.filter((f) => !housekeeping(f)),
     tools = rest.filter(toolName),
     files = rest.filter((f) => !toolName(f));
   ensure(files.length, "BSP application has no files");
@@ -123,7 +135,7 @@ export async function importBsp(
       files,
       limit,
       async (f) => {
-        const body = (await readFile(s, bsp, f)).body;
+        const body = (await readFile(s, bsp, dir + f)).body;
         bytes += body.length;
         check(bytes <= MAX_TOTAL_BYTES, "Response too large");
         const file = path.join(web, ...f.split("/"));
@@ -193,5 +205,7 @@ export async function importBsp(
     skipped,
     tools,
     built,
+    dir,
+    outside,
   };
 }

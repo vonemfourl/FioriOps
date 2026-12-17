@@ -31,6 +31,8 @@ export type Lookups = {
 export class FilestoreRepository implements RepositoryAdapter {
   private folders?: Set<string>;
   private exists?: boolean;
+  /** Where the application is in the BSP (fsx.appFolder), from inventory(). */
+  folder = "";
   constructor(
     private s: fsx.ByteWriter & TransportChecker,
     readonly bsp: string,
@@ -123,12 +125,13 @@ export class FilestoreRepository implements RepositoryAdapter {
       this.readLimit,
     );
     this.exists = inv.exists;
+    this.folder = inv.dir;
     this.folders = new Set(inv.folders);
     return inv.index;
   }
   async digest(name: string) {
     const r = await this.s.read(
-      fsx.contentUrl(this.bsp, name),
+      fsx.contentUrl(this.bsp, this.folder + name),
       "application/octet-stream",
       undefined,
       fsx.isHtml(name),
@@ -146,7 +149,7 @@ export class FilestoreRepository implements RepositoryAdapter {
       this.folders = new Set();
     }
     const current = await this.s.read(
-      fsx.contentUrl(this.bsp, name),
+      fsx.contentUrl(this.bsp, this.folder + name),
       "application/octet-stream",
       undefined,
       fsx.isHtml(name),
@@ -154,7 +157,13 @@ export class FilestoreRepository implements RepositoryAdapter {
     if (expected === undefined) {
       ensure(current.status === 404, "Remote conflict");
       await this.ensureFolders(name);
-      await fsx.createFile(this.s, this.bsp, name, bytes, this.at);
+      await fsx.createFile(
+        this.s,
+        this.bsp,
+        this.folder + name,
+        bytes,
+        this.at,
+      );
       return;
     }
     ensure(
@@ -164,7 +173,7 @@ export class FilestoreRepository implements RepositoryAdapter {
     await fsx.updateFile(
       this.s,
       this.bsp,
-      name,
+      this.folder + name,
       bytes,
       this.at,
       current.headers.etag ?? "",
@@ -175,7 +184,7 @@ export class FilestoreRepository implements RepositoryAdapter {
     for (let i = 1; i < parts.length; i++) {
       const folder = parts.slice(0, i).join("/");
       if (this.folders!.has(folder)) continue;
-      await fsx.createFolder(this.s, this.bsp, folder, this.at);
+      await fsx.createFolder(this.s, this.bsp, this.folder + folder, this.at);
       this.folders!.add(folder);
     }
   }

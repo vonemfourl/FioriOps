@@ -424,6 +424,9 @@ export function planSummary(x: {
   left: number;
   direct: boolean;
   retry: boolean;
+  /** Where the application is in the BSP on SAP: "" or "webapp/". */
+  folder?: string;
+  bsp?: string;
   plan: Plan;
 }) {
   const p = x.plan;
@@ -449,6 +452,13 @@ export function planSummary(x: {
       ? "\n" +
         plural(x.left, "file") +
         " left out by name, never uploaded (project files, node_modules, key or .env files; names in the FioriOps output)"
+      : "") +
+    (x.folder
+      ? "\nOn SAP this application is in the folder " +
+        x.bsp +
+        "/" +
+        x.folder +
+        ": your webapp/ is compared with it and written there."
       : "") +
     (x.direct
       ? "\nCompared directly with the files on SAP (" +

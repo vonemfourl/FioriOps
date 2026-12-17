@@ -206,6 +206,8 @@ Good to know:
 
 Importing only reads from SAP. Existing local files are never overwritten. If `manifest.json` has an application ID, FioriOps also creates `ui5.yaml` and `package.json`. The imported version is your starting point, so the next incremental deployment uploads only what you change.
 
+Some tools upload a whole project into a BSP: the application in `<BSP>/webapp/`, with project files such as `package.json` beside it. FioriOps recognises this by `webapp/manifest.json` without a `manifest.json` at the BSP's root, and then imports, compares and deploys inside that `webapp/` folder: your local `webapp/` matches it file by file. Files beside it stay on SAP untouched; the import lists them as not imported, and the deployment summary names the folder.
+
 If the application on SAP contains `-dbg.js` files, it was deployed from a build. The original sources are then usually not on SAP.
 
 ### Files that are not imported or pulled

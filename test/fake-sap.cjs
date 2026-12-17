@@ -57,6 +57,7 @@ function fakeSap(bsp = "ZAPP") {
   return {
     bsp,
     files,
+    folders,
     log,
     params,
     requests: ["D01K900001", "D01K900002"],

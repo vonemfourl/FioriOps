@@ -27,9 +27,27 @@ export interface ByteReader {
 export type Node = { path: string; type: "file" | "folder" };
 export type Inventory = {
   exists: boolean;
+  /** Files and folders inside `dir`, named without it. */
   index: Record<string, string>;
   folders: string[];
+  /** The folder that holds the application: see appFolder(). */
+  dir: string;
+  /** Files of the BSP outside `dir`: never read, compared or written. */
+  outside: string[];
 };
+/** The folder of the application inside a BSP whose project went up whole. */
+export const APP_DIR = "webapp/";
+/**
+ * Where the application is in a BSP: "webapp/" when SAP holds a whole
+ * project there (webapp/manifest.json and no manifest.json at the root),
+ * else "", the BSP's root, where the UI5 deployers put it.
+ */
+export function appFolder(files: readonly string[]) {
+  return files.includes(APP_DIR + "manifest.json") &&
+    !files.includes("manifest.json")
+    ? APP_DIR
+    : "";
+}
 
 export const PACKAGE_RE =
   /^(\$[A-Z0-9_]{1,29}|(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,30})$/;
@@ -233,10 +251,13 @@ export async function inventory(
   limit = READ_LIMIT,
 ): Promise<Inventory> {
   const listing = await list(s, bsp, advertised, isCancelled, limit);
-  if (!listing) return { exists: false, index: {}, folders: [] };
+  if (!listing)
+    return { exists: false, index: {}, folders: [], dir: "", outside: [] };
+  const dir = appFolder(listing.files);
+  const files = listing.files.filter((f) => f.startsWith(dir));
   let total = 0;
   const digests = await mapLimit(
-    listing.files,
+    files,
     limit,
     async (f) => {
       const body = (await readFile(s, bsp, f)).body;
@@ -247,8 +268,16 @@ export async function inventory(
     isCancelled,
   );
   const index: Record<string, string> = Object.create(null);
-  listing.files.forEach((f, i) => (index[f] = digests[i]));
-  return { exists: true, index, folders: listing.folders };
+  files.forEach((f, i) => (index[f.slice(dir.length)] = digests[i]));
+  return {
+    exists: true,
+    index,
+    folders: listing.folders
+      .filter((f) => f.startsWith(dir))
+      .map((f) => f.slice(dir.length)),
+    dir,
+    outside: listing.files.filter((f) => !f.startsWith(dir)),
+  };
 }
 
 // ---- Writes (create/update only; there is deliberately no delete) --------

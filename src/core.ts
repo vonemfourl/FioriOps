@@ -34,6 +34,11 @@ export type Target = {
 export const key = (t: Target, root = "") =>
   hash(JSON.stringify([t.system, t.client, t.bsp, root]));
 export interface RepositoryAdapter {
+  /**
+   * Where the application is in the BSP after inventory(): "" or "webapp/"
+   * (filestore appFolder). Every name here is relative to it.
+   */
+  readonly folder?: string;
   /** Reject an unsuitable target (package, lock, request, name). */
   validate(t: Target): Promise<void>;
   /**

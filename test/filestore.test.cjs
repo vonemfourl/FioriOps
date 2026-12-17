@@ -217,10 +217,14 @@ test("loopback inventory: recursive listing, raw binary bytes, absence and hosti
   a.equal(inv.index["img/logo.png"], hash(BIN));
   a.deepEqual(inv.folders, ["controller", "img"]);
   a.ok(seen.some((x) => x.includes("objects/ZAPP%2Fcontroller/content")));
+  a.equal(inv.dir, "", "the application at the root");
+  a.deepEqual(inv.outside, []);
   a.deepEqual(await fsx.inventory(session, "ZNONE", true), {
     exists: false,
     index: {},
     folders: [],
+    dir: "",
+    outside: [],
   });
   await a.rejects(fsx.inventory(session, "ZNONE", false), /not advertised/);
   await a.rejects(
@@ -442,4 +446,14 @@ test("the message of a refused write is one bounded plain line", () => {
     adtMessage({ status: 403, headers: {}, body: Buffer.from("<<<") }),
     "HTTP 403",
   );
+});
+
+test("appFolder: webapp/ only when SAP holds a whole project, else the BSP's root", () => {
+  const f = fsx.appFolder;
+  a.equal(f(["manifest.json", "Component.js"]), "");
+  a.equal(f(["webapp/manifest.json", "package.json", "ui5.yaml"]), "webapp/");
+  // Both: the root manifest is the application the UI5 deployers wrote.
+  a.equal(f(["manifest.json", "webapp/manifest.json"]), "");
+  a.equal(f(["webapp/Component.js"]), "", "no manifest: the root");
+  a.equal(f([]), "");
 });
