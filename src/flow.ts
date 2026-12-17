@@ -53,6 +53,11 @@ export const plural = (n: number, word: string) =>
  * button of a preview deploys in the preview's mode; a row button with a
  * remembered target deploys without asking.
  */
+/** The last eight packages of a connection, `pkg` first, and those dropped. */
+export function recentPackages(list: readonly string[], pkg: string) {
+  const all = [pkg, ...list.filter((x) => x !== pkg)];
+  return { keep: all.slice(0, 8), dropped: all.slice(8) };
+}
 /** The commands that run the deploy flow, by the name after "fdm.". */
 export const DEPLOY_OPS = [
   "deploy",

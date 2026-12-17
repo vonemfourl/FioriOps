@@ -65,6 +65,46 @@ test("connections: add, test, reauthenticate and delete", async (t) => {
   golden("flow-connection-manage", trace(ed, root, srv.seen, p));
 });
 
+test("deleting or editing a connection removes its active mark, packages and requests", async (t) => {
+  const { ws } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  const g = ed.ctx.globalState;
+  const p = srv.profile,
+    other = { ...p, id: "other", name: "QAS" };
+  await g.update("connections", [p, other]);
+  await ed.ctx.secrets.store(p.id, "pw");
+  const keys = async (id) => {
+    await g.update("pkgs" + id, ["ZA", "ZB"]);
+    await g.update("req" + id + "ZA", "DEVK900001");
+    await g.update("req" + id + "ZB", "DEVK900002");
+  };
+  const left = (id) =>
+    ["pkgs" + id, "req" + id + "ZA", "req" + id + "ZB"].filter(
+      (k) => g.get(k) !== undefined,
+    );
+  await keys(p.id);
+  await keys(other.id);
+  await g.update("active", p.id);
+  const { api } = load(ed);
+  await api.refresh;
+  // Edit gives the connection a new id: the old one's keys go.
+  ed.answers.push(p.name + " " + p.client, "Edit");
+  ed.answers.push("DEV", p.url, "100", "DEV", "DEVELOPER", "5000", p.ca, "pw2");
+  await ed.run("fdm.manage");
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const edited = g.get("connections").find((x) => x.name === "DEV");
+  a.notEqual(edited.id, p.id);
+  a.equal(g.get("active"), edited.id);
+  a.deepEqual(left(p.id), []);
+  await keys(edited.id);
+  ed.answers.push("DEV 100", "Delete", "Continue");
+  await ed.run("fdm.manage");
+  a.equal(g.get("active"), undefined);
+  a.deepEqual(left(edited.id), []);
+  a.equal(left(other.id).length, 3, "another connection keeps its keys");
+});
+
 /** An editor with the loopback connection and ZAPP deployed from root. */
 async function deployed(t) {
   const { ws, root } = workspace(t);

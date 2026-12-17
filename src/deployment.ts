@@ -53,6 +53,7 @@ import {
   planSummary,
   plural,
   preloadName,
+  recentPackages,
   reviewOf,
   unfitReport,
 } from "./flow";
@@ -1780,13 +1781,14 @@ async function deployed(x: DoneIn, where: string, verified: Base) {
   if (live) {
     await state.update("bsp" + live.p.id + root, bsp);
     if (target.request) await g.update("req" + live.p.id + pkg, target.request);
-    await g.update(
-      "pkgs" + live.p.id,
-      [
-        pkg,
-        ...g.get<string[]>("pkgs" + live.p.id, []).filter((x) => x !== pkg),
-      ].slice(0, 8),
+    const { keep, dropped } = recentPackages(
+      g.get<string[]>("pkgs" + live.p.id, []),
+      pkg,
     );
+    await g.update("pkgs" + live.p.id, keep);
+    // A package that drops off the list takes its request with it.
+    for (const old of dropped)
+      await g.update("req" + live.p.id + old, undefined);
   }
   replace(x.c, undefined);
   ui.changes([

@@ -327,3 +327,16 @@ test("localChanges: changed, new and deleted since the baseline; the preload and
   other.delete("util.js");
   a.ok(!sameFiles(files, other, "Component-preload.js"));
 });
+
+test("recent packages: eight kept, the newest first, the ninth dropped", () => {
+  const { recentPackages } = require("../out/flow");
+  const list = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
+  a.deepEqual(recentPackages(list, "Z5"), {
+    keep: ["Z5", "Z1", "Z2", "Z3", "Z4", "Z6", "Z7", "Z8"],
+    dropped: [],
+  });
+  a.deepEqual(recentPackages(list, "Z9"), {
+    keep: ["Z9", ...list.slice(0, 7)],
+    dropped: ["Z8"],
+  });
+});

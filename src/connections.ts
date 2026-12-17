@@ -33,6 +33,19 @@ async function forget(c: Ctx, conn: string) {
   for (const [k, r] of c.reviews) if (r.conn === conn) c.reviews.delete(k);
   await c.ui.closeComparisons(conn);
 }
+/**
+ * The global keys of a connection that is deleted or replaced by an edit
+ * (which gives it a new id): its packages, their requests and, if it was
+ * the active one, the active mark. Workspace keys are per workspace and
+ * not read for a missing connection.
+ */
+async function dropKeys(c: Ctx, conn: string) {
+  const { g } = c;
+  for (const pkg of g.get<string[]>("pkgs" + conn, []))
+    await g.update("req" + conn + pkg, undefined);
+  await g.update("pkgs" + conn, undefined);
+  if (g.get("active") === conn) await g.update("active", undefined);
+}
 export async function manage(c: Ctx, op: string) {
   const { ui, g, secrets } = c;
   const p = op === "add" ? undefined : await choose(c);
@@ -50,6 +63,7 @@ export async function manage(c: Ctx, op: string) {
     if (action === "Delete") {
       await confirm(ui, "Remove profile?", p.name);
       await forget(c, p.id);
+      await dropKeys(c, p.id);
       await secrets.delete(p.id);
       return g.update(
         "connections",
@@ -89,6 +103,7 @@ export async function manage(c: Ctx, op: string) {
   await g.update("active", next.id);
   if (p) {
     await forget(c, p.id);
+    await dropKeys(c, p.id);
     await secrets.delete(p.id);
   }
 }
