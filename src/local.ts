@@ -19,7 +19,8 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   const pv = c.preview;
   if (pv && pv.root !== root) return true;
   const last = history(c).find((h) => h.root === root);
-  const k = pv?.base ?? (last ? key(last.target, root) : undefined);
+  const saved = pv || last ? undefined : savedKey(c, root);
+  const k = pv?.base ?? (last ? key(last.target, root) : saved?.k);
   // A preview without a deployment from here compared with SAP's files.
   const deployed = k ? state.get<Base>(k) : undefined;
   const base = deployed ?? (pv ? { index: pv.index, build: "" } : undefined);
@@ -95,8 +96,8 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
     !show(
       localRows({
         root,
-        bsp: pv?.bsp ?? last!.target.bsp,
-        since: deployed ? "deployment" : "preview",
+        bsp: pv?.bsp ?? last?.target.bsp ?? saved?.bsp ?? "",
+        since: !deployed ? "preview" : saved ? "baseline" : "deployment",
         changes,
         stale: Boolean(pv),
         conflicts: pv?.conflicts ?? [],
@@ -111,4 +112,30 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
     n + (n || changes.deleted.length ? 1 : 0) + (pv?.conflicts.length ?? 0),
   );
   return true;
+}
+
+/**
+ * The baseline key of `root` without a deployment in History: the target of
+ * its last choices, or of an import into it, when a baseline is saved there
+ * (Use SAP Version as Baseline and Import record none in History).
+ */
+function savedKey(c: Ctx, root: string) {
+  const { state } = c;
+  const sel = state.get<Selection>("sel" + root);
+  const at = (system: string, client: string, bsp: string) => ({
+    k: key({ system, client, user: "", pkg: "", bsp, request: "" }, root),
+    bsp,
+  });
+  const keys = [
+    ...(sel?.profile === "" ? [at("SIM", "000", sel.bsp)] : []),
+    ...c
+      .profiles()
+      .flatMap((p) =>
+        [
+          p.id === sel?.profile ? sel.bsp : undefined,
+          state.get<string>("bsp" + p.id + root),
+        ].flatMap((b) => (b ? [at(p.url, p.client, b)] : [])),
+      ),
+  ];
+  return keys.find((x) => state.get<Base>(x.k));
 }

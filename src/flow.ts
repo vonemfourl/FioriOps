@@ -543,7 +543,7 @@ export function localRows(x: {
   root: string;
   bsp: string;
   /** Compared with the last deployment, or with SAP as the preview read it. */
-  since: "deployment" | "preview";
+  since: "deployment" | "baseline" | "preview";
   changes: ReturnType<typeof localChanges>;
   /** A preview was on screen and the local files no longer match it. */
   stale: boolean;
@@ -553,15 +553,20 @@ export function localRows(x: {
   open: (path: string) => unknown;
 }) {
   const { root, changes: ch } = x;
+  const since = {
+    deployment: "the last deployment",
+    baseline: "the baseline",
+    preview: "",
+  };
   const n = ch.added.length + ch.modified.length + ch.deleted.length;
   const preview = { command: "fdm.preview", args: [{ label: "", root }] };
   const head: Row = n
     ? {
         label:
           plural(n, "file") +
-          (x.since === "deployment"
-            ? " changed since the last deployment"
-            : " differ from SAP as the preview read it"),
+          (x.since === "preview"
+            ? " differ from SAP as the preview read it"
+            : " changed since " + since[x.since]),
         description: x.stale
           ? "the preview is out of date · preview again"
           : "not checked with SAP · preview to plan",
@@ -572,9 +577,9 @@ export function localRows(x: {
       }
     : {
         label:
-          x.since === "deployment"
-            ? "No local changes since the last deployment"
-            : "Same as SAP as the preview read it",
+          x.since === "preview"
+            ? "Same as SAP as the preview read it"
+            : "No local changes since " + since[x.since],
         description: x.stale
           ? "the preview is out of date · preview again"
           : x.bsp + " · not checked with SAP",

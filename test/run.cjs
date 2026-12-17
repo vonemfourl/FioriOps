@@ -17,6 +17,9 @@ runTests({
     "--disable-extensions",
     "--disable-gpu",
     "--disable-telemetry",
+    // Settings Sync starting up was seen just before a deleted connection
+    // came back (CI run 49989856588).
+    "--sync=off",
     require("path").resolve("test"),
   ],
 }).catch(() => (process.exitCode = 1));

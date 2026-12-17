@@ -35,19 +35,21 @@ async function answer(ed, re, button) {
 
 test("connections: add, test, reauthenticate and delete", async (t) => {
   const { ws, root } = workspace(t);
-  const srv = await serve(t);
+  // A random password: a short one can occur in the temporary CA path.
+  const pass = require("node:crypto").randomUUID();
+  const srv = await serve(t, undefined, { password: pass });
   const ed = editor(ws);
   const { api } = load(ed);
   await api.refresh;
   const p = srv.profile;
-  ed.answers.push("DEV", p.url, "100", "DEV", "DEVELOPER", "5000", p.ca, "pw");
+  ed.answers.push("DEV", p.url, "100", "DEV", "DEVELOPER", "5000", p.ca, pass);
   await ed.run("fdm.add");
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   const [c] = ed.ctx.globalState.get("connections");
   a.equal(c.url, p.url);
   a.equal(ed.ctx.globalState.get("active"), c.id);
-  a.equal(await ed.ctx.secrets.get(c.id), "pw");
-  a.ok(!JSON.stringify(ed.ctx.globalState.get("connections")).includes("pw"));
+  a.equal(await ed.ctx.secrets.get(c.id), pass);
+  a.ok(!JSON.stringify(ed.ctx.globalState.get("connections")).includes(pass));
   ed.answers.push("DEV 100");
   await ed.run("fdm.test");
   a.ok(ed.log.some((l) => /^\/sap\/bc\/adt\/discovery OK/.test(l)));

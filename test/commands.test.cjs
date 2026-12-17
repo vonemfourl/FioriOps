@@ -5,7 +5,7 @@ const test = require("node:test"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
-const { editor, load } = require("./vscode-fake.cjs");
+const { editor, load, Memento } = require("./vscode-fake.cjs");
 const { prepare, digest } = require("../out/build");
 const { key } = require("../out/core");
 const { trace, golden } = require("./trace.cjs");
@@ -524,6 +524,34 @@ test("without a deployment from this workspace an edit only offers a preview", a
   await settled(api);
   a.deepEqual(labels(ed), ["Local files changed"]);
   a.equal(ed.rows()[0].command, "fdm.preview");
+});
+
+test("after Use SAP Version as Baseline, an edit is compared with that baseline", async () => {
+  const { ed, root, st, api } = await setup();
+  const { files } = await prepare(root, "webapp");
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "Component.js": digest(files.get("Component.js")),
+  });
+  ed.answers.push("Simulation", 0, "$TMP", BSP, "Continue");
+  await ed.run("fdm.reconcile", { label: "", root });
+  a.ok(st.get(key(target, root)), "the baseline is saved");
+  a.equal(st.get("history", []).length, 0, "nothing in History");
+  // The workspace opened again: the saved state, no preview.
+  const again = editor(path.dirname(root), ed.ctx.globalState);
+  again.ctx.workspaceState = new Memento(st.data);
+  again.ctx.extensionMode = again.vscode.ExtensionMode.Test;
+  const { api: reopened } = load(again);
+  await reopened.refresh;
+  const file = path.join(root, "webapp", "Component.js");
+  fs.appendFileSync(file, "\n// edited\n");
+  again.touch("change", file);
+  await settled(reopened);
+  a.deepEqual(labels(again), [
+    "1 file changed since the baseline",
+    "Changed locally (1)",
+    "  Component.js · changed",
+  ]);
 });
 
 test("an edit after Cancel keeps Continue Deployment first", async () => {

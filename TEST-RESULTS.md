@@ -14,13 +14,13 @@ Apart from that report, everything that talks to SAP (preview, deployment to `$T
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
 
-## Unreleased (spec 022, audit remediation) • 2026-12-17
+## 0.3.4 (spec 022, audit remediation) • 2026-12-17
 
 Linux 6.18 (cloud container), Node 22. No editor host and no SAP system were available here.
 
 | Command                                                                                                          | Observed                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `bash factory/checks.sh` after each step of spec 022 Phase 1                                                     | Exit 0 each time; at the end 283 tests, 282 passed, 0 failed, 1 skipped (Windows-only junction test). Golden traces unchanged |
+| `bash factory/checks.sh` after each step of spec 022 Phase 1                                                     | Exit 0 each time; at the end 284 tests, 283 passed, 0 failed, 1 skipped (Windows-only junction test). Golden traces unchanged |
 | Each local fix's new test against the code before the fix                                                        | Failed, except where spec 022 names a guard instead (A1–A3, B13, B14)                                                         |
 | Typed errors (A1): suite run with `check()` reporting any plain error whose text the removed prefix list matched | None left; a static scan of every `check()`/`Error()` call agrees                                                             |
 

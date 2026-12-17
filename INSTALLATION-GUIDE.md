@@ -1,7 +1,7 @@
 # Install
 
 1. Verify the supplied SHA-256 checksums. Use a managed desktop VS Code 1.96+ and an approved Node version compatible with your project's UI5 CLI. Evidence uses Node 24 and VS Code 1.106.3 on Linux.
-2. Choose Extensions → … → Install from VSIX and select fioriops-0.3.0.vsix, or run `code --install-extension ./fioriops-0.3.0.vsix` (Antigravity IDE: `antigravity-ide --install-extension …`). This evaluation build is unsigned. Follow internal policy.
+2. Choose Extensions → … → Install from VSIX and select fioriops-0.3.4.vsix, or run `code --install-extension ./fioriops-0.3.4.vsix` (Antigravity IDE: `antigravity-ide --install-extension …`). This evaluation build is unsigned. Follow internal policy.
 3. Open a reviewed, trusted local workspace. Install project dependencies from its lockfile. Check Node on PATH and local @ui5/cli resolution. Open FioriOps in the Activity Bar.
 4. Start with Simulation. No network account is required for the fixture projects once tooling is installed. Delete profiles in Manage SAP Connections before uninstalling. Removing a VSIX alone may leave state.
 
