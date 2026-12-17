@@ -4,13 +4,25 @@ One section per version, newest first. Everything that talks to SAP is covered b
 
 ## Real SAP systems
 
-This repository holds no record of a run on a real SAP system, and no such run is claimed. Everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
+2026-12-17, owner report: a live run on an SAP development system with the cases of `docs/live-test-prompt.md`; every case passed. By the owner's decision the system, its release, the objects and the transport requests used are kept private, and the detailed results stay outside this public repository. This line is the owner's report, not a log: it does not name the SAP release that constitution principle VI asks for, which waits for an owner decision (spec 022, Phase 3). No measurement was recorded in that run (spec 022, Phase 2).
+
+Apart from that report, everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
 
 ## Limits of this evidence
 
 - The editor test answers the confirmation dialogs itself, because the editor refuses modal dialogs under test automation.
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
+
+## Unreleased (spec 022, audit remediation) • 2026-12-17
+
+Linux 6.18 (cloud container), Node 22. No editor host and no SAP system were available here.
+
+| Command                                                                                                          | Observed                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `bash factory/checks.sh` after each step of spec 022 Phase 1                                                     | Exit 0 each time; at the end 283 tests, 282 passed, 0 failed, 1 skipped (Windows-only junction test). Golden traces unchanged |
+| Each local fix's new test against the code before the fix                                                        | Failed, except where spec 022 names a guard instead (A1–A3, B13, B14)                                                         |
+| Typed errors (A1): suite run with `check()` reporting any plain error whose text the removed prefix list matched | None left; a static scan of every `check()`/`Error()` call agrees                                                             |
 
 ## 0.3.3 candidate (spec 020) • 2026-12-16
 
