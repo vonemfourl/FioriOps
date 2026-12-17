@@ -77,7 +77,7 @@ const SECRET = /\.(pem|key|p12|pfx)$|\.env(\.|$)/i;
 // Folder and file names that are never deployed, from either source.
 const SKIPPED = ["node_modules", "dist", "coverage", "test", "localService"];
 async function regular(p: string) {
-  check((await fs.lstat(p)).isFile(), "Expected regular file");
+  ensure((await fs.lstat(p)).isFile(), "Expected regular file");
 }
 export async function snapshot(root: string) {
   const files: Files = new Map();
@@ -87,13 +87,13 @@ export async function snapshot(root: string) {
     left: string[] = [];
   const web = path.join(root, "webapp");
   async function walk(dir: string, prefix = "") {
-    check((await fs.lstat(dir)).isDirectory(), "Linked source directory");
+    ensure((await fs.lstat(dir)).isDirectory(), "Linked source directory");
     for (const name of (await fs.readdir(dir)).sort()) {
       const p = path.join(dir, name),
         n = prefix + name;
       safe(n);
       const st = await fs.lstat(p);
-      check(!st.isSymbolicLink(), "Linked source file");
+      ensure(!st.isSymbolicLink(), "Linked source file");
       if (
         name.startsWith(".") ||
         SKIPPED.includes(name) ||
@@ -112,7 +112,7 @@ export async function snapshot(root: string) {
       }
       if (st.isDirectory()) await walk(p, n + "/");
       else {
-        check(st.isFile(), "Invalid source type");
+        ensure(st.isFile(), "Invalid source type");
         files.set(n, await fs.readFile(p));
       }
     }
@@ -147,17 +147,17 @@ async function walk(
   files: Files,
   prefix = "",
 ) {
-  check((await fs.lstat(dir)).isDirectory(), "Linked " + what + " directory");
+  ensure((await fs.lstat(dir)).isDirectory(), "Linked " + what + " directory");
   for (const name of (await fs.readdir(dir)).sort()) {
     const p = path.join(dir, name),
       n = prefix + name;
     safe(n);
     const st = await fs.lstat(p);
-    check(!st.isSymbolicLink(), "Linked " + what + " file");
+    ensure(!st.isSymbolicLink(), "Linked " + what + " file");
     if (!keep(name, n, st.isDirectory())) continue;
     if (st.isDirectory()) await walk(p, what, keep, files, n + "/");
     else {
-      check(st.isFile(), "Invalid " + what + " type");
+      ensure(st.isFile(), "Invalid " + what + " type");
       files.set(n, await fs.readFile(p));
     }
   }
@@ -167,7 +167,7 @@ async function sources(root: string) {
   const files: Files = new Map();
   await walk(path.join(root, "webapp"), "source", () => true, files);
   const id = appId(files);
-  check(id, "Invalid manifest");
+  ensure(id, "Invalid manifest");
   return { files, id };
 }
 // Debug copies written by the UI5 build: X-dbg.js, X-dbg.controller.js.
@@ -246,6 +246,19 @@ async function nodeBinary() {
   throw Error("Install Node on PATH");
 }
 /**
+ * What a failed build becomes: Cancelled after an abort, a Shown message as
+ * it is, anything else the generic message with the error as its cause
+ * (never shown or logged as text).
+ */
+export function buildFailure(e: unknown, aborted?: boolean) {
+  if (aborted) return new Cancelled();
+  if (e instanceof Shown) return e;
+  return new Shown(
+    "Preload build or source validation failed. Check local UI5 CLI, namespace and configuration.",
+    { cause: e },
+  );
+}
+/**
  * Stages the files to deploy. `source` is the caller's choice and applies
  * when fdm.config.json does not set one. "webapp": the source files plus the
  * built preload. "dist": the output of the project's own UI5 build.
@@ -322,7 +335,7 @@ export async function prepare(
   ).stdout.trim();
   const build = await inputs();
   const verify = async () =>
-    check(
+    ensure(
       build === (await inputs()) &&
         JSON.stringify(digests(files)) ===
           JSON.stringify(digests((await read()).files)),
@@ -360,9 +373,9 @@ export async function prepare(
       await regular(file);
       const data = built?.files.get(preload) ?? (await fs.readFile(file));
       new Script(data.toString());
-      check(
+      ensure(
         data.includes(id.replaceAll(".", "/") + "/Component"),
-        "Invalid preload",
+        "Invalid preload: " + preload + " does not define the component",
       );
       const keptOut = matcher(config.preloadExclude);
       const leaked = [...(built ?? { files }).files.keys()]
@@ -385,11 +398,7 @@ export async function prepare(
         left: built?.left ?? left,
       };
     } catch (e) {
-      if (signal?.aborted) throw new Cancelled();
-      if (e instanceof Shown) throw e;
-      throw new Shown(
-        "Preload build or source validation failed. Check local UI5 CLI, namespace and configuration.",
-      );
+      throw buildFailure(e, signal?.aborted);
     }
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

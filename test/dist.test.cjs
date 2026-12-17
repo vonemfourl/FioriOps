@@ -2,7 +2,15 @@ const { test } = require("node:test"),
   a = require("node:assert/strict"),
   fs = require("node:fs/promises"),
   path = require("node:path");
-const { prepare, stage, preload, bundled } = require("../out/build");
+const {
+  prepare,
+  stage,
+  preload,
+  bundled,
+  Shown,
+  buildFailure,
+  Cancelled,
+} = require("../out/build");
 const { loadConfig, sourceSwitched } = require("../out/config");
 const { Simulator, deploy, plan } = require("../out/core");
 const target = {
@@ -316,6 +324,16 @@ test("dist mode stops when the build output is incomplete", async (t) => {
   await fs.writeFile(path.join(dir, "ui5.yaml"), "broken: [");
   await a.rejects(prepare(dir), /Preload build or source validation failed/);
 });
+test("a build failure says what failed, and the generic one keeps its cause", () => {
+  const known = new Shown("Invalid preload: x");
+  a.equal(buildFailure(known), known);
+  a.ok(buildFailure(known, true) instanceof Cancelled);
+  const raw = Error("spawn ui5 ENOENT /home/someone/project");
+  const g = buildFailure(raw);
+  a.ok(g instanceof Shown);
+  a.match(g.message, /^Preload build or source validation failed/);
+  a.equal(g.cause, raw);
+});
 test("a deployment source the user was shown is pinned against a changed configuration", async (t) => {
   const dir = await fixture(t);
   await config(dir, { source: "dist" });
@@ -422,7 +440,10 @@ test("dist mode: a link under webapp/ stops the run before the build", async (t)
     path.join(dir, "webapp/link"),
     "junction",
   );
-  await a.rejects(prepare(dir, "dist"), /Linked source file/);
+  await a.rejects(
+    prepare(dir, "dist"),
+    (e) => e instanceof Shown && /^Linked source file/.test(e.message),
+  );
 });
 test("dist mode: inputs are verified again after the build", async (t) => {
   const dir = await fixture(t);
@@ -442,7 +463,12 @@ test("dist mode: inputs are verified again after the build", async (t) => {
     await preview.verify();
     await fs.mkdir(path.dirname(p), { recursive: true });
     await fs.writeFile(p, b);
-    await a.rejects(preview.verify(), /Sources or tooling changed/, n);
+    await a.rejects(
+      preview.verify(),
+      (e) =>
+        e instanceof Shown && /^Sources or tooling changed/.test(e.message),
+      n,
+    );
     if (before) await fs.writeFile(p, before);
     else await fs.rm(p);
     if (n.includes("test/")) await fs.rmdir(path.dirname(p));

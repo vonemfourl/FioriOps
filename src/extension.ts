@@ -445,6 +445,12 @@ function dispatch(
   };
 }
 /** How a command that ended with an error tells the user. */
+/** An error code or class name, or nothing when it is not a plain word. */
+function errorKind(e: unknown) {
+  const code = (e as { code?: unknown })?.code;
+  const k = typeof code === "string" ? code : e instanceof Error ? e.name : "";
+  return /^[A-Za-z0-9_]{1,40}$/.test(k) ? k : undefined;
+}
 function failure(output: v.OutputChannel) {
   return (e: unknown) => {
     if (e === cancel) return;
@@ -457,7 +463,14 @@ function failure(output: v.OutputChannel) {
     output.appendLine(msg);
     const cause = e instanceof Error ? e.cause : undefined;
     const why = cause ? shown(cause) : "";
-    if (why) output.appendLine("Cause • " + why);
+    // Of a cause without a known message only its kind is logged (an
+    // error code such as ETIMEDOUT, or the class name): never its text.
+    const kind = !cause
+      ? undefined
+      : why !== message(undefined)
+        ? why
+        : errorKind(cause);
+    if (kind) output.appendLine("Cause • " + kind);
     // Only a known cause helps the user, and only once.
     void w.showErrorMessage(
       why && why !== message(undefined) && !msg.includes(why)
