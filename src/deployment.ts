@@ -501,11 +501,197 @@ type Before = {
   Awaited<ReturnType<typeof chooseApp>> &
   Awaited<ReturnType<typeof targetKeys>>;
 type Planned = Before & NonNullable<Awaited<ReturnType<typeof planStage>>>;
-type Shown = Planned & ReturnType<typeof showPlan>;
+type Displayed = Planned & ReturnType<typeof showPlan>;
+/** What planning reads: the target, never the user again. */
+type PlanIn = Pick<
+  Before,
+  | "bodies"
+  | "bsp"
+  | "c"
+  | "canon"
+  | "config"
+  | "description"
+  | "fresh"
+  | "k"
+  | "live"
+  | "op"
+  | "pkg"
+  | "remote"
+  | "reuse"
+  | "root"
+  | "source"
+  | "target"
+  | "tx"
+>;
+/** What choosing the mode reads. */
+type ModeIn = Pick<
+  Before,
+  "bsp" | "c" | "fresh" | "k" | "op" | "reuse" | "root" | "source" | "target"
+>;
+/** What the size check reads. */
+type FitIn = Pick<
+  Planned,
+  "bsp" | "bundle" | "c" | "mode" | "p" | "remoteIndex" | "root"
+>;
+/** What showing the plan reads. */
+type ShowIn = Pick<
+  Planned,
+  | "bodies"
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "config"
+  | "direct"
+  | "fresh"
+  | "k"
+  | "live"
+  | "mode"
+  | "op"
+  | "p"
+  | "pkg"
+  | "remote"
+  | "remoteIndex"
+  | "root"
+  | "sim"
+  | "source"
+>;
+/** What the end of a preview reads. */
+type PreviewIn = Pick<
+  Displayed,
+  | "blocked"
+  | "bsp"
+  | "c"
+  | "canon"
+  | "id"
+  | "k"
+  | "now"
+  | "p"
+  | "root"
+  | "source"
+  | "switched"
+  | "upToDate"
+  | "where"
+>;
+/** What adopting SAP's version reads. */
+type AdoptIn = Pick<
+  Displayed,
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "fresh"
+  | "k"
+  | "p"
+  | "repo"
+  | "root"
+  | "source"
+  | "summary"
+>;
+/** What a deployment reads. */
+type UploadIn = Pick<
+  Displayed,
+  | "bodies"
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "canon"
+  | "catalog"
+  | "config"
+  | "description"
+  | "detected"
+  | "fresh"
+  | "k"
+  | "live"
+  | "mode"
+  | "overwrites"
+  | "p"
+  | "pkg"
+  | "remote"
+  | "remoteIndex"
+  | "reuse"
+  | "root"
+  | "sim"
+  | "source"
+  | "summary"
+  | "target"
+  | "tx"
+  | "where"
+>;
+/** What choosing the request and writer reads. */
+type WriterIn = Pick<
+  Displayed,
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "canon"
+  | "config"
+  | "description"
+  | "detected"
+  | "fresh"
+  | "k"
+  | "live"
+  | "overwrites"
+  | "p"
+  | "pkg"
+  | "reuse"
+  | "root"
+  | "sim"
+  | "summary"
+  | "target"
+  | "tx"
+  | "where"
+>;
+/** What the journal of a deployment reads. */
+type JournalIn = Pick<
+  Displayed,
+  "mode" | "overwrites" | "p" | "remoteIndex" | "root" | "source" | "target"
+>;
+/** What running and recording a deployment reads. */
+type RecordIn = Pick<
+  Displayed,
+  | "bodies"
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "catalog"
+  | "config"
+  | "description"
+  | "fresh"
+  | "k"
+  | "live"
+  | "p"
+  | "pkg"
+  | "remote"
+  | "remoteIndex"
+  | "root"
+  | "sim"
+  | "source"
+  | "target"
+>;
+/** What the end of a deployment reads. */
+type DoneIn = Pick<
+  Displayed,
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "config"
+  | "k"
+  | "live"
+  | "p"
+  | "pkg"
+  | "root"
+  | "source"
+  | "target"
+>;
+/** What a stopped deployment reads. */
+type StoppedIn = Pick<
+  Displayed,
+  "bsp" | "c" | "live" | "p" | "remoteIndex" | "root"
+>;
 /**
  * One command on one application: the target, the plan, then either the
  * preview or the deployment. Every stage below reads what the stages
- * before it chose; none asks again.
+ * before it chose; none asks again. Each stage's input type (PlanIn to
+ * StoppedIn above) lists the fields it reads, so tsc rejects a new read.
  */
 export async function run(c: Ctx, op: string, arg?: Row) {
   const { ui, reviews } = c;
@@ -582,7 +768,7 @@ export async function run(c: Ctx, op: string, arg?: Row) {
     if (differs) return refuse(differs);
   }
   if (cannotUpload(x)) return;
-  const y: Shown = { ...x, ...showPlan(x) };
+  const y: Displayed = { ...x, ...showPlan(x) };
   const { mode, p, blocked, bsp, upToDate, remoteIndex } = y;
   if (mode === "Preview") return previewEnd(y);
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
@@ -941,7 +1127,7 @@ async function targetKeys(
 }
 /** Mode, build, SAP's files and the plan: reads only. */
 async function planStage(
-  x: Before,
+  x: PlanIn,
   arg: Row | undefined,
   review: Review | undefined,
 ) {
@@ -1077,7 +1263,7 @@ async function planStage(
 }
 /** The mode of this run, and whether a changed source makes it a preview. */
 async function modeOf(
-  x: Before,
+  x: ModeIn,
   arg: Row | undefined,
   review: Review | undefined,
   base: Base | undefined,
@@ -1129,7 +1315,7 @@ async function modeOf(
   return { mode, switched, last };
 }
 /** Files that cannot be uploaded stop the run before anything is sent. */
-function cannotUpload(x: Planned) {
+function cannotUpload(x: FitIn) {
   const { ui, counts, conflicted } = x.c;
   const { mode, bundle, p, remoteIndex, root, bsp } = x;
   // Every planned file must fit before anything is created or written.
@@ -1147,7 +1333,7 @@ function cannotUpload(x: Planned) {
   return false;
 }
 /** Changes to Deploy, the log and the counts for the plan. */
-function showPlan(x: Planned) {
+function showPlan(x: ShowIn) {
   const { ui, counts, conflicted } = x.c;
   const {
     op,
@@ -1228,7 +1414,7 @@ function showPlan(x: Planned) {
   return { where, summary, blocked, id, upToDate };
 }
 /** A preview ends here; its Deploy buttons carry its review. */
-async function previewEnd(x: Shown) {
+async function previewEnd(x: PreviewIn) {
   const { ui, state, reviews } = x.c;
   const {
     root,
@@ -1296,7 +1482,7 @@ async function previewEnd(x: Shown) {
   );
 }
 /** Use SAP Version as Baseline, or a retry that finds every file there. */
-async function adopt(x: Shown) {
+async function adopt(x: AdoptIn) {
   const { ui, state, counts } = x.c;
   const { root, fresh, repo, p, bsp, summary, bundle, k, source } = x;
   if (fresh || !matches(await repo.inventory(), p.next)) {
@@ -1316,7 +1502,7 @@ async function adopt(x: Shown) {
  * Only now, with a plan that writes, is a transport request chosen or
  * created, and the repository that writes made for it.
  */
-async function upload(x: Shown) {
+async function upload(x: UploadIn) {
   const { ui } = x.c;
   let journal: Journal | undefined;
   try {
@@ -1343,7 +1529,7 @@ async function upload(x: Shown) {
   }
 }
 /** Request, writing repository and the user's confirmation. */
-async function chooseWriter(x: Shown) {
+async function chooseWriter(x: WriterIn) {
   const { ui, state, g, reviews } = x.c;
   const {
     root,
@@ -1440,7 +1626,7 @@ async function chooseWriter(x: Shown) {
   return { writer, where };
 }
 /** The history entry of this deployment, before its first write. */
-async function newJournal(x: Shown) {
+async function newJournal(x: JournalIn) {
   const { root, target, mode, source, p } = x;
   const git = async (arg: string) =>
     promisify(execFile)("git", ["rev-parse", arg, "HEAD"], {
@@ -1476,7 +1662,7 @@ async function newJournal(x: Shown) {
 }
 /** The upload with progress and Cancel; the journal saved after each file. */
 async function record(
-  x: Shown,
+  x: RecordIn,
   writer: RepositoryAdapter,
   where: string,
   j: Entry,
@@ -1583,7 +1769,7 @@ async function record(
   }
 }
 /** Verified: baseline, remembered choices, the result and the app index. */
-async function deployed(x: Shown, where: string, verified: Base) {
+async function deployed(x: DoneIn, where: string, verified: Base) {
   const { ui, state, g, counts } = x.c;
   const { root, k, source, target, live, bsp, pkg, p, bundle, config } = x;
   counts.set(root, 0);
@@ -1640,7 +1826,7 @@ async function deployed(x: Shown, where: string, verified: Base) {
   }
 }
 /** Cancelled between two files: what is on SAP and what is left. */
-function stopped(x: Shown, j: Entry, where: string) {
+function stopped(x: StoppedIn, j: Entry, where: string) {
   const { ui, counts } = x.c;
   const { root, live, bsp, p, remoteIndex } = x;
   // Stopped between two files: every file is either uploaded and read
