@@ -21,17 +21,17 @@ test("local package needs no request", () => {
 test("transportable package lists modifiable requests", () => {
   const r = parseCheck(
     wrap(
-      `<DEVCLASS>Z001</DEVCLASS><KORRFLAG>X</KORRFLAG><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING>X</RECORDING><MESSAGES/><REQUESTS><CTS_REQUEST>${hdr("DEVK903016", "Test UI5")}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST><CTS_REQUEST>${hdr("DEVK902999", "A &amp; B")}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST></REQUESTS><LOCKS/>`,
+      `<DEVCLASS>ZDEMO1</DEVCLASS><KORRFLAG>X</KORRFLAG><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING>X</RECORDING><MESSAGES/><REQUESTS><CTS_REQUEST>${hdr("DEVK900201", "Test UI5")}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST><CTS_REQUEST>${hdr("DEVK900202", "A &amp; B")}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST></REQUESTS><LOCKS/>`,
     ),
-    "Z001",
+    "ZDEMO1",
   );
   a.equal(r.local, false);
   a.equal(r.locked, undefined);
   a.deepEqual(
     r.requests.map((x) => [x.number, x.text, x.target]),
     [
-      ["DEVK903016", "Test UI5", "QAS"],
-      ["DEVK902999", "A & B", "QAS"],
+      ["DEVK900201", "Test UI5", "QAS"],
+      ["DEVK900202", "A & B", "QAS"],
     ],
   );
 });
@@ -39,14 +39,14 @@ test("transportable package lists modifiable requests", () => {
 test("existing BSP locked in a request: that request, never its task", () => {
   const r = parseCheck(
     wrap(
-      `<DEVCLASS>ZSK</DEVCLASS><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING/><MESSAGES/><REQUESTS/><LOCKS><CTS_OBJECT_LOCK><OBJECT_KEY><PGMID>R3TR</PGMID></OBJECT_KEY><LOCK_HOLDER>${hdr("DEVK903051")}<REQ_ATTRS/><TASK_HEADERS><CTS_TASK_HEADER><TRKORR>DEVK903052</TRKORR><TRFUNCTION>S</TRFUNCTION></CTS_TASK_HEADER></TASK_HEADERS></LOCK_HOLDER></CTS_OBJECT_LOCK></LOCKS>`,
+      `<DEVCLASS>ZDEMO2</DEVCLASS><DLVUNIT>HOME</DLVUNIT><RESULT>S</RESULT><RECORDING/><MESSAGES/><REQUESTS/><LOCKS><CTS_OBJECT_LOCK><OBJECT_KEY><PGMID>R3TR</PGMID></OBJECT_KEY><LOCK_HOLDER>${hdr("DEVK900203")}<REQ_ATTRS/><TASK_HEADERS><CTS_TASK_HEADER><TRKORR>DEVK900204</TRKORR><TRFUNCTION>S</TRFUNCTION></CTS_TASK_HEADER></TASK_HEADERS></LOCK_HOLDER></CTS_OBJECT_LOCK></LOCKS>`,
     ),
-    "ZSK",
+    "ZDEMO2",
   );
-  a.equal(r.locked.number, "DEVK903051");
+  a.equal(r.locked.number, "DEVK900203");
   a.deepEqual(
     r.requests.map((x) => x.number),
-    ["DEVK903051"],
+    ["DEVK900203"],
   );
 });
 
