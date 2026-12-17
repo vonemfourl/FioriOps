@@ -658,3 +658,25 @@ test("Show Log and History run during an operation; another operation is refused
   // The lock was not released by them: the preview ran to its end.
   a.equal(ed.answers.length, 0);
 });
+
+test("a hanging git does not hold the deployment: its branch and commit read as -", async (t) => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-git-"));
+  fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\nexec sleep 60\n", {
+    mode: 0o755,
+  });
+  const PATH = process.env.PATH;
+  process.env.PATH = bin + path.delimiter + PATH;
+  t.after(() => {
+    process.env.PATH = PATH;
+    fs.rmSync(bin, { recursive: true, force: true });
+  });
+  const { ed, root, st } = await setup();
+  await preview(ed, root);
+  const start = Date.now();
+  ed.answers.push(...Array(4).fill("Continue"));
+  await ed.run("fdm.full", { label: "", root });
+  const [h] = st.get("history");
+  a.equal(h.git, "- -");
+  a.equal(h.result, "Verified");
+  a.ok(Date.now() - start < 15000, "within the 5 s timeout and the run");
+});

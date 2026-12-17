@@ -1630,9 +1630,11 @@ async function chooseWriter(x: WriterIn) {
 /** The history entry of this deployment, before its first write. */
 async function newJournal(x: JournalIn) {
   const { root, target, mode, source, p } = x;
+  // A hanging git (a lock, a network file system) must not hold the run.
   const git = async (arg: string) =>
     promisify(execFile)("git", ["rev-parse", arg, "HEAD"], {
       cwd: root,
+      timeout: 5000,
     }).then(
       (r) => r.stdout.trim().split("\n")[0],
       () => "-",
@@ -1644,7 +1646,7 @@ async function newJournal(x: JournalIn) {
     start: new Date().toISOString(),
     mode,
     source,
-    git: (await git("--abbrev-ref")) + " " + (await git("--verify")),
+    git: (await Promise.all([git("--abbrev-ref"), git("--verify")])).join(" "),
     planned: p.upload,
     overwrites: {
       ...x.overwrites,
