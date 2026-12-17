@@ -101,7 +101,7 @@ export async function importBsp(
     rest = listing.files.filter((f) => !housekeeping(f)),
     tools = rest.filter(toolName),
     files = rest.filter((f) => !toolName(f));
-  ensure(rest.length, "BSP application has no files");
+  ensure(files.length, "BSP application has no files");
   files.forEach(localSafe);
   const lower = new Set<string>();
   for (const f of files) {

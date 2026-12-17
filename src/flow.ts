@@ -48,11 +48,6 @@ export const kb = (bytes: number) =>
 export const plural = (n: number, word: string) =>
   n + " " + word + (n === 1 ? "" : "s");
 
-/**
- * The mode a command runs in, or undefined when the user is asked. A Deploy
- * button of a preview deploys in the preview's mode; a row button with a
- * remembered target deploys without asking.
- */
 /** The last eight packages of a connection, `pkg` first, and those dropped. */
 export function recentPackages(list: readonly string[], pkg: string) {
   const all = [pkg, ...list.filter((x) => x !== pkg)];
@@ -70,6 +65,11 @@ export const DEPLOY_OPS = [
 export type DeployOp = (typeof DEPLOY_OPS)[number];
 export const isDeployOp = (op: string): op is DeployOp =>
   (DEPLOY_OPS as readonly string[]).includes(op);
+/**
+ * The mode a command runs in, or undefined when the user is asked. A Deploy
+ * button of a preview deploys in the preview's mode; a row button with a
+ * remembered target deploys without asking.
+ */
 export function fixedMode(
   op: DeployOp,
   reviewed: string | undefined,

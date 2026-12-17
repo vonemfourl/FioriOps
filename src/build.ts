@@ -432,6 +432,7 @@ async function preloadConfig(
       timeout: 30000,
     });
     child.on("error", reject);
+    child.stdin.on("error", () => {});
     child.on("close", resolve);
     child.stdin.end(REWRITE);
   });

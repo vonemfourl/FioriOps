@@ -175,3 +175,14 @@ After the steps: `CHANGELOG.md` (Unreleased), `SECURITY.md`, `ARCHITECTURE.md`, 
 - B10: a failed `verify()` builds again, so a local edit is refused by the unchanged review check.
 - B12: tested with six parallel reads against a server that answers 401; a password that becomes invalid in the middle of an operation can still fail the reads in progress (`SECURITY.md`).
 - B14: the SAP fake checks Basic credentials only (it issues no session cookie).
+
+### Code review of Phase 1
+
+A goldfish review of `git diff 9b2501c..HEAD -- src test` found no blocker. Fixed afterwards:
+
+- A pull from a row now clears the kept build with the review (`forgetPreview`), as everywhere else.
+- A BSP of tool files only is refused as having no files, not imported as an empty folder.
+- The child process of the ui5.yaml rewrite ignores a broken stdin pipe.
+- Two doc comments moved back to their functions.
+
+Left as they are, with the reason: the rewrite cannot be cancelled during its 30 s limit (it runs before the build and is short); its failures keep the generic text (as before); `Shown` keeps the name `Error` (tests and logs read `Error: …`).

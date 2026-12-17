@@ -14,7 +14,7 @@ import {
   toolConflicts,
   write,
 } from "./pull";
-import { Ctx, Preview, run } from "./deployment";
+import { Ctx, forgetPreview, Preview, run } from "./deployment";
 import { confirm } from "./ui";
 
 /** SAP side of one previewed file, read now; undefined when not on SAP. */
@@ -225,6 +225,6 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
         ". Nothing on SAP was changed.",
     );
   // Local files changed: the buttons of the earlier preview are void.
-  c.reviews.delete(await c.canonical(pv.root));
+  forgetPreview(c, await c.canonical(pv.root));
   if (n) await run(c, "preview", { label: "", root: pv.root });
 }
