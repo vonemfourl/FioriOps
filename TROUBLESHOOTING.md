@@ -60,7 +60,8 @@ Run **FioriOps: Show FioriOps Log** to see the details of the last run.
 | Unsafe remote file name | The application contains a file that is [not imported or pulled](USER-GUIDE.md#files-that-are-not-imported-or-pulled). Rename or remove it on SAP. |
 | There is no Pull button | Pull is offered under **Conflicts** and **Kept on SAP**, after a preview of source files. |
 | Too many files, or too large, to pull at once | Pull at most 20 files and 64 MiB at a time. |
-| Save or revert your changes first | The file has unsaved changes in the editor. |
+| Save or revert your changes first | The file has unsaved changes in the editor, or was edited while the pull confirmation was open. |
+| Local files changed since the confirmation | The file was saved, created or deleted while the pull confirmation was open. It was not overwritten. Click **Preview Again** and pull again if you still want the SAP version. |
 | Local name differs only in case | Rename the local file to the spelling used on SAP. |
 | Linked local path | Replace the symbolic link or junction with a normal file or folder. |
 | Could not write … | The file is open in another program, read-only, or the disk is full. Correct this and pull again. |

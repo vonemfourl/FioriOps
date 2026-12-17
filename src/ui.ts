@@ -77,8 +77,11 @@ export interface Ui {
     local: string | { path: string },
     title: string,
   ): PromiseLike<unknown>;
-  /** Whether an editor holds unsaved changes of this local file. */
-  unsaved(path: string): boolean;
+  /**
+   * The open text document of this local file: whether it holds unsaved
+   * changes, and its version, which every edit raises. Undefined: not open.
+   */
+  document(path: string): { dirty: boolean; version?: number } | undefined;
   /**
    * Shows an error as the command handler does: from the allowlist, logged
    * with its cause. `prefix` goes before the shown text.

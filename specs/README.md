@@ -33,6 +33,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 016 | [Enterprise sign-in](016-enterprise-sign-in/spec.md)                              | Feature 6                       | v0.5 to v1.0     | D     | A real system per sign-in method, and a security review                      |
 | 017 | [Transport inspector view](017-transport-inspector/spec.md)                       | Feature 11                      | v1.0             | G     | 002 live test                                                                |
 | 018 | [GA polish](018-ga-polish/spec.md)                                                | Codex suggestions, Phase 4      | v1.0             | G     | Supported SAP releases decided                                               |
+| 023 | [Pull never replaces a newer local save](023-pull-keeps-newer-local-save/spec.md) | Review of 0.3.4, R1 (035-A)     | v0.3.5           | C     | Nothing                                                                      |
 
 ## Groups
 

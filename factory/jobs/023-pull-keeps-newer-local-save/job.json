@@ -1,0 +1,1 @@
+{"id":"023-pull-keeps-newer-local-save","spec":"specs/023-pull-keeps-newer-local-save/spec.md","stage":"merged","round":1,"risk":"medium","surfaces":["code","security","ui"],"reviewers":["code","security","ux"],"branch":"factory/023-pull-keeps-newer-local-save","base":"claude/eager-fermi-n7qh4l"}

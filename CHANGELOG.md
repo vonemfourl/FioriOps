@@ -1,5 +1,9 @@
 # Change log
 
+## Unreleased
+
+- **Pull never replaces a newer local save.** Each file is checked again just before it is written: if it was saved since the confirmation listed it (also with the same length, or with only its line endings changed) or an editor changed it, it is not written and a warning offers **Preview Again**. In Pull All Conflicting Files the files before it keep their pull, the rest stay as they are, and only the pulled files advance the baseline. Tested in the test editor with Simulation and on the engine.
+
 ## 0.3.4 • 2026-12-17
 
 - **Local edits after Use SAP Version as Baseline or an import** are compared with that baseline in Changes to Deploy ("changed since the baseline"), also in a newly opened window. Before, they only offered a preview.

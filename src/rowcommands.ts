@@ -9,7 +9,9 @@ import { printable } from "./names";
 import {
   collect,
   listing,
+  LocalChanged,
   patched,
+  Pulled,
   pullRows,
   toolConflicts,
   write,
@@ -92,11 +94,80 @@ export async function openLocal(c: Ctx, r?: Row) {
   await c.ui.open(c.preview.root + "/webapp/" + f.name);
 }
 /**
+ * Whether an editor holds unsaved changes of a file, or edited it since
+ * this call: its version then differs from the one seen here.
+ */
+function editing(c: Ctx, items: Pulled[]) {
+  const seen = new Map(
+    items.map((i) => [i.file, c.ui.document(i.file)?.version]),
+  );
+  return (file: string) => {
+    const d = c.ui.document(file);
+    if (d?.dirty) return "unsaved" as const;
+    const was = seen.get(file);
+    if (was !== undefined && d?.version !== undefined && d.version !== was)
+      return "edited" as const;
+  };
+}
+/** The text of the pull's confirmation: every path, and what is left out. */
+function detail(from: string, items: Pulled[], left: number) {
+  const changed = items.filter((i) => i.changed).map((i) => i.name);
+  return (
+    "From " +
+    from +
+    ". Nothing on SAP is changed.\n\n" +
+    listing(items) +
+    "\n\nEach file is written exactly as it is stored on SAP, line endings included." +
+    (changed.length
+      ? "\n\nSAP changed again since this preview: " +
+        changed
+          .slice(0, 5)
+          .map((n) => printable(n))
+          .join(", ") +
+        (changed.length > 5 ? " and " + (changed.length - 5) + " more" : "") +
+        ". The current SAP version is written."
+      : "") +
+    (left
+      ? "\n\n" +
+        plural(left, "conflicting file") +
+        " cannot be pulled (generated, a file local tools would run, or no longer on SAP) and " +
+        (left === 1 ? "stays a conflict." : "stay conflicts.")
+      : "")
+  );
+}
+/** The baseline after a pull: only the entries of the written files change. */
+async function advance(
+  c: Ctx,
+  pv: Preview,
+  items: Pulled[],
+  written: string[],
+) {
+  // Read again: only the entries of the written files are replaced.
+  const base = c.state.get<Base>(pv.base);
+  if (!base) return;
+  // What a deployment would take now. Unreadable: existing entries only.
+  const staged = await snapshot(pv.root).then(
+    (x) => x.files,
+    () => new Map(),
+  );
+  const next = patched(base, items, written, staged);
+  // The last conflicting source is pulled: the teammate's preload, which
+  // is generated and cannot be pulled, may be replaced by the one built
+  // here. The plan names it and the deployment asks first.
+  const open = pv.conflicts.filter((x) => !written.includes(x));
+  const resolved =
+    pv.conflicts.length > 1 && open.length === 1 && open[0] === preload;
+  await c.state.update(
+    pv.base,
+    resolved ? { ...next, preload: pv.index[preload] } : next,
+  );
+}
+/**
  * Pull one row, or every conflict, from SAP into webapp/. Reads from SAP
  * and writes local files only, after one confirmation that lists them.
  */
 export async function pull(c: Ctx, all: boolean, r?: Row) {
-  const { ui, state } = c;
+  const { ui } = c;
   const pv = c.preview,
     names = pullRows(pv, r, all);
   if (!pv || !names) {
@@ -123,12 +194,12 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
   // A connection that was forgotten meanwhile: its content is not used.
   if (c.preview !== pv) return;
   // Unsaved changes would be lost, or written back over the pulled file.
-  const dirty = items.find((i) => ui.unsaved(i.file));
+  const busy = editing(c, items);
+  const dirty = items.find((i) => busy(i.file) === "unsaved");
   ensure(
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
   );
-  const changed = items.filter((i) => i.changed).map((i) => i.name);
   // Generated, deleted on SAP, or a tool file: not pulled.
   const left = all ? pv.conflicts.length - names.length : 0;
   ui.log("\nPull from " + from + " · " + listing(items));
@@ -148,50 +219,17 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
       " from " +
       (pv.sim ? "simulated SAP" : "SAP") +
       "?",
-    "From " +
-      from +
-      ". Nothing on SAP is changed.\n\n" +
-      listing(items) +
-      "\n\nEach file is written exactly as it is stored on SAP, line endings included." +
-      (changed.length
-        ? "\n\nSAP changed again since this preview: " +
-          changed
-            .slice(0, 5)
-            .map((n) => printable(n))
-            .join(", ") +
-          (changed.length > 5 ? " and " + (changed.length - 5) + " more" : "") +
-          ". The current SAP version is written."
-        : "") +
-      (left
-        ? "\n\n" +
-          plural(left, "conflicting file") +
-          " cannot be pulled (generated, a file local tools would run, or no longer on SAP) and " +
-          (left === 1 ? "stays a conflict." : "stay conflicts.")
-        : ""),
+    detail(from, items, left),
   );
-  const done = await write(pv.root, items);
+  // Commands wait for each other, but nothing must have replaced the
+  // preview while the question was open.
+  if (c.preview !== pv) return outdated(c);
+  // Each file is checked again just before it is replaced: its bytes as
+  // read before the question, and no unsaved changes in an editor.
+  const done = await write(pv.root, items, undefined, busy);
   const n = done.written.length;
   if (n) {
-    // Read again: only the entries of the written files are replaced.
-    const base = state.get<Base>(pv.base);
-    if (base) {
-      // What a deployment would take now. Unreadable: existing entries only.
-      const staged = await snapshot(pv.root).then(
-        (x) => x.files,
-        () => new Map(),
-      );
-      const next = patched(base, items, done.written, staged);
-      // The last conflicting source is pulled: the teammate's preload, which
-      // is generated and cannot be pulled, may be replaced by the one built
-      // here. The plan names it and the deployment asks first.
-      const open = pv.conflicts.filter((x) => !done.written.includes(x));
-      const resolved =
-        pv.conflicts.length > 1 && open.length === 1 && open[0] === preload;
-      await state.update(
-        pv.base,
-        resolved ? { ...next, preload: pv.index[preload] } : next,
-      );
-    }
+    await advance(c, pv, items, done.written);
     // The plan on screen is no longer true. It goes before the new preview
     // runs, so a preview that fails or is dismissed leaves no stale rows.
     c.cache.clear(pv.conn, pv.ts);
@@ -208,11 +246,26 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     ]);
     ui.log("Pulled " + plural(n, "file") + " · " + done.written.join(", "));
   }
-  if (done.error)
-    ui.fail(
-      done.error,
-      "Pulled " + n + " of " + plural(items.length, "file") + ". ",
+  const partly = "Pulled " + n + " of " + plural(items.length, "file") + ". ";
+  const rest = items.length - n - 1;
+  if (done.error instanceof LocalChanged)
+    ui.notify(
+      "warn",
+      partly +
+        done.error.message +
+        ". It was not overwritten" +
+        (rest === 1
+          ? ", nor was the file after it."
+          : rest
+            ? ", nor were the " + rest + " files after it."
+            : "."),
+      {
+        label: "Preview Again",
+        command: "fdm.preview",
+        arg: { label: "", root: pv.root },
+      },
     );
+  else if (done.error) ui.fail(done.error, partly);
   else
     ui.notify(
       "info",

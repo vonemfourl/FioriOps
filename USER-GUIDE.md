@@ -189,6 +189,7 @@ Good to know:
 - You can pull at most 20 files and 64 MiB at once.
 - Pull works with previews of source files, not of build files.
 - Save your open changes first. A file with unsaved changes is not overwritten.
+- A file saved or edited while the confirmation is open is not overwritten either. FioriOps checks each file once more just before writing it; the files pulled before it stay pulled, the others are left as they are. Click **Preview Again** to compare again.
 - SAP stores text files with CRLF line endings, so Git may show every line of a pulled file as changed. FioriOps ignores this difference.
 - FioriOps does not write through symbolic links or directory junctions.
 
