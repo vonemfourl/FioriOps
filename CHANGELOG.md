@@ -1,6 +1,6 @@
 # Change log
 
-## 0.3.3 • unreleased
+## 0.3.3 • 2026-12-16
 
 - **Deploy exactly what you previewed.** The **Deploy … files** button of a preview now uploads only if nothing changed since the preview: not on SAP, not in your project, not the target, source or build. Otherwise nothing is sent and you are asked to review again. Before, a first deployment to an existing application could overwrite a colleague's change made after the preview.
 - **Checks before anything is written.** Empty files and files too large to read back are named before the first upload, and nothing is sent.
@@ -10,10 +10,10 @@
 - **Pull keeps file permissions** of the files it replaces.
 - **Fewer failed sign-ins.** Once SAP refuses the password, the operation sends nothing more, so a changed or mistyped password counts fewer failed sign-ins towards SAP's lock threshold (Test Connection: one instead of two). Tested with SAP service mocks.
 - **Fewer requests to SAP.** A deployment looks up the package once and reuses its planning transport check for the request choice: 2 to 3 fewer requests each time. The checks right before the first upload still ask SAP. Tested with SAP service mocks.
-- **Mixed line endings.** A text file that mixes LF and CRLF no longer stops an upload halfway. Your local file is not changed. Tested with SAP service mocks.
-- **Interrupted uploads say where and why.** The message names the file and, if known, the cause.
-- **Incremental after a teammate's deployment.** Once their changes are in your project, their `Component-preload.js` no longer forces a Full deployment.
-- **Continue Deployment after a cancelled Full.** It goes on with the files you had confirmed to overwrite, and stops if one of them was changed on SAP again.
+- **Mixed line endings.** A text file that mixes LF and CRLF no longer stops an upload halfway. Your local file is not changed. Updating such a file was tested on an SAP development system.
+- **Interrupted uploads say where and why.** The message names the file and, if known, the cause. Tested with SAP service mocks.
+- **Incremental after a teammate's deployment.** Once their changes are in your project, their `Component-preload.js` no longer forces a Full deployment. You are still asked before it is overwritten. Tested on an SAP development system.
+- **Continue Deployment after a cancelled Full.** It goes on with the files you had confirmed to overwrite, and stops if one of them was changed on SAP again. Continuing was tested on an SAP development system, the stop with SAP service mocks.
 - **Continuous integration.** Every push runs the full checks on Ubuntu and Windows with Node 22 and 24.
 - **Clear test status.** The listing says again that the clips are recorded in Simulation, that tests use SAP service mocks, that transport deployment is experimental, and what "Verified" covers.
 

@@ -1,6 +1,6 @@
 # The generated preload, confirmed overwrites and mixed line ends
 
-Date: 2026-12-16. Found in a live run on a development system; the fixes are tested with SAP service mocks.
+Date: 2026-12-16. Found in a live run on a development system and checked there again after the fix, in a local package: updating a mixed file, Incremental after pulling a teammate's change, and continuing a cancelled Full. Tested with SAP service mocks only: creating a mixed file, a teammate's change that arrived through Git, the interrupted-upload message, and a retry after a further change on SAP.
 
 ## Decision
 
