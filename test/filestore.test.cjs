@@ -172,6 +172,24 @@ test("listing parser rejects foreign and unsafe titles", () => {
     ),
     [{ path: "a&b.js", type: "file" }],
   );
+  // A decoded character reference passes the same guards as a written one.
+  for (const title of [
+    "ZAPP/..&#x2F;a",
+    "ZAPP&#47;..&#47;a",
+    "ZAPP/a&#x202E;b",
+  ])
+    a.throws(
+      () =>
+        fsx.parseListing("<feed>" + entry(title, "file") + "</feed>", "ZAPP"),
+      title,
+    );
+  a.deepEqual(
+    fsx.parseListing(
+      "<feed>" + entry("ZAPP/caf&#xE9;.js", "file") + "</feed>",
+      "ZAPP",
+    ),
+    [{ path: "café.js", type: "file" }],
+  );
 });
 test("fidelity classes", () => {
   const x = Buffer.from("a\nb");

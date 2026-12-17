@@ -1,6 +1,7 @@
 // Minimal linear XML tokenizer for untrusted SAP responses. Every character
 // is consumed once, so hostile input cannot cause regex backtracking. No DTD
-// or entity expansion beyond the five predefined entities.
+// or entity expansion beyond the five predefined entities and numeric
+// character references.
 import { check } from "./build";
 
 export const MAX_TAG = 8192;
@@ -21,8 +22,26 @@ const entities: Record<string, string> = {
   quot: '"',
   apos: "'",
 };
+/**
+ * Decodes the five predefined entities and numeric character references in
+ * one pass. A reference to NUL, a surrogate, a control character other than
+ * tab, LF and CR, or past U+10FFFF stays as written.
+ */
 export function decode(s: string) {
-  return s.replace(/&(amp|lt|gt|quot|apos);/g, (_, k: string) => entities[k]);
+  return s.replace(
+    /&(?:(amp|lt|gt|quot|apos)|#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6}));/g,
+    (all, k?: string, dec?: string, hex?: string) => {
+      if (k) return entities[k];
+      const n = dec ? Number(dec) : parseInt(hex!, 16);
+      const ok =
+        n === 0x9 ||
+        n === 0xa ||
+        n === 0xd ||
+        (n >= 0x20 && n < 0x7f) ||
+        (n > 0x9f && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff));
+      return ok ? String.fromCodePoint(n) : all;
+    },
+  );
 }
 const local = (qname: string) => qname.slice(qname.indexOf(":") + 1);
 
