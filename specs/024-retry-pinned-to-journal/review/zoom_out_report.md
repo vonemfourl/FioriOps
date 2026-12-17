@@ -9,37 +9,49 @@ Note on isolation: the reviewers were fresh subagents with no conversation histo
 **Verdict: Pass with Major findings. No Blockers.** Context sufficiency and root-problem focus pass: the spec pins the target identity to the journal id instead of re-deriving it from mutable `sel<root>` (Alternative 1 explains why another check on `sel<root>` was rejected). The design fits the project (pure headless `src/retry.ts`, `src/extension.ts` untouched, refusals as warnings naming no host or user, `Row.journal` follows `Row.review`) and reuses the existing `remembered()` → `chooseSystem()` → `chooseApp()` → `chooseWriter()` path, `chooseRequest`'s released-request rule and `reuses(true, …)`. The owner's sources mandate the scope; nothing is YAGNI. `out/retry.js` ships via the `out/**` allowlist.
 
 ### 🟡 1. Major: the "one shared predicate" of FR-006 is written four times; `continuable` has no caller
+
 Citation: FR-006 "The predicate lives in one headless function shared with spec 026."; Phase 1 step 4; Phase 3 step 1 imports only `openRuns, resolvePin, runItem, runName`.
+
 - The "newest entry of this application and target, not Verified" rule is implemented in `continuable`, `openRuns` and `resolvePin`; `src/local.ts:localEdit` keeps a fourth (`history(c).find((h) => h.root === root)`: newest across all targets, raw root).
 - `continuable` is uncalled in 024 and derives root/canon from the entry while the others use the caller's; for a legacy entry beside a newer one with `canon` they can disagree. Spec 026 adds `!e.settled` in three places: drift waiting to happen.
 - Recommendation: one helper (e.g. `newestFor(entries, root, canon, target)`), with `continuable`, `openRuns` and the superseded check built on it; either have `localEdit()` use it now or state that 026 does; do not ship `continuable` unused.
 
 ### 🟡 2. Major: FR-009's retry-only row is replaced by spec 026 in the same release
+
 Citation: FR-009 "Spec 026 replaces this row's text …"; Architecture item 5; spec 026 FR-009 "This replaces the retry-only row of spec 024, FR-009".
+
 - 024 threads `pin` into `Known`, `Before`, `ShowIn` and branches in `showPlan()`; 026 deletes that and keys the row by the target's open run. 024 also admits the row disappears after a local edit. Probe 035-B.3 only requires that a `fdm.retry` row carry a `journal`, not that it come from `pin`.
 - Recommendation: build FR-009 once in 026's shape: add `openFor(entries, root, canon, target)` to `src/retry.ts` and have `showPlan()` prefix `continueRow(open.id, …)` whenever the plan's target has an open run; drop `pin` from `ShowIn`. Otherwise label the narrow row as temporary scaffolding.
 
 ### 🟡 3. Major: the plan section reads as code, not design
+
 Citation: Phase 1 step 4 "Exports, exactly:" with bodies; Phase 3 step 1 (~70 lines of `pinRun()`); Phase 3 steps 3 and 9.
+
 - Code in the spec drifts from the implementation and hides the interface decisions (finding 1) in bodies. Spec 023 has no code blocks; 025 has some.
 - Recommendation: keep exported signatures of `src/retry.ts`, the ordered refusal rules of `resolvePin` with exact message texts, insertion points in `run()`, `remembered()`, `modeOf()`, `showPlan()`, and line budgets; drop function bodies or move them to `plan.md`.
 
 ### 🟢 4. Nit: the duplicate-connection picker serves a legacy-only, near-impossible tie
+
 Citation: Edge Case "Duplicate connections …"; `Pin.profiles`; `pinRun`'s second QuickPick; Alternative 6. Two connections with identical URL, client and user differ only in name, sid, timeout, ca. Recommendation: `Pin.profile: Profile | undefined`; on a legacy tie take the first match or refuse with the existing "removed or changed" message; drop the edge case, picker and test.
 
 ### 🟢 5. Nit: a guard for a branch the spec calls "unreachable by construction"
+
 Citation: Phase 3 step 4 `if (key(last.target) !== key(target)) { … STALE_PLAN … }` "(unreachable by construction; protects a future caller)". No failing-first test is possible. Recommendation: remove it; keep the existing branch only if a reachable caller is named.
 
 ### 🟢 6. Nit: `runItem` finds the connection by URL and client, not by `e.profile`
+
 Citation: Phase 1 step 4 `profiles.find((p) => p.url === e.target.system && p.client === e.target.client)?.name ?? "removed connection"`. The picker can name a connection the pin will not use. Recommendation: one `connectionOf(e, profiles)` helper used by both; optionally mark or omit refusable runs in the picker.
 
 ### 🟢 7. Nit: the pinned `Selection` borrows description and `seen` from `sel<root>`
+
 Citation: Phase 3 step 3; Edge case "Description of a new BSP". Benign (same BSP and connection required) but a second rule. Recommendation: state the principle in Proposed Architecture ("everything that identifies the target comes from the entry; only cosmetic proposals may come from the remembered selection when it names the same BSP and connection") and remove the code.
 
 ### 🟢 8. Nit: the Source Traceability table outweighs the design
+
 Citation: "Source Traceability" (47 rows). About a third restate standing factory rules. Recommendation: keep feature-specific rows (035-B fix items, traps 1–3, Script 2 B.1–B.3); replace generic rows with one line pointing to Phase 6.
 
 ### Checked and not flagged
+
 `Entry.canon` and `sameApp` (owner requires canonical root); palette run picker and Continue Latest Deployment (owner-mandated, cheapest option); package check after `chooseApp()` (no existing guard; placement matches the owner's text); `activate()` untouched (Alternative 5).
 
 ## Inventive Catalyst (egm-inventive-catalyst, Mode: REVIEW)
@@ -170,6 +182,7 @@ The core design is balanced: pinning by `Entry.id`, one pure resolver, and refus
 **Citation**: Phase 1, "When `e.profile` is set: the profile with `id === e.profile`, `url === e.target.system` and `client === e.target.client`."
 
 **False compromise**: the spec treats the connection id as the connection's identity. In this codebase it is not stable.
+
 - `src/connections.ts:profileOf` gives every edited connection a new `randomUUID()`, and `manage()` drops the old one. The `dropKeys` comment says so: "replaced by an edit (which gives it a new id)".
 - So a rename, a timeout or certificate change, or delete and re-add makes every new-format entry of that connection unresolvable for good.
 - The refusal text is then false: "was removed or now points to another system or client".
@@ -181,12 +194,14 @@ The core design is balanced: pinning by `Entry.id`, one pure resolver, and refus
 - The owner's execution plan (035-B, resolution rules) asks for id plus URL and client, and for refusal when "deleted or edited to another origin/client". A rename is neither, so the spec refuses more than the owner asked.
 
 **Proposed resolution** (Beforehand Cushioning): treat the id as a hint.
+
 - When no connection has the recorded id, fall back to the legacy rule the spec already defines (URL, client and user; first in saved order).
 - Refuse only when that also finds nothing.
 - Add a live sub-test that edits the connection through `manage()`, or at least replaces the id, and expects the retry to continue.
 - Correct the TROUBLESHOOTING row.
 
 **Secondary liabilities**:
+
 - The first-match tie of Alternative 6 now also applies to new entries.
 - An entry may continue under a connection the user re-created, so the user must still match. The confirmation names the target either way.
 - This departs from the letter of the owner's id-and-URL rule, so it needs an OD entry.
@@ -200,10 +215,12 @@ The core design is balanced: pinning by `Entry.id`, one pure resolver, and refus
 **Citation**: FR-003, "MUST refuse with a warning and no further action"; Phase 3 step 2, "directly before `const r = await remembered(c, op, arg, root);` insert".
 
 **False compromise**: the refusal is placed late in `run()` to reuse `root` and `canon`. That position is after two state changes.
+
 - `c.planned = undefined` (first statement of `run()`).
 - `forgetPreview(c, canon)` (runs for every argument without `review`).
 
 A stale click therefore changes what the user can do next.
+
 - Example: run 1 cancelled, run 2 verified, the user edits and previews, then clicks run 1's old notification.
 - The warning says "Nothing was sent", which is true.
 - But the preview's **Deploy** button now answers "The deployment plan changed. Review the files again." although nothing changed.
@@ -212,11 +229,13 @@ A stale click therefore changes what the user can do next.
 - No test asserts that the preview survives a refusal.
 
 **Proposed resolution** (Preliminary Action): keep a refusal free of side effects.
+
 - For `op === "retry"`, compute `root` and `canon` and call `pinRun()` before `c.planned = undefined` and before `forgetPreview`.
 - Let both run only once a pin exists.
 - Add an assertion to "an old Continue Deployment of a run completed later asks nothing and sends nothing": a preview made before the click still deploys from its button.
 
 **Secondary liabilities**:
+
 - `run()` gains an ordering special case for retry, and a few lines against its 115 budget.
 - A dismissed run picker (palette path) must be decided explicitly: does it void the preview or not.
 
@@ -229,6 +248,7 @@ A stale click therefore changes what the user can do next.
 **Citation**: Edge Cases, "The entry records no description; the rule of Proposed Architecture item 3 applies".
 
 **False compromise**: FR-002 already widens `Entry` by `profile` and `canon`. The description is left out, then recovered from `sel<root>` when that happens to name the same BSP, and otherwise asked again.
+
 - That is the only case where a pinned retry asks something other than its confirmation.
 - It is also the only read of `sel<root>` left in a flow whose goal is to stop reading it.
 - It hits exactly the reported scenario: a new BSP ZA cancelled before its first file, then work on ZB.
@@ -236,6 +256,7 @@ A stale click therefore changes what the user can do next.
 **Proposed resolution** (Preliminary Action): record `description` in the entry when the run starts. `remembered()` takes it from the pin, and falls back to today's rule only for legacy entries.
 
 **Secondary liabilities**:
+
 - One more optional `Entry` field, up to 60 characters of user text in workspace history. It is not a secret under constitution V.
 - `seen` still comes from `sel<root>`.
 
@@ -248,6 +269,7 @@ A stale click therefore changes what the user can do next.
 **Citation**: Edge Cases, "History keeps the newest 100 entries. A button whose entry has been dropped is refused".
 
 **False compromise**: the cap is taken as a law.
+
 - History is one list for the whole workspace, so 100 later runs of other applications evict an open run of this one.
 - This spec makes History the only record of what is partly deployed (palette list, FR-009 row, spec 026 status).
 - The eviction is silent. The application then shows no incomplete run at all.
@@ -255,6 +277,7 @@ A stale click therefore changes what the user can do next.
 **Proposed resolution** (Segmentation): when trimming in `record()`, keep the newest 100 plus any entry that is the newest of its application and target and is open. The count is bounded by the number of distinct targets.
 
 **Secondary liabilities**:
+
 - `record()` would need a runtime import from `src/retry.ts`, which today imports only types from `deployment.ts`. Keep it cycle-free.
 - History can slightly exceed 100.
 - Legacy entries without `canon` group by root string.
@@ -268,6 +291,7 @@ A stale click therefore changes what the user can do next.
 **Citation**: item 4, "`chooseApp()` writes the reused selection to `sel<root>` as for any run".
 
 **False compromise**: a pinned retry no longer reads the target from `sel<root>`, yet still writes it before the user confirms.
+
 - Example: the user clicks ZA's old notification, reads the confirmation and dismisses it.
 - The Applications row buttons now reuse ZA, although the user's current work is ZB.
 - The Problem Statement names this mechanism as the root cause: "overwrites, even a run the user cancels in the wizard".
@@ -276,6 +300,7 @@ A stale click therefore changes what the user can do next.
 **Proposed resolution** (Extraction): for a pinned retry, write `sel<root>` only when the upload starts, that is after the confirmation in `chooseWriter()`. The request is already written there.
 
 **Secondary liabilities**:
+
 - A second commit point beside the one spec 026 defines, so two rules to explain.
 - After a dismissed pinned retry the row buttons and the rows on screen (the ZA plan) name different targets. Spec 026's status text must cover that.
 

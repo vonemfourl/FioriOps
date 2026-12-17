@@ -9,6 +9,7 @@ Target: `specs/024-retry-pinned-to-journal/spec.md`, FeatureRange lines 1–227 
 **Verdict: no Blockers, 5 Majors, 5 Nits.** All five sections the standard requires are present, and the alternatives are argued with concrete trade-offs. The Majors are design gaps found by checking the spec against `src/` at the base commit; findings 1 and 2 should be fixed before the plan is built.
 
 The base-commit claims I checked hold:
+
 - `key()` hashes system, client and BSP only.
 - `byTarget()` orders the connections and never filters them.
 - `reuses(true, …)` is always true.
@@ -43,8 +44,9 @@ The base-commit claims I checked hold:
   - `src/retry.ts` exports `continuable`, not `isOpen`, `newestFor` or `openFor`.
   - 026 defines its own `openFor` in `src/status.ts`.
   - `showPlan()` has a retry-only prefix `x.pin ? [continueRow(…), ...rows] : rows`, which 026 says it "replaces".
-  
+
   That retry-only prefix is exactly what 024's Alternative 7 rejects. Built as written, 026 creates a second statement of the open-run rule, which contradicts the Goal "in one place, for every caller". The 024 statements about 026 are also false ("extends `isOpen`", "moves `localEdit()` to `openFor`").
+
 - **Recommendation:** Fix the two drafts together before either is built. Either update 026 to the names and FR-009 of 024, or change 024's claims. State in 024 which module owns `openFor`.
 
 #### 3. A refused click is not free of side effects, and can ask a question first
@@ -227,7 +229,6 @@ Mode: REVIEW (the caller gave none). I found no Blocker; there are 5 Major findi
 
 ## egm-style
 
-
 ### Style Goldfish review: `specs/024-retry-pinned-to-journal/spec.md`, lines 1-227 (Mode: REVIEW)
 
 No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evidence (the source at `e1d65b9`, spec 026 as drafted, or another section of the same spec).
@@ -235,6 +236,7 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 ### Major
 
 #### M1. Claims about spec 026 that spec 026 does not back
+
 - **Citation**:
   - Non-Goals: "spec 026 adds that marker to the one predicate defined here (`isOpen`)" and "spec 026 moves `localEdit()` to `openFor()`"
   - FR-006: "Spec 026 extends `isOpen` and moves `localEdit()` to `openFor`."
@@ -247,6 +249,7 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Recommendation**: CALIBRATE. Either update spec 026 to the names and FR-009 form defined here, or reduce these sentences to what this spec owns ("`isOpen` is the single predicate; later specs extend it there"). Drop statements about what 026 "does" until the two drafts agree.
 
 #### M2. "One rule, one place, every caller" contradicts the `localEdit()` carve-out
+
 - **Citation**:
   - Goals: "One rule decides which run of an application and target is open (FR-006), in one place, for every caller."
   - FR-006: "`isOpen` and `newestFor` in `src/retry.ts` are the only places that state this rule"
@@ -254,6 +257,7 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Recommendation**: CALIBRATE. "…for every caller except `localEdit()`, which keeps its rule until spec 026."
 
 #### M3. FR-004, Goal 3 and the Architecture "Principle" are absolute; the spec lists exceptions elsewhere
+
 - **Citation**:
   - FR-004: "A pinned retry MUST take connection, BSP, package, source and transport request from the entry."
   - Goals: "comes from the journal entry, never from `sel<root>`"
@@ -261,11 +265,13 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Problem**: Two exceptions are stated in other sections.
   - Edge Cases "Source": `fdm.config.json` can set another source, and the run becomes a preview. `chooseSystem()` reads `config.source` before the reused source.
   - Story 5 scenario 2: a released request is asked again.
-  
+
   A MUST with unstated exceptions cannot be tested as written.
+
 - **Recommendation**: CALIBRATE. Name the two exceptions in FR-004 itself. Rename Story 5 ("…does not retarget…") so it does not suggest the request is kept.
 
 #### M4. "No question" claims are wider than the behaviour
+
 - **Citation**:
   - FR-003: "before reading `sel<root>`, signing in, reading SAP or asking anything"
   - Goals: "asks nothing when it has none"
@@ -279,21 +285,25 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Recommendation**: CALIBRATE. State each claim with its scope: "no target question", "nothing after the application", "when `root` is an open folder". Add the removed-folder case to Edge Cases or exclude it explicitly.
 
 #### M5. "(default, built)" claims work that does not exist
+
 - **Citation**: Open Decisions: "One owner preference, with the default built" and "(default, built)"
 - **Problem**: Status is Draft and `src/` is unchanged. "Built" reads as implemented. The lead-in "None that block the plan" followed by one decision also muddles whether the owner has to act.
 - **Recommendation**: CALIBRATE. "One decision for the owner; the plan specifies option (a)."
 
 #### M6. Risk row describes an outcome that does not follow from the rule it cites
+
 - **Citation**: Risks & Mitigations: "its pinned row can then be refused as replaced"
 - **Problem**: `localEdit()` shows the row only when the newest entry of the root is not `Verified`. That entry is also the newest of its own target, so it is not replaced when the row is built. The reachable effect of the "any target" rule is different: when the newest entry of the folder is `Verified` on one BSP, an open run on another BSP gets no row. The text does not say when a refusal would occur.
 - **Recommendation**: CALIBRATE. State the real consequence (no row for an open run on an older target until spec 026), or give the sequence that produces the refusal.
 
 #### M7. Alternative 7's rejection rationale is contradicted by the plan
+
 - **Citation**: Alternatives Considered 7: "would thread a field through `Known`, `Before` and `ShowIn` only to remove it"
 - **Problem**: Proposed Architecture 3 has `remembered()` return the pin and `modeOf()` read it, so the pin travels through `Known` and `Before` in the chosen design too. Only `ShowIn` is spared.
 - **Recommendation**: CALIBRATE. "would add the pin to `ShowIn` only to remove it."
 
 #### M8. "A retry is always Incremental" contradicts the Source edge case
+
 - **Citation**: Assumptions: "A retry is always Incremental (`src/flow.ts:fixedMode`)."
 - **Problem**: `fixedMode` returns "Incremental", but `modeOf()` then turns a retry with a switched source into "Preview". Edge Cases "Source" says exactly that ("shows a preview first and uploads nothing").
 - **Recommendation**: CALIBRATE. "`fixedMode` gives a retry Incremental; a changed source turns it into a preview (`modeOf`)."
@@ -301,6 +311,7 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 ### Nit
 
 #### N1. Terms with two meanings
+
 - **Citation**:
   - Goals: "an entry that is resolved"
   - Problem Statement: "deploys to the wrong application"
@@ -314,16 +325,19 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Recommendation**: Fix one word per concept in a short glossary line. For example: "completed" for `Verified`, "replaced" throughout, "application" for the folder and "BSP" for the SAP side, "target key" for the triple.
 
 #### N2. Problem Statement contradicts itself about the button
+
 - **Citation**: Problem Statement: "under a button that names a different one"
 - **Problem**: Two sentences earlier: "None of the three says which run it continues." The button reads "Continue Deployment"; the notification text names the BSP.
 - **Recommendation**: "under a notification that names a different BSP."
 
 #### N3. "even a run the user cancels in the wizard" is wider than the source
+
 - **Citation**: Problem Statement: "which any later run of the same folder overwrites, even a run the user cancels in the wizard"
 - **Problem**: `sel<root>` is written at the end of `chooseApp()`. A run dismissed at the system, source, package or BSP question does not overwrite it.
 - **Recommendation**: CALIBRATE. "even a run dismissed after its target was chosen."
 
 #### N4. Two smaller claims about existing behaviour need narrowing
+
 - **Citation**:
   - Assumptions: "`key(target)` hashes system, client and BSP only (`src/core.ts:key`)"
   - SC-002: "it checks only that no question is asked"
@@ -333,6 +347,7 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Recommendation**: CALIBRATE. "`key(target)` without a root…" and "checks only that run 2 is Verified and no question is asked".
 
 #### N5. Requirements carry narrative that belongs elsewhere
+
 - **Citation**:
   - FR-009: "At the base commit a dismissed retry confirmation leaves only the plan rows"
   - SC-002: "At the base commit `035-B.1` already prints `PASS`"
@@ -343,15 +358,18 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
 - **Recommendation**: RELOCATE. Keep one MUST sentence in each FR. Move base-commit facts to the Test Plan or the traceability note. Split SC-002 into criterion, then caveat.
 
 #### N6. A Non-Goal states in-scope work
+
 - **Citation**: Non-Goals: "This spec adds the journal id to the rows that already exist, and starts every plan shown for a target with an open run with a pinned **Continue Deployment** row (FR-009)."
 - **Problem**: That is a goal. No Goals bullet covers FR-009.
 - **Recommendation**: Add a Goals bullet for FR-009. Leave only "status texts: spec 026" under Non-Goals.
 
 #### N7. SC-001 parses two ways
+
 - **Citation**: Success Criteria: "pass and fail at the base commit for the reason stated there"
 - **Recommendation**: "pass after the change; at the base commit each fails for the reason stated there."
 
 #### N8. Informal or loose wording
+
 - **Citation**:
   - Problem Statement: "when the user guessed the target wrong"
   - Story 1: "is one click from a wrong deployment"
@@ -375,6 +393,7 @@ No Blockers. 8 Major, 9 Nit. Every Major is a claim that does not match its evid
   - Risks: note the message is inaccurate in that case.
 
 #### N9. Story format is uneven
+
 - **Citation**:
   - User Story 3: heading followed directly by "**Acceptance Scenarios**:"
   - Story 4, scenario 4: "behaves as the palette for its folder"
