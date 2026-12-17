@@ -9,6 +9,7 @@ import { printable } from "./names";
 import {
   collect,
   listing,
+  LocalChanged,
   patched,
   Pulled,
   pullRows,
@@ -91,6 +92,24 @@ export async function openLocal(c: Ctx, r?: Row) {
   const f = rowFile(c.preview, r);
   if (!c.preview || !f?.onDisk) return outdated(c);
   await c.ui.open(c.preview.root + "/webapp/" + f.name);
+}
+/**
+ * Whether an editor holds unsaved changes of a file, or edited it since
+ * this call: its version then differs from the one seen here.
+ */
+function editing(c: Ctx, items: Pulled[]) {
+  const seen = new Map(
+    items.map((i) => [i.file, c.ui.document(i.file)?.version]),
+  );
+  return (file: string) => {
+    const d = c.ui.document(file);
+    if (!d) return false;
+    const was = seen.get(file);
+    return (
+      d.dirty ||
+      (was !== undefined && d.version !== undefined && d.version !== was)
+    );
+  };
 }
 /** The text of the pull's confirmation: every path, and what is left out. */
 function detail(from: string, items: Pulled[], left: number) {
@@ -177,7 +196,8 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
   // A connection that was forgotten meanwhile: its content is not used.
   if (c.preview !== pv) return;
   // Unsaved changes would be lost, or written back over the pulled file.
-  const dirty = items.find((i) => ui.unsaved(i.file));
+  const busy = editing(c, items);
+  const dirty = items.find((i) => busy(i.file));
   ensure(
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
@@ -203,7 +223,12 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
       "?",
     detail(from, items, left),
   );
-  const done = await write(pv.root, items);
+  // Commands wait for each other, but nothing must have replaced the
+  // preview while the question was open.
+  if (c.preview !== pv) return outdated(c);
+  // Each file is checked again just before it is replaced: its bytes as
+  // read before the question, and no unsaved changes in an editor.
+  const done = await write(pv.root, items, undefined, busy);
   const n = done.written.length;
   if (n) {
     await advance(c, pv, items, done.written);
@@ -223,11 +248,26 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     ]);
     ui.log("Pulled " + plural(n, "file") + " · " + done.written.join(", "));
   }
-  if (done.error)
-    ui.fail(
-      done.error,
-      "Pulled " + n + " of " + plural(items.length, "file") + ". ",
+  const partly = "Pulled " + n + " of " + plural(items.length, "file") + ". ";
+  const rest = items.length - n - 1;
+  if (done.error instanceof LocalChanged)
+    ui.notify(
+      "warn",
+      partly +
+        done.error.message +
+        ". It was not overwritten" +
+        (rest === 1
+          ? ", nor was the file after it."
+          : rest
+            ? ", nor were the " + rest + " files after it."
+            : "."),
+      {
+        label: "Preview Again",
+        command: "fdm.preview",
+        arg: { label: "", root: pv.root },
+      },
     );
+  else if (done.error) ui.fail(done.error, partly);
   else
     ui.notify(
       "info",

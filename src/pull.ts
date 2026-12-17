@@ -5,7 +5,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
-import { Shown, ensure, digest, preload } from "./build";
+import { Shown, ensure, digest, hash, preload } from "./build";
 import type { Base } from "./core";
 import { localSafe } from "./importer";
 import {
@@ -107,6 +107,55 @@ export async function inspect(root: string, rel: string): Promise<Local> {
   return { name: rel, file, exists: true };
 }
 
+/**
+ * A local file changed, or got unsaved changes in an editor, after the
+ * confirmation listed it: it is not overwritten.
+ */
+export class LocalChanged extends Shown {}
+/**
+ * The raw bytes of a local file when it was listed for the confirmation:
+ * SHA-256 and length. Not digest(), which reads CRLF as LF and would miss a
+ * save that only changed line endings.
+ */
+export type Held = { sha: string; size: number };
+async function held(file: string): Promise<Held> {
+  // inspect() refused a link just before; O_NOFOLLOW, where there is one,
+  // refuses one placed since.
+  const h = await fs.open(
+    file,
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
+  );
+  try {
+    const b = await h.readFile();
+    return { sha: hash(b), size: b.length };
+  } finally {
+    await h.close();
+  }
+}
+/**
+ * Whether the file is as the user confirmed it: present or absent as then
+ * and, when it existed, with the same raw bytes, and not unsaved in an
+ * editor (`busy`).
+ */
+async function unchanged(
+  t: Local,
+  rel: string,
+  expected: boolean | { exists: boolean; held?: Held } | undefined,
+  busy?: (file: string) => boolean,
+) {
+  if (expected === undefined) return;
+  const want = typeof expected === "boolean" ? { exists: expected } : expected;
+  const changed = "Local files changed since the confirmation: " + shown(rel);
+  if (t.exists !== want.exists) throw new LocalChanged(changed);
+  if (want.held && t.exists) {
+    const now = await held(t.file);
+    if (now.sha !== want.held.sha || now.size !== want.held.size)
+      throw new LocalChanged(changed);
+  }
+  if (busy?.(t.file))
+    throw new LocalChanged("Save or revert your changes first: " + shown(rel));
+}
+
 /** The file system calls of a write; replaced in tests to make one fail. */
 export type Io = Pick<typeof fs, "mkdir" | "writeFile" | "rename"> &
   Partial<Pick<typeof fs, "chmod">>;
@@ -116,18 +165,21 @@ export type Io = Pick<typeof fs, "mkdir" | "writeFile" | "rename"> &
  * followed or overwritten), every check again, then a rename over the
  * target. On a failure the temporary file and the folders created here are
  * removed, and the target keeps its previous content. `expected`: whether
- * the file existed when the user confirmed; anything else stops the write.
+ * the file existed when the user confirmed, and then its raw bytes; anything
+ * else, or an editor with unsaved changes of it (`busy`), stops the write.
+ * Checked first and again just before the rename; what remains is the short
+ * time between that last read and the rename itself.
  */
 export async function replace(
   root: string,
   rel: string,
   bytes: Buffer,
-  expected?: boolean,
+  expected?: boolean | { exists: boolean; held?: Held },
   io: Io = fs,
+  busy?: (file: string) => boolean,
 ) {
   const t = await inspect(root, rel);
-  const changed = "Local files changed since the confirmation: " + shown(rel);
-  ensure(expected === undefined || t.exists === expected, changed);
+  await unchanged(t, rel, expected, busy);
   const made: string[] = [];
   // A leftover is skipped by the planner like every other dot file.
   const tmp = path.join(
@@ -154,7 +206,7 @@ export async function replace(
     // The umask narrows the mode of a new file: a replaced file keeps its own.
     if (t.exists && process.platform !== "win32")
       await (io.chmod ?? fs.chmod)(tmp, mode);
-    ensure((await inspect(root, rel)).exists === t.exists, changed);
+    await unchanged(await inspect(root, rel), rel, expected ?? t.exists, busy);
     await io.rename(tmp, t.file);
   } catch (e) {
     if (wrote) await fs.rm(tmp, { force: true }).catch(() => {});
@@ -209,6 +261,8 @@ export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
 }
 
 export type Pulled = Local & {
+  /** The local file's raw bytes when it was listed; undefined: absent. */
+  held?: Held;
   body: Buffer;
   digest: string;
   /** SAP no longer has the content the preview saw. */
@@ -240,8 +294,15 @@ export async function collect(
     ensure(!lower.has(fold(n)), "Case-colliding remote files: " + printable(n));
     lower.add(fold(n));
   }
-  const locals: Local[] = [];
-  for (const n of names) locals.push(await inspect(root, n));
+  const locals: (Local & { held?: Held })[] = [];
+  for (const n of names) {
+    const l = await inspect(root, n);
+    try {
+      locals.push(l.exists ? { ...l, held: await held(l.file) } : l);
+    } catch (e) {
+      throw wrap("read", n, e);
+    }
+  }
   const items: Pulled[] = [];
   let bytes = 0;
   for (const l of locals) {
@@ -286,14 +347,20 @@ export function listing(items: Local[]) {
 }
 
 /**
- * Writes the confirmed files in order and stops at the first failure. Files
+ * Writes the confirmed files in order and stops at the first failure,
+ * including a file that changed locally since collect() read it. Files
  * written before it stay; `written` names exactly those.
  */
-export async function write(root: string, items: Pulled[], io: Io = fs) {
+export async function write(
+  root: string,
+  items: Pulled[],
+  io: Io = fs,
+  busy?: (file: string) => boolean,
+) {
   const written: string[] = [];
   for (const i of items)
     try {
-      await replace(root, i.name, i.body, i.exists, io);
+      await replace(root, i.name, i.body, i, io, busy);
       written.push(i.name);
     } catch (error) {
       return { written, error };

@@ -141,10 +141,12 @@ function editorUi(o: {
         title,
       );
     },
-    unsaved: (f) =>
-      v.workspace.textDocuments.some(
-        (d) => d.isDirty && d.uri.scheme === "file" && d.uri.fsPath === f,
-      ),
+    document(f) {
+      const d = v.workspace.textDocuments.find(
+        (x) => x.uri.scheme === "file" && x.uri.fsPath === f,
+      );
+      return d && { dirty: d.isDirty, version: d.version };
+    },
     separator: v.QuickPickItemKind.Separator,
     chooseFolder: async (o) =>
       (

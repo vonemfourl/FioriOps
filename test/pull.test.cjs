@@ -951,3 +951,84 @@ test(
     }
   },
 );
+
+test("a local save after the confirmation stops the write: same length, line ends only, or just before the rename", async (t) => {
+  const { hash } = require("../out/build");
+  const { dir, root, web } = project(t, { "a.js": "// one\n" });
+  const file = path.join(web, "a.js");
+  const sap = async () => Buffer.from("from SAP\n");
+  const changed = /^Local files changed since the confirmation: webapp\/a\.js$/;
+  const tmps = () => Object.keys(tree(dir)).filter((n) => /\.tmp$/.test(n));
+  let [item] = await pull.collect(root, ["a.js"], {}, sap);
+  // The raw bytes, not the digest that reads CRLF as LF.
+  a.deepEqual(item.held, { sha: hash(Buffer.from("// one\n")), size: 7 });
+  for (const saved of ["// two\n", "// one\r\n"]) {
+    fs.writeFileSync(file, saved);
+    const r = await pull.write(root, [item]);
+    a.deepEqual(r.written, []);
+    a.match(r.error.message, changed);
+    a.ok(r.error instanceof pull.LocalChanged);
+    a.equal(fs.readFileSync(file, "utf8"), saved);
+    fs.writeFileSync(file, "// one\n");
+  }
+  // Saved while the temporary file is written: the rename does not happen.
+  const late = {
+    ...fsp,
+    writeFile: async (f, b, o) => {
+      await fsp.writeFile(f, b, o);
+      fs.writeFileSync(file, "// two\n");
+    },
+  };
+  const r = await pull.write(root, [item], late);
+  a.match(r.error.message, changed);
+  a.equal(fs.readFileSync(file, "utf8"), "// two\n");
+  a.deepEqual(tmps(), []);
+  // An editor that holds unsaved changes of the file, even when it gets
+  // them only after the temporary file was written.
+  fs.writeFileSync(file, "// one\n");
+  [item] = await pull.collect(root, ["a.js"], {}, sap);
+  let dirty = false;
+  const typing = {
+    ...fsp,
+    writeFile: async (f, b, o) => {
+      await fsp.writeFile(f, b, o);
+      dirty = true;
+    },
+  };
+  const seen = [];
+  const busy = (f) => (seen.push(f), dirty);
+  const e = (await pull.write(root, [item], typing, busy)).error;
+  a.match(e.message, /^Save or revert your changes first: webapp\/a\.js$/);
+  a.ok(e instanceof pull.LocalChanged);
+  a.equal(seen.at(-1), file);
+  a.equal(fs.readFileSync(file, "utf8"), "// one\n");
+  a.deepEqual(tmps(), []);
+  // Unchanged and not open: written.
+  dirty = false;
+  a.deepEqual(await pull.write(root, [item], fsp, busy), {
+    written: ["a.js"],
+    error: undefined,
+  });
+  a.equal(fs.readFileSync(file, "utf8"), "from SAP\n");
+});
+
+test("several files: a local save of the second keeps it and its baseline entry; the first is pulled", async (t) => {
+  const { root, web } = project(t, { "a.js": "1", "b.js": "2" });
+  const base = { index: { "a.js": "old a", "b.js": "old b" }, build: "" };
+  const items = await pull.collect(root, ["a.js", "b.js"], {}, async (n) =>
+    Buffer.from("sap " + n),
+  );
+  fs.writeFileSync(path.join(web, "b.js"), "3");
+  const r = await pull.write(root, items);
+  a.deepEqual(r.written, ["a.js"]);
+  a.match(
+    r.error.message,
+    /^Local files changed since the confirmation: webapp\/b\.js$/,
+  );
+  a.equal(fs.readFileSync(path.join(web, "a.js"), "utf8"), "sap a.js");
+  a.equal(fs.readFileSync(path.join(web, "b.js"), "utf8"), "3");
+  a.deepEqual(pull.patched(base, items, r.written, new Set()).index, {
+    "a.js": digest(Buffer.from("sap a.js")),
+    "b.js": "old b",
+  });
+});
