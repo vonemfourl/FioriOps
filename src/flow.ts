@@ -424,7 +424,7 @@ export function planSummary(x: {
   left: number;
   direct: boolean;
   retry: boolean;
-  /** Where the application is in the BSP on SAP: "" or "webapp/". */
+  /** Where the application is in the BSP on SAP: "" or a folder of APP_DIRS. */
   folder?: string;
   bsp?: string;
   plan: Plan;

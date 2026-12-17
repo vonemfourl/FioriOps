@@ -69,7 +69,7 @@ export type ImportResult = {
   tools: string[];
   /** True when the BSP looks like build output rather than sources. */
   built: boolean;
-  /** Where the application is in the BSP: "" or "webapp/" (appFolder). */
+  /** Where the application is in the BSP: "" or a folder of APP_DIRS (appFolder). */
   dir: string;
   /** Files of the BSP outside `dir`: left on SAP, not imported. */
   outside: string[];

@@ -163,12 +163,12 @@ test("import: every file into a new folder, its baseline handed over", async (t)
  * ZAPP as some tools upload a whole project: the application in webapp/,
  * project files beside it.
  */
-function asProject(sap) {
-  const moved = [...sap.files].map(([n, f]) => ["webapp/" + n, f]);
-  const dirs = [...sap.folders].map((d) => "webapp/" + d);
+function asProject(sap, dir = "webapp") {
+  const moved = [...sap.files].map(([n, f]) => [dir + "/" + n, f]);
+  const dirs = [...sap.folders].map((d) => dir + "/" + d);
   sap.files.clear();
   sap.folders.clear();
-  for (const d of ["webapp", ...dirs]) sap.folders.add(d);
+  for (const d of [dir, ...dirs]) sap.folders.add(d);
   for (const [n, f] of moved) sap.files.set(n, f);
   sap.external("package.json", Buffer.from("{}"));
   sap.external("ui5.yaml", Buffer.from("specVersion: '3.0'"));
@@ -181,22 +181,49 @@ async function firstFromHere(ed, root, profile) {
   await st.update("history", []);
 }
 
-test("a BSP that holds the application twice, at its root and in webapp/, is refused before any write", async (t) => {
+for (const dir of ["webapp", "WebContent"])
+  test(`a BSP that holds the application twice, at its root and in ${dir}/, is refused before any write`, async (t) => {
+    const { root, ed, sap, profile } = await deployed(t);
+    const top = [...sap.files];
+    asProject(sap, dir);
+    for (const [n, f] of top) sap.files.set(n, f);
+    await firstFromHere(ed, root, profile);
+    fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+    sap.log.length = 0;
+    ed.answers.push("Continue");
+    await ed.run("fdm.deploy", { label: "", root });
+    a.ok(!sap.log.some((l) => /^(PUT|POST)/.test(l)), sap.log.join("\n"));
+    a.ok(
+      ed.messages.some((m) =>
+        m.text.startsWith(
+          `BSP application ZAPP holds the application more than once, with a manifest.json in its root and ${dir}/.`,
+        ),
+      ),
+      JSON.stringify(ed.messages.map((m) => m.text)),
+    );
+  });
+
+test("a BSP from an Eclipse project: only the edited file goes up, into WebContent/", async (t) => {
   const { root, ed, sap, profile } = await deployed(t);
-  const top = [...sap.files];
-  asProject(sap);
-  for (const [n, f] of top) sap.files.set(n, f);
+  asProject(sap, "WebContent");
   await firstFromHere(ed, root, profile);
   fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
   sap.log.length = 0;
   ed.answers.push("Continue");
   await ed.run("fdm.deploy", { label: "", root });
-  a.ok(!sap.log.some((l) => /^(PUT|POST)/.test(l)), sap.log.join("\n"));
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages.map((m) => m.text)));
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  a.deepEqual(sap.log, [
+    "PUT WebContent/Component.js",
+    "PUT WebContent/Component-preload.js",
+  ]);
+  a.ok(!sap.files.has("Component.js"), "nothing beside WebContent/");
   a.ok(
-    ed.messages.some((m) =>
-      m.text.startsWith("This BSP application holds the application twice"),
+    ed.log.some((l) =>
+      l.includes(
+        "On SAP this application is in the folder ZAPP/WebContent/: your webapp/ is compared with it and written there.",
+      ),
     ),
-    JSON.stringify(ed.messages.map((m) => m.text)),
   );
 });
 
@@ -243,36 +270,37 @@ test("a BSP that holds the whole project: only the edited file goes up, into web
   a.equal(ed.text(d.args[0]), "// teammate\n");
 });
 
-test("import of a BSP that holds the whole project: its webapp/ becomes webapp/", async (t) => {
-  const { ws, root, ed, sap } = await deployed(t);
-  asProject(sap);
-  const parent = path.join(ws, "imports");
-  fs.mkdirSync(parent);
-  ed.answers.push("DEV 100", "ZAPP", [Uri.file(parent)], "Continue");
-  const done = ed.run("fdm.import");
-  await answer(ed, /^Imported ZAPP/);
-  await done;
-  const folder = path.join(parent, "zapp");
-  const lf = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
-  a.equal(
-    lf(path.join(folder, "webapp", "Component.js")),
-    lf(path.join(root, "webapp", "Component.js")),
-  );
-  a.ok(!fs.existsSync(path.join(folder, "webapp", "webapp")));
-  a.notEqual(
-    fs.readFileSync(path.join(folder, "package.json"), "utf8"),
-    "{}",
-    "SAP's package.json stays on SAP",
-  );
-  a.ok(
-    ed.log.some((l) =>
-      l.includes(
-        "Folder on SAP • ZAPP/webapp/ holds the application; it was imported into webapp/. Not imported • package.json, ui5.yaml (beside it on SAP; they stay there)",
+for (const dir of ["webapp", "WebContent"])
+  test(`import of a BSP that holds the whole project: its ${dir}/ becomes webapp/`, async (t) => {
+    const { ws, root, ed, sap } = await deployed(t);
+    asProject(sap, dir);
+    const parent = path.join(ws, "imports");
+    fs.mkdirSync(parent);
+    ed.answers.push("DEV 100", "ZAPP", [Uri.file(parent)], "Continue");
+    const done = ed.run("fdm.import");
+    await answer(ed, /^Imported ZAPP/);
+    await done;
+    const folder = path.join(parent, "zapp");
+    const lf = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+    a.equal(
+      lf(path.join(folder, "webapp", "Component.js")),
+      lf(path.join(root, "webapp", "Component.js")),
+    );
+    a.ok(!fs.existsSync(path.join(folder, "webapp", dir)));
+    a.notEqual(
+      fs.readFileSync(path.join(folder, "package.json"), "utf8"),
+      "{}",
+      "SAP's package.json stays on SAP",
+    );
+    a.ok(
+      ed.log.some((l) =>
+        l.includes(
+          `Folder on SAP • ZAPP/${dir}/ holds the application; it was imported into webapp/. Not imported • package.json, ui5.yaml (beside it on SAP; they stay there)`,
+        ),
       ),
-    ),
-    ed.log.join("\n"),
-  );
-});
+      ed.log.join("\n"),
+    );
+  });
 
 test("pull: a file changed on SAP replaces the local one after a confirmation", async (t) => {
   const { root, ed, sap, seen, profile } = await deployed(t);

@@ -448,15 +448,28 @@ test("the message of a refused write is one bounded plain line", () => {
   );
 });
 
-test("appFolder: webapp/ only when SAP holds a whole project, else the BSP's root", () => {
+test("appFolder: webapp/ or WebContent/ only when SAP holds the application there alone, else the BSP's root", () => {
   const f = fsx.appFolder;
   a.equal(f(["manifest.json", "Component.js"]), "");
   a.equal(f(["webapp/manifest.json", "package.json", "ui5.yaml"]), "webapp/");
-  // Both: the root, for an import; a deployment refuses (twoCopies).
+  a.equal(
+    f(["WebContent/manifest.json", "WebContent/Component.js"]),
+    "WebContent/",
+  );
+  // More than one copy: the root, for an import; a deployment refuses.
   a.equal(f(["manifest.json", "webapp/manifest.json"]), "");
-  a.ok(fsx.twoCopies(["manifest.json", "webapp/manifest.json"]));
-  a.ok(!fsx.twoCopies(["webapp/manifest.json", "ui5.yaml"]));
-  a.ok(!fsx.twoCopies(["manifest.json", "webapp/x.js"]));
+  a.equal(f(["webapp/manifest.json", "WebContent/manifest.json"]), "");
   a.equal(f(["webapp/Component.js"]), "", "no manifest: the root");
   a.equal(f([]), "");
+  const two = (files) => () => fsx.twoCopies("ZAPP", files);
+  a.throws(
+    two(["Component.js", "manifest.json", "WebContent/manifest.json"]),
+    /BSP application ZAPP holds the application more than once, with a manifest.json in its root and WebContent\/\. /,
+  );
+  a.throws(
+    two(["webapp/manifest.json", "WebContent/manifest.json"]),
+    /in webapp\/ and WebContent\//,
+  );
+  two(["WebContent/manifest.json", "ui5.yaml"])();
+  two(["manifest.json", "webapp/x.js"])();
 });
