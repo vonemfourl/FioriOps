@@ -4,7 +4,7 @@ import { realpath } from "node:fs/promises";
 import { check, Shown, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
 import { Cache, GONE, LOCAL, Ref, SAP, parse, uri } from "./diff";
-import { Row, SOURCES, appName, plural } from "./flow";
+import { Row, SOURCES, appName, isDeployOp, plural } from "./flow";
 import { Profile, message } from "./session";
 import { Review } from "./core";
 import {
@@ -415,6 +415,35 @@ function comparisons(ctx: v.ExtensionContext, cache: Cache) {
   ctx.subscriptions.push(docs);
   return { docs, refOf };
 }
+/**
+ * Every command but the row actions, by the name after "fdm.". The deploy
+ * flow's names are DEPLOY_OPS; anything else is logged, never taken for
+ * the wizard.
+ */
+function dispatch(
+  cx: Ctx,
+  output: v.OutputChannel,
+  refresh: () => Promise<void>,
+) {
+  const commands: Record<string, () => unknown> = {
+    logs: () => output.show(),
+    refresh,
+    history: () => {
+      output.show();
+      output.appendLine(JSON.stringify(entries(cx), null, 2));
+    },
+    add: () => manage(cx, "add"),
+    manage: () => manage(cx, "manage"),
+    test: async () => diagnose(cx, await choose(cx)),
+    diagnostics: async () => deepDiagnostics(cx, await choose(cx)),
+    import: async () => importApp(cx, await choose(cx)),
+  };
+  return async (op: string, arg?: Row) => {
+    if (Object.hasOwn(commands, op)) return void (await commands[op]());
+    if (isDeployOp(op)) return deployRun(cx, op, arg);
+    output.appendLine("Unknown command: fdm." + op);
+  };
+}
 /** How a command that ended with an error tells the user. */
 function failure(output: v.OutputChannel) {
   return (e: unknown) => {
@@ -498,20 +527,7 @@ export function activate(ctx: v.ExtensionContext) {
   };
   const refresh = () => showRows(cx, views);
   const edits = watchEdits(ctx, cx, views, () => busy);
-  async function run(op: string, arg?: Row) {
-    if (op === "logs") return output.show();
-    if (op === "refresh") return refresh();
-    if (op === "history") {
-      output.show();
-      output.appendLine(JSON.stringify(history(), null, 2));
-      return;
-    }
-    if (["add", "manage"].includes(op)) return manage(cx, op);
-    if (op === "test") return diagnose(cx, await choose(cx));
-    if (op === "diagnostics") return deepDiagnostics(cx, await choose(cx));
-    if (op === "import") return importApp(cx, await choose(cx));
-    return deployRun(cx, op, arg);
-  }
+  const run = dispatch(cx, output, refresh);
   const fail = failure(output);
   const open = (r?: Row) => openLocal(cx, r);
   const pullFile = (r?: Row) => pull(cx, false, r),

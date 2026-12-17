@@ -53,8 +53,20 @@ export const plural = (n: number, word: string) =>
  * button of a preview deploys in the preview's mode; a row button with a
  * remembered target deploys without asking.
  */
+/** The commands that run the deploy flow, by the name after "fdm.". */
+export const DEPLOY_OPS = [
+  "deploy",
+  "preview",
+  "full",
+  "incremental",
+  "retry",
+  "reconcile",
+] as const;
+export type DeployOp = (typeof DEPLOY_OPS)[number];
+export const isDeployOp = (op: string): op is DeployOp =>
+  (DEPLOY_OPS as readonly string[]).includes(op);
 export function fixedMode(
-  op: string,
+  op: DeployOp,
   reviewed: string | undefined,
   row: boolean,
   reuse: boolean,

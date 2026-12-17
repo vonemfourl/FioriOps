@@ -44,6 +44,7 @@ import {
   Row,
   SOURCES,
   appName,
+  DeployOp,
   cancelRows,
   fixedMode,
   modeChoices,
@@ -493,7 +494,7 @@ type Known = Awaited<ReturnType<typeof remembered>>;
 type Before = {
   c: Ctx;
   tx: Tx;
-  op: string;
+  op: DeployOp;
   root: string;
   canon: string;
 } & Known &
@@ -693,7 +694,7 @@ type StoppedIn = Pick<
  * before it chose; none asks again. Each stage's input type (PlanIn to
  * StoppedIn above) lists the fields it reads, so tsc rejects a new read.
  */
-export async function run(c: Ctx, op: string, arg?: Row) {
+export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   const { ui, reviews } = c;
   // Whatever this run shows, the rows of an earlier preview no longer apply.
   c.planned = undefined;
@@ -794,7 +795,7 @@ export async function run(c: Ctx, op: string, arg?: Row) {
 /** fdm.config.json, ui5-deploy.yaml and the target remembered for root. */
 async function remembered(
   c: Ctx,
-  op: string,
+  op: DeployOp,
   arg: Row | undefined,
   root: string,
 ) {

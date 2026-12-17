@@ -596,3 +596,37 @@ test("build files: an edit keeps the preview's rows, marked out of date", async 
   );
   a.equal(shown.length, 1);
 });
+
+test("every contributed command is handled; an unknown one is logged and starts nothing", async () => {
+  const { ws } = workspace();
+  const ed = editor(ws);
+  const pkg = require("../package.json");
+  ed.ctx.extension = {
+    packageJSON: {
+      ...pkg,
+      contributes: {
+        ...pkg.contributes,
+        commands: [...pkg.contributes.commands, { command: "fdm.bogus" }],
+      },
+    },
+  };
+  const { api } = load(ed);
+  await api.refresh;
+  for (const { command } of pkg.contributes.commands) {
+    // Every dialog is cancelled: only the dispatch is under test.
+    ed.answers.push(...Array(8).fill(undefined));
+    await ed.run(command);
+    ed.answers.length = 0;
+  }
+  a.deepEqual(
+    ed.log.filter((s) => s.startsWith("Unknown command")),
+    [],
+  );
+  const asked = ed.asked.length;
+  await ed.run("fdm.bogus");
+  a.deepEqual(
+    ed.log.filter((s) => s.startsWith("Unknown command")),
+    ["Unknown command: fdm.bogus"],
+  );
+  a.equal(ed.asked.length, asked, "no dialog was opened");
+});

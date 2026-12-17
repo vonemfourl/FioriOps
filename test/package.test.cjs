@@ -11,13 +11,6 @@ const ids = commands.map((c) => c.command);
 const src = read("src/extension.ts"),
   flow = read("src/flow.ts"),
   deployment = read("src/deployment.ts");
-/** The text from `from` up to `to`; both must be there. */
-const between = (s, from, to) => {
-  const i = s.indexOf(from),
-    j = s.indexOf(to, i);
-  a.ok(i >= 0 && j > i, from + " … " + to);
-  return s.slice(i, j);
-};
 
 test("no legacy Simulation command is contributed", () => {
   for (const c of commands) a.doesNotMatch(c.title, /\(Simulation\)/);
@@ -35,31 +28,11 @@ test("only src/extension.ts imports vscode", () => {
     a.doesNotMatch(read("src/" + f), /from "vscode"|require\("vscode"\)/, f);
 });
 
-test("every contributed command is handled, and nothing else is", () => {
+test("every contributed command is unique and the deploy names are contributed", () => {
   a.equal(new Set(ids).size, ids.length);
-  // Commands are registered in one loop over the manifest and dispatched by
-  // run() on the name after "fdm."; an unknown name would start the wizard.
-  // The deploy flow's run() in src/deployment.ts and the modes it passes to
-  // fixedMode() in src/flow.ts count as handled.
-  const run =
-    between(src, "async function run(op: string", "const fail = ") +
-    between(deployment, "export async function run(", "\n}\n") +
-    between(flow, "export function fixedMode(", "/** The choices of");
-  const ops = new Set();
-  for (const m of run.matchAll(/\bop === "(\w+)"/g)) ops.add(m[1]);
-  for (const m of run.matchAll(/\[([^\]]*)\]\.includes\(op\)/g))
-    for (const s of m[1].matchAll(/"(\w+)"/g)) ops.add(s[1]);
-  // "incremental" is the default mode of the wizard and has no branch.
-  ops.add("incremental");
-  const rows = [
-    ...between(src, "const rowCommands", "for (const [command").matchAll(
-      /"(fdm\.\w+)":/g,
-    ),
-  ].map((m) => m[1]);
-  a.deepEqual(
-    [...ids].sort(),
-    [...rows, ...[...ops].map((o) => "fdm." + o)].sort(),
-  );
+  // That each one is handled is run in test/commands.test.cjs.
+  for (const op of require("../out/flow").DEPLOY_OPS)
+    a.ok(ids.includes("fdm." + op), op);
 });
 
 test("menus, keybindings and welcome links name contributed commands only", () => {
