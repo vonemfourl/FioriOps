@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { Script } from "node:vm";
@@ -351,6 +351,7 @@ export async function prepare(
       args.push(
         "--config",
         await preloadConfig(
+          node,
           root,
           pkg,
           dir,
@@ -411,34 +412,56 @@ export async function prepare(
  * modified. Uses the js-yaml that ships with the project's own UI5 CLI.
  */
 async function preloadConfig(
+  node: string,
   root: string,
   cliPackage: string,
   dir: string,
   excludes: string[],
 ) {
-  const yaml = createRequire(cliPackage)("js-yaml") as {
-    loadAll(s: string): unknown[];
-    dump(o: unknown): string;
-  };
-  const docs = yaml.loadAll(
-    await fs.readFile(path.join(root, "ui5.yaml"), "utf8"),
-  ) as Record<string, any>[];
-  const app = docs.find((d) => d?.type === "application");
-  ensure(app, "Preload exclusion requires an application ui5.yaml");
+  const file = path.join(dir, "ui5-fdm.yaml");
+  const job = JSON.stringify([
+    cliPackage,
+    path.join(root, "ui5.yaml"),
+    file,
+    excludes,
+  ]);
+  const code = await new Promise<number | null>((resolve, reject) => {
+    const child = spawn(node, ["-", job], {
+      cwd: root,
+      stdio: ["pipe", "ignore", "ignore"],
+      timeout: 30000,
+    });
+    child.on("error", reject);
+    child.on("close", resolve);
+    child.stdin.end(REWRITE);
+  });
+  ensure(code !== 3, "Preload exclusion requires an application ui5.yaml");
   ensure(
-    Number(app.specVersion) >= 2.3,
+    code !== 4,
     "Preload exclusion requires ui5.yaml specVersion 2.3 or later",
   );
-  app.builder ??= {};
-  app.builder.componentPreload ??= {};
-  const current = app.builder.componentPreload.excludes ?? [];
-  app.builder.componentPreload.excludes = [
-    ...new Set([...current, ...excludes]),
-  ];
-  const file = path.join(dir, "ui5-fdm.yaml");
-  await fs.writeFile(file, docs.map((d) => yaml.dump(d)).join("---\n"));
+  check(code === 0, "ui5.yaml rewrite failed");
   return file;
 }
+/**
+ * The rewrite of ui5.yaml for preload exclusions, run in a child Node
+ * process: js-yaml comes from the project's UI5 CLI, and project code never
+ * runs in the extension host. Exit 3: no application, 4: specVersion < 2.3.
+ */
+const REWRITE = `
+const fs = require("node:fs");
+const [cli, from, to, excludes] = JSON.parse(process.argv[2]);
+const yaml = require("node:module").createRequire(cli)("js-yaml");
+const docs = yaml.loadAll(fs.readFileSync(from, "utf8"));
+const app = docs.find((d) => d && d.type === "application");
+if (!app) process.exit(3);
+if (!(Number(app.specVersion) >= 2.3)) process.exit(4);
+app.builder = app.builder || {};
+app.builder.componentPreload = app.builder.componentPreload || {};
+const current = app.builder.componentPreload.excludes || [];
+app.builder.componentPreload.excludes = [...new Set([...current, ...excludes])];
+fs.writeFileSync(to, docs.map((d) => yaml.dump(d)).join("---\\n"));
+`;
 
 /** True if a module or resource appears in the preload, in either form. */
 export function bundled(data: Buffer, resource: string) {

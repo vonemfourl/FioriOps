@@ -7,6 +7,7 @@
 - **Build errors say what failed.** "Sources or tooling changed. Preview again.", "Invalid preload: …" and the messages about linked or unexpected files in the sources or the build output are shown as they are, instead of the generic build message. Any other build failure keeps the generic message; the log adds only its kind (an error code such as `ETIMEDOUT`), never its text.
 - **Show Log and History work during an operation.** They no longer report that another operation is running.
 - **The CA certificate file is checked once.** It is read when a connection is used, not before every request, and must be a regular PEM file of at most 1 MiB; otherwise the connection reports "Cannot read the CA certificate file." instead of a generic error. Add SAP Connection asks for its full path.
+- **No project code in the editor's process.** With `exclude` or `preloadExclude` set, `ui5.yaml` is rewritten by a child Node process with the project's `js-yaml`, like the UI5 build itself (SA-07).
 
 ## 0.3.3 • 2026-12-16
 

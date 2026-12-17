@@ -553,4 +553,26 @@ test("real UI5 build: deploy exclusion and preload-only exclusion", async (t) =>
   a.ok(bundled(pre, "demo/freestyle/Component.js"));
   a.deepEqual(await fs.readFile(path.join(dir, "ui5.yaml")), yaml);
   a.notEqual(base.build, (await prepare(dir)).build, "config is fingerprinted");
+  // The project's js-yaml ran in a child process, never in this one.
+  a.deepEqual(
+    Object.keys(require.cache).filter((k) => k.includes("js-yaml")),
+    [],
+  );
+  const text = yaml.toString();
+  await fs.writeFile(
+    path.join(dir, "ui5.yaml"),
+    text.replace(/specVersion: .*/, 'specVersion: "2.0"'),
+  );
+  await a.rejects(
+    prepare(dir),
+    /^Error: Preload exclusion requires ui5\.yaml specVersion 2\.3/,
+  );
+  await fs.writeFile(
+    path.join(dir, "ui5.yaml"),
+    text.replace(/type: application/, "type: library"),
+  );
+  await a.rejects(
+    prepare(dir),
+    /^Error: Preload exclusion requires an application/,
+  );
 });
