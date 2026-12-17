@@ -382,12 +382,16 @@ async function showRows(c: Ctx, views: View[]) {
 }
 /** Imports' baselines that waited too long for their folder are dropped. */
 function dropOldHandoffs(g: v.Memento) {
-  for (const k of g.keys())
-    if (
-      k.startsWith("handoff") &&
-      Date.now() - (g.get<Handoff>(k)?.ts ?? 0) > HANDOFF_DAYS * 864e5
-    )
-      void g.update(k, undefined);
+  return Promise.all(
+    g
+      .keys()
+      .filter(
+        (k) =>
+          k.startsWith("handoff") &&
+          Date.now() - (g.get<Handoff>(k)?.ts ?? 0) > HANDOFF_DAYS * 864e5,
+      )
+      .map((k) => g.update(k, undefined)),
+  );
 }
 /** SAP's and the local side of a comparison, served from `cache` only. */
 function comparisons(ctx: v.ExtensionContext, cache: Cache) {
@@ -507,7 +511,8 @@ export function activate(ctx: v.ExtensionContext) {
   const canonical = (root: string) => realpath(root).catch(() => root);
   // Import handoffs already reported as not matching, this session.
   const told = new Set<string>();
-  dropOldHandoffs(g);
+  // Every refresh, the first included, comes after the cleanup.
+  const cleaned = dropOldHandoffs(g);
   const { docs, refOf } = comparisons(ctx, cache);
   const counts = new Map<string, number>();
   // Applications whose last plan has conflicts.
@@ -539,7 +544,7 @@ export function activate(ctx: v.ExtensionContext) {
     told,
     apps: new Map(),
   };
-  const refresh = () => showRows(cx, views);
+  const refresh = () => cleaned.then(() => showRows(cx, views));
   const edits = watchEdits(ctx, cx, views, () => busy);
   const run = dispatch(cx, output, refresh);
   const fail = failure(output);
