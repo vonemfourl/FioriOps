@@ -753,3 +753,18 @@ test("a package name from SAP that is not a package name never reaches a message
     [{ name: "ZAPP", description: "a b(command:x) c" }],
   );
 });
+
+test("a namespaced BSP: created, written and read back under its own name", async () => {
+  const sap = fakeSap("/NS/APP");
+  const repo = new FilestoreRepository(
+    sap,
+    "/NS/APP",
+    { pkg: "$TMP" },
+    "Test app",
+  );
+  const f = files(app);
+  const p = plan(f, "b", await repo.inventory(), undefined, true);
+  await deploy(repo, { ...target, bsp: "/NS/APP" }, f, p, j(), async () => {});
+  for (const [n, b] of f) a.equal(hash(sap.files.get(n).bytes), hash(b));
+  a.deepEqual(Object.keys(await repo.inventory()).sort(), [...f.keys()].sort());
+});

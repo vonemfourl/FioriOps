@@ -128,7 +128,13 @@ function editor(folder, global = new Memento()) {
       if (!hit) throw Error("No item " + a + " in " + opts.title);
       return hit;
     },
-    showInputBox: async (opts = {}) => answer("input", opts.prompt ?? ""),
+    // A scripted answer the box itself would not accept is a test error.
+    showInputBox: async (opts = {}) => {
+      const a = await answer("input", opts.prompt ?? "");
+      const no = a === undefined ? undefined : await opts.validateInput?.(a);
+      if (no) throw Error("Input refused by the box: " + a + " (" + no + ")");
+      return a;
+    },
     showInformationMessage: message("info"),
     showWarningMessage: message("warning"),
     showErrorMessage: message("error"),
@@ -138,14 +144,33 @@ function editor(folder, global = new Memento()) {
     // has reported that many times (a deployment reports once per file).
     withProgress: (o, task) => {
       progress.push(o?.title ?? "");
-      let reports = 0;
+      let reports = 0,
+        fired = false;
+      const listeners = [];
+      const cancelled = () =>
+        cancel.after !== undefined && reports >= cancel.after;
+      // Listeners hear Cancel once, as in the editor; one may report again.
+      const fire = () => {
+        if (fired || !cancelled()) return;
+        fired = true;
+        for (const f of listeners) f();
+      };
       return task(
-        { report: () => void reports++ },
+        {
+          report: () => {
+            reports++;
+            fire();
+          },
+        },
         {
           get isCancellationRequested() {
-            return cancel.after !== undefined && reports >= cancel.after;
+            return cancelled();
           },
-          onCancellationRequested() {},
+          onCancellationRequested(f) {
+            listeners.push(f);
+            if (fired) f();
+            return { dispose() {} };
+          },
         },
       );
     },

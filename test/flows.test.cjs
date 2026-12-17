@@ -232,3 +232,20 @@ test("diagnostics: a read-only report without the address or user is saved and o
     "diagnostics only read",
   );
 });
+
+test("the loopback SAP refuses a wrong password, as SAP does", async (t) => {
+  const { ws } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  await ed.ctx.globalState.update("connections", [srv.profile]);
+  await ed.ctx.secrets.store(srv.profile.id, "wrong");
+  const { api } = load(ed);
+  await api.refresh;
+  ed.answers.push("DEV 100");
+  await ed.run("fdm.test");
+  a.ok(
+    ed.log.some((l) => /Authentication failed or expired/.test(l)),
+    ed.log.join("\n"),
+  );
+  a.equal(srv.seen.length, 1, "nothing more after the refusal");
+});

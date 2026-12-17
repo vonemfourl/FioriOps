@@ -5,18 +5,21 @@ const https = require("node:https"),
   os = require("node:os"),
   path = require("node:path");
 
-// In-memory model of the verified filestore behaviour (SAP-API-FEASIBILITY).
-function fakeSap() {
+// In-memory model of the verified filestore behaviour (SAP-API-FEASIBILITY),
+// for one BSP of any name, namespaced ones included.
+function fakeSap(bsp = "ZAPP") {
   const files = new Map(),
     folders = new Set(),
     log = [],
     params = [];
   let app = false,
     version = 0;
+  // The BSP-relative path of a content URL; undefined for another BSP.
   const rel = (u) => {
     const m = /objects\/([^/?]+)\/content/.exec(u);
     const full = decodeURIComponent(m[1]);
-    return full === "ZAPP" ? "" : full.slice(5);
+    if (full === bsp) return "";
+    return full.startsWith(bsp + "/") ? full.slice(bsp.length + 1) : undefined;
   };
   // Real ETag shapes: text (page fragment) = timestamp, binary (MIME) = GUID.
   const tag = (text) =>
@@ -41,7 +44,7 @@ function fakeSap() {
         kids
           .map(
             ([p, t]) =>
-              `<entry><title>ZAPP/${p}</title><category term="${t}"/></entry>`,
+              `<entry><title>${bsp}/${p}</title><category term="${t}"/></entry>`,
           )
           .join("") +
         "</feed>",
@@ -52,6 +55,7 @@ function fakeSap() {
   const header = (n) =>
     `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>QAS</TARSYSTEM><AS4USER>DEV</AS4USER><AS4TEXT>Request ${n}</AS4TEXT><CLIENT>100</CLIENT></REQ_HEADER>`;
   return {
+    bsp,
     files,
     log,
     params,
@@ -84,13 +88,14 @@ function fakeSap() {
           Buffer.from(
             "<adtcore:objectReferences xmlns:adtcore='x'>" +
               (app
-                ? `<adtcore:objectReference adtcore:type="WAPA/WO" adtcore:name="ZAPP" adtcore:packageName="${this.pkg}"/>`
+                ? `<adtcore:objectReference adtcore:type="WAPA/WO" adtcore:name="${bsp}" adtcore:packageName="${this.pkg}"/>`
                 : "") +
               "</adtcore:objectReferences>",
           ),
         );
       if (!app) return reply(404);
       const r = rel(u);
+      if (r === undefined) return reply(404);
       if (r === "" || folders.has(r)) return reply(200, feed(r));
       const f = files.get(r);
       return f ? reply(200, f.bytes, { etag: f.etag }) : reply(404);
@@ -100,6 +105,7 @@ function fakeSap() {
       const isApp = u.includes("%20/content");
       params.push({ corrNr: q.get("corrNr"), devclass: q.get("devclass") });
       const at = isApp ? "" : rel(u);
+      if (at === undefined) return reply(404);
       log.push(
         method +
           " " +
@@ -161,9 +167,10 @@ const DISCOVERY = `<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:ato
  * `fakeSap()` served over HTTPS on 127.0.0.1 with a throwaway certificate;
  * `delay` ms before each answer stands in for the network and SAP.
  * `seen` lists every request as "METHOD path" (no query); `created` the
- * transport requests made through it.
+ * transport requests made through it. Like SAP, it answers 401 to a request
+ * without the profile's user and `password` (Basic authentication).
  */
-async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
+async function serve(t, sap = fakeSap(), { delay = 0, password = "pw" } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-sap-")),
     ca = path.join(d, "cert"),
     key = path.join(d, "key");
@@ -190,7 +197,8 @@ async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
     { stdio: "ignore" },
   );
   const seen = [],
-    created = [];
+    created = [],
+    user = "DEVELOPER";
   const s = https.createServer(
     { cert: fs.readFileSync(ca), key: fs.readFileSync(key) },
     (q, r) => {
@@ -205,6 +213,9 @@ async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
           r
             .writeHead(x.status, { "x-csrf-token": "T", ...x.headers })
             .end(x.body);
+        const basic =
+          "Basic " + Buffer.from(user + ":" + password).toString("base64");
+        if (q.headers.authorization !== basic) return send({ status: 401 });
         if (q.method !== "GET" && q.headers["x-csrf-token"] !== "T")
           return send({
             status: 403,
@@ -223,7 +234,7 @@ async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
             body: "/com.sap.cts/object_record/" + n,
           });
         }
-        // The application list of the filestore root: ZAPP once it exists.
+        // The application list of the filestore root: the BSP once it exists.
         if (
           q.method === "GET" &&
           u.pathname === "/sap/bc/adt/filestore/ui5-bsp/objects"
@@ -233,7 +244,7 @@ async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
             body:
               "<feed>" +
               (sap.files.size
-                ? '<entry><title>ZAPP</title><summary>Test app</summary><category term="folder"/></entry>'
+                ? `<entry><title>${sap.bsp}</title><summary>Test app</summary><category term="folder"/></entry>`
                 : "") +
               "</feed>",
           });
@@ -262,7 +273,7 @@ async function serve(t, sap = fakeSap(), { delay = 0 } = {}) {
     name: "DEV",
     url: "https://127.0.0.1:" + s.address().port,
     client: "100",
-    user: "DEVELOPER",
+    user,
     sid: "DEV",
     timeout: 5000,
     ca,

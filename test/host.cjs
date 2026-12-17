@@ -32,7 +32,8 @@ async function exercise(api) {
     warnings = [];
   api.inject({
     showInputBox: async () => answers.shift(),
-    showQuickPick: async (items) => {
+    showQuickPick: async (promised) => {
+      const items = await promised;
       const q = answers.shift();
       if (typeof q === "number") return items[q];
       return q;

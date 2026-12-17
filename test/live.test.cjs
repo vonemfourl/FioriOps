@@ -26,7 +26,7 @@ function workspace() {
 async function setup(t, pkg = "$TMP") {
   const { ws, root } = workspace();
   t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
-  const srv = await serve(t);
+  const srv = await serve(t, undefined, { password: "secret" });
   srv.sap.pkg = pkg;
   const ed = editor(ws);
   await ed.ctx.globalState.update("connections", [srv.profile]);

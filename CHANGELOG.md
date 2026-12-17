@@ -16,6 +16,7 @@
 - **Deploy from a preview does not build again.** The Deploy button of the preview on screen uses that preview's built files once their sources and build inputs are confirmed unchanged; after a local edit it builds again and is refused as before. SAP is still read and compared before anything is asked.
 - **Import and Pull All Conflicting Files leave tool files on SAP instead of stopping.** Files such as `.eslintrc.js`, `model/app.config.js` or a nested `webapp/manifest.json` are listed in the log as not imported or not pulled, and the rest of the application is imported or pulled. `tsconfig.json` and `jsconfig.json` are now treated the same way, and deployments leave them out.
 - **A wrong password costs one failed sign-in.** The first request of an operation goes alone; the others wait for its answer and are not sent after a refusal. This matters once parallel reads are switched on (SA-15).
+- **Tests: stricter fakes.** The test editor runs each input box's check and calls Cancel listeners; the loopback SAP refuses a request without the right user and password and serves any BSP name, namespaced ones included; the editor test waits for a promised list.
 
 ## 0.3.3 • 2026-12-16
 
