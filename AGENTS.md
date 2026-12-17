@@ -35,7 +35,7 @@ The full text is in `.specify/memory/constitution.md`. In short:
 3. Every change on SAP needs an explicit confirmation, a real `If-Match` ETag (never `*`), `corrNr` for transportable packages, and a readback.
 4. Deployments never delete files on SAP, and nothing ever releases a transport request.
 5. Secrets live only in VS Code `SecretStorage`. Never in config files, state or logs.
-6. Error text shown to users comes from the allowlists (`SHOWN` in `src/extension.ts`, `message()` in `src/session.ts`). Add new messages there; never show or log raw server output. A message from SAP passes `plain()` in `src/names.ts` first (one bounded line, no link syntax).
+6. Error text shown to users is either a `Shown` error (thrown with `ensure()` from `src/build.ts`, for a message written for the user) or an entry of `message()` in `src/session.ts` (session errors). Anything else is shown as the generic text; never show or log raw server output. A message from SAP passes `plain()` in `src/names.ts` first (one bounded line, no link syntax).
 7. No live SAP behaviour is claimed without evidence in `TEST-RESULTS.md`. Mark anything only covered by mocks as such.
 
 ## Working conventions

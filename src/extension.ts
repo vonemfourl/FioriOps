@@ -1,7 +1,7 @@
 import * as v from "vscode";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { realpath } from "node:fs/promises";
-import { check, Cancelled } from "./build";
+import { check, Shown, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
 import { Cache, GONE, LOCAL, Ref, SAP, parse, uri } from "./diff";
 import { Row, SOURCES, appName, plural } from "./flow";
@@ -27,16 +27,9 @@ import {
 } from "./connections";
 // Every notification text passes plain(): see guard() in src/names.ts.
 let w = guard(v.window);
-const SHOWN =
-  /^(Invalid or duplicate BSP|Add a connection first|Reauthenticate|Preload build or source validation failed\.|Upload interrupted\.|Released or unsuitable transport\.|Use HTTPS origin|Remote conflict|Remote changed\. Preview again\.|Missing baseline|Readback mismatch|Final verification failed|Remote file is stored in text mode|Transport request|Transportable deployment is switched off|Transport check failed|Unexpected transport check answer|Package \S+ (was not found|is local)|Invalid package name|Invalid prefix|No package found|Invalid transport request number|Invalid transport request description|Transport request was not created|Preview only|BSP [A-Z0-9_/]+ is (locked|already in)|Target BSP mismatch|No simulated content for this file|Package mismatch|BSP description required|Invalid description|Empty files are not supported|Missing ETag|Source changed|BSP [A-Z0-9_/]+ belongs to package|Cannot verify the BSP package|UI5 CLI not found in the project|This is a TypeScript application\.|BSP application not found|BSP application has no files|Unsafe remote file name|Case-colliding remote files|Target folder is not empty|Target is not a folder|Preload exclusion|Invalid pattern in|Invalid JSON in|Unknown keys in|Invalid exclude in|Invalid preloadExclude in|Invalid source in|Invalid includeDebugSources in|Invalid includeSourceMaps in|Invalid appIndex in|Invalid flpIntent in|Invalid (bsp|package|client|language) in|Credentials must not be placed in fdm\.config\.json|Linked local path|Not a folder|Not a regular local file|Local name differs only in case|Local files changed since the confirmation|Could not (read|write) webapp\/|No longer on SAP|Too many files to pull at once|Too large to pull at once|Save or revert your changes first|Pulled \d+ of \d+ files?\.|Build output|Deployment source changed in|HTTP \d{3}\b)/;
-/**
- * User-facing text: known messages as one plain line (SHOWN matches by
- * prefix, so what follows may hold a value), everything else generic.
- */
+/** User-facing text: a Shown message as one plain line, everything else generic. */
 function shown(e: unknown) {
-  return e instanceof Error && SHOWN.test(e.message)
-    ? plain(e.message, 300)
-    : message(e);
+  return e instanceof Shown ? plain(e.message, 300) : message(e);
 }
 /** A tree row. `root` lets inline buttons know which application they act on. */
 class View implements v.TreeDataProvider<Row> {
@@ -201,7 +194,7 @@ function editorUi(o: {
         });
     },
     fail: (e, prefix) =>
-      fail(prefix ? new Error(prefix + shown(e), { cause: e }) : e),
+      fail(prefix ? new Shown(prefix + shown(e), { cause: e }) : e),
   };
 }
 /**

@@ -5,7 +5,7 @@
 // feed whose entries carry title "APP/path" and category term file|folder;
 // a file GET on the same URL returns raw bytes. Target-system behaviour must
 // still be confirmed by the diagnostic report.
-import { Cancelled, check, digest, isText, safe } from "./build";
+import { Cancelled, check, Shown, ensure, digest, isText, safe } from "./build";
 import type { IsCancelled } from "./build";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
@@ -42,7 +42,7 @@ export function bspName(name: string) {
 }
 /** Description of a new BSP application: SAP keeps at most 60 characters. */
 export function bspDescription(text: string) {
-  check(text.trim() && text.length <= 60, "Invalid description");
+  ensure(text.trim() && text.length <= 60, "Invalid description");
   return text;
 }
 /** URL of a BSP-relative path ("" is the application root). */
@@ -88,7 +88,7 @@ export function parseListing(xml: string, bsp: string): Node[] {
       const path = full.slice(prefix.length);
       safe(path);
       // Such a name would be shown other than it is, in every list.
-      check(!FORMAT.test(path) && !/[\x7f-\x9f]/.test(path), UNSAFE_NAME);
+      ensure(!FORMAT.test(path) && !/[\x7f-\x9f]/.test(path), UNSAFE_NAME);
       nodes.push({ path, type: entry.term });
       check(nodes.length <= MAX_NODES, "Too many objects");
       entry = undefined;
@@ -324,7 +324,7 @@ export function adtMessage(r: Reply) {
   return ("HTTP " + r.status + " " + plain(text, 200)).trim();
 }
 function ok(r: Reply) {
-  if (r.status < 200 || r.status > 299) throw Error(adtMessage(r));
+  if (r.status < 200 || r.status > 299) throw new Shown(adtMessage(r));
   return r;
 }
 function split(rel: string) {
@@ -387,7 +387,7 @@ export async function createFile(
   bytes: Buffer,
   at: Placement,
 ) {
-  check(bytes.length > 0, "Empty files are not supported");
+  ensure(bytes.length > 0, "Empty files are not supported");
   const { parent, name } = split(rel);
   const isBinary = mode(rel, bytes);
   return ok(
@@ -415,11 +415,11 @@ export async function updateFile(
   at: Placement,
   etag: string,
 ) {
-  check(bytes.length > 0, "Empty files are not supported");
+  ensure(bytes.length > 0, "Empty files are not supported");
   // SAP requires If-Match on PUT; the ETag of the digest-checked read makes
   // the update conditional, so a concurrent change fails instead of being
   // overwritten. "*" is never sent.
-  check(etag && etag !== "*", "Missing ETag for conditional update");
+  ensure(etag && etag !== "*", "Missing ETag for conditional update");
   const stored = storedAsBinary(etag);
   const isBinary = stored === undefined ? mode(rel, bytes) : String(stored);
   return ok(
@@ -502,7 +502,7 @@ export async function bspPackage(s: ByteReader, bsp: string) {
       "&objectType=WAPA&maxResults=50",
     "application/xml",
   );
-  check(r.status === 200, "Cannot verify the BSP package");
+  ensure(r.status === 200, "Cannot verify the BSP package");
   let found: string | undefined;
   for (const t of tokens(r.body.toString("utf8")))
     if (
@@ -512,7 +512,7 @@ export async function bspPackage(s: ByteReader, bsp: string) {
       /^WAPA/.test(t.attrs.type ?? "")
     ) {
       // The name goes into messages, state and requests: only a real one.
-      check(
+      ensure(
         PACKAGE_RE.test(t.attrs.packageName ?? ""),
         "Cannot verify the BSP package",
       );

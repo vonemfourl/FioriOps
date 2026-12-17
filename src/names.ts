@@ -6,6 +6,12 @@
 import * as path from "node:path";
 
 /**
+ * A message written for the user: the only error text shown or logged as
+ * it is (AGENTS rule 6). Anything else is shown through message().
+ */
+export class Shown extends Error {}
+
+/**
  * Characters that change how a name is displayed without being visible:
  * Unicode format characters (direction marks and overrides, zero-width
  * characters, soft hyphen, BOM), every other character Unicode marks as
@@ -144,7 +150,7 @@ export const UNSAFE_NAME = "Unsafe remote file name";
 export function refuseToolNames(names: readonly string[]) {
   const bad = names.filter(toolName);
   if (!bad.length) return;
-  throw new Error(
+  throw new Shown(
     UNSAFE_NAME +
       "s: " +
       bad.length +

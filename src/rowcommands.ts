@@ -1,7 +1,7 @@
 // The commands of a row in Changes to Deploy: compare with SAP, open the
 // local file, pull from SAP. Headless: the editor is reached through Ui.
 import { readFile } from "node:fs/promises";
-import { check, preload, snapshot } from "./build";
+import { ensure, preload, snapshot } from "./build";
 import { Base, Index, Simulator } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import { appName, plural, Row } from "./flow";
@@ -22,7 +22,7 @@ async function sapSide(c: Ctx, pv: Preview, name: string) {
       c.state.get<Record<string, string>>(pv.sim.bodies, {}),
     ).body(name);
   const p = c.profiles().find((x) => x.id === pv.conn);
-  check(p, "Add a connection first");
+  ensure(p, "Add a connection first");
   return readRemote(await c.session(p), pv.bsp, name);
 }
 const outdated = (c: Ctx) =>
@@ -117,7 +117,7 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
   if (c.preview !== pv) return;
   // Unsaved changes would be lost, or written back over the pulled file.
   const dirty = items.find((i) => ui.unsaved(i.file));
-  check(
+  ensure(
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
   );

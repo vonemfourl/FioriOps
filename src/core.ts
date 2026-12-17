@@ -1,6 +1,8 @@
 import {
   Cancelled,
   check,
+  Shown,
+  ensure,
   hash,
   digest,
   digests,
@@ -172,8 +174,8 @@ export async function deploy(
    */
   isCancelled: IsCancelled = () => false,
 ) {
-  check(!p.needsFull, "Missing baseline. Reconcile or select full.");
-  check(
+  ensure(!p.needsFull, "Missing baseline. Reconcile or select full.");
+  ensure(
     !p.conflicts.length || p.full,
     "Remote conflict. Inspect before explicit full deployment.",
   );
@@ -187,7 +189,7 @@ export async function deploy(
   const before = await repo.inventory(isCancelled).catch(async (e) => {
     throw e instanceof Cancelled ? await stop() : e;
   });
-  check(sameIndex(before, p.remote), "Remote changed. Preview again.");
+  ensure(sameIndex(before, p.remote), "Remote changed. Preview again.");
   await save();
   for (const n of p.upload) {
     if (isCancelled()) throw await stop();
@@ -195,13 +197,13 @@ export async function deploy(
     await save();
     try {
       const b = files.get(n)!;
-      check(digest(b) === p.next.index[n], "Source changed");
+      ensure(digest(b) === p.next.index[n], "Source changed");
       await repo.put(
         n,
         b,
         Object.hasOwn(p.remote, n) ? p.remote[n] : undefined,
       );
-      check((await repo.digest(n)) === digest(b), "Readback mismatch");
+      ensure((await repo.digest(n)) === digest(b), "Readback mismatch");
       j.completed.push(n);
       j.uncertain = [];
     } catch (cause) {
@@ -215,7 +217,7 @@ export async function deploy(
       }
       j.result = "Interrupted";
       await save();
-      throw Error(
+      throw new Shown(
         "Upload interrupted. The run stopped at " +
           printable(n) +
           ". Run Retry Interrupted Deployment to continue.",
@@ -225,7 +227,7 @@ export async function deploy(
     await save();
   }
   const end = await repo.inventory();
-  check(
+  ensure(
     Object.entries(p.next.index).every(([n, h]) => end[n] === h),
     "Final verification failed",
   );
@@ -317,7 +319,7 @@ export class Simulator implements RepositoryAdapter {
       "Invalid BSP name or description",
     );
     check(!this.locked, "BSP locked");
-    check(
+    ensure(
       // The simulation has every package: the two it lists and the one a
       // project's fdm.config.json names.
       t.pkg === this.pkg && PACKAGE_RE.test(t.pkg),
@@ -325,7 +327,7 @@ export class Simulator implements RepositoryAdapter {
     );
     if (t.pkg !== "$TMP" && !(this.readOnly && !t.request)) {
       const r = this.requests.find((x) => x.label === t.request);
-      check(
+      ensure(
         r?.status === "Modifiable" &&
           r.type === "Workbench" &&
           r.task === t.user &&
@@ -342,11 +344,11 @@ export class Simulator implements RepositoryAdapter {
   }
   async put(n: string, b: Buffer, expected?: string) {
     safe(n);
-    check(!this.readOnly, "Preview only: nothing is uploaded");
+    ensure(!this.readOnly, "Preview only: nothing is uploaded");
     // As the live writer: SAP stores no empty files.
-    check(b.length > 0, "Empty files are not supported");
+    ensure(b.length > 0, "Empty files are not supported");
     if (this.pace) await new Promise((done) => setTimeout(done, this.pace));
-    check(this.index[n] === expected, "Remote conflict");
+    ensure(this.index[n] === expected, "Remote conflict");
     this.index[n] = digest(b);
     delete this.bodies[n];
     const body = b.toString("base64");
@@ -365,7 +367,7 @@ export class Simulator implements RepositoryAdapter {
     if (!Object.hasOwn(this.index, n)) return undefined;
     const s = Object.hasOwn(this.bodies, n) ? this.bodies[n] : undefined;
     const b = typeof s === "string" ? Buffer.from(s, "base64") : undefined;
-    check(b && digest(b) === this.index[n], NO_SIM_BODY);
+    ensure(b && digest(b) === this.index[n], NO_SIM_BODY);
     return b;
   }
 }

@@ -5,7 +5,7 @@
 // Every put re-reads the remote file and compares its digest with the
 // planned expectation before writing, and the write carries the ETag of
 // that same read, so a concurrent change fails instead of being lost.
-import { check, digest } from "./build";
+import { ensure, digest } from "./build";
 import type { IsCancelled } from "./build";
 import type { Index, RepositoryAdapter, Target } from "./core";
 import * as fsx from "./filestore";
@@ -49,9 +49,9 @@ export class FilestoreRepository implements RepositoryAdapter {
     fsx.bspName(bsp);
   }
   async validate(t: Target) {
-    check(t.bsp === this.bsp, "Target BSP mismatch");
-    check(t.pkg === this.at.pkg, "Package mismatch");
-    check(
+    ensure(t.bsp === this.bsp, "Target BSP mismatch");
+    ensure(t.pkg === this.at.pkg, "Package mismatch");
+    ensure(
       (t.request ?? "") === (this.at.request ?? ""),
       "Transport request mismatch",
     );
@@ -64,7 +64,7 @@ export class FilestoreRepository implements RepositoryAdapter {
     const actual = await (seen
       ? (seen.pkg ??= fsx.bspPackage(this.s, this.bsp))
       : fsx.bspPackage(this.s, this.bsp));
-    check(
+    ensure(
       actual === undefined || actual === t.pkg,
       "BSP " +
         this.bsp +
@@ -84,19 +84,19 @@ export class FilestoreRepository implements RepositoryAdapter {
       : transportCheck(this.s, t.pkg, this.bsp));
     if (this.readOnly && !t.request) return;
     if (c.local) {
-      check(
+      ensure(
         !t.request,
         "Package " + t.pkg + " is local: no transport request is used.",
       );
       return;
     }
-    check(this.readOnly || this.transportable, gated(t.pkg));
-    check(
+    ensure(this.readOnly || this.transportable, gated(t.pkg));
+    ensure(
       REQUEST_RE.test(t.request),
       "Transport request required for package " + t.pkg + ".",
     );
     if (c.locked)
-      check(
+      ensure(
         c.locked.number === t.request,
         "BSP " +
           this.bsp +
@@ -105,7 +105,7 @@ export class FilestoreRepository implements RepositoryAdapter {
           ". Use that request.",
       );
     else
-      check(
+      ensure(
         c.requests.some((r) => r.number === t.request),
         "Transport request " +
           t.request +
@@ -136,11 +136,11 @@ export class FilestoreRepository implements RepositoryAdapter {
     return r.status === 404 ? undefined : digest(r.body);
   }
   async put(name: string, bytes: Buffer, expected: string | undefined) {
-    check(!this.readOnly, "Preview only: nothing is uploaded");
-    check(this.transportable || !this.at.request, gated(this.at.pkg));
+    ensure(!this.readOnly, "Preview only: nothing is uploaded");
+    ensure(this.transportable || !this.at.request, gated(this.at.pkg));
     if (this.exists === undefined) await this.inventory();
     if (!this.exists) {
-      check(this.description.trim(), "BSP description required");
+      ensure(this.description.trim(), "BSP description required");
       await fsx.createApp(this.s, this.bsp, this.description, this.at);
       this.exists = true;
       this.folders = new Set();
@@ -152,12 +152,12 @@ export class FilestoreRepository implements RepositoryAdapter {
       fsx.isHtml(name),
     );
     if (expected === undefined) {
-      check(current.status === 404, "Remote conflict");
+      ensure(current.status === 404, "Remote conflict");
       await this.ensureFolders(name);
       await fsx.createFile(this.s, this.bsp, name, bytes, this.at);
       return;
     }
-    check(
+    ensure(
       current.status === 200 && digest(current.body) === expected,
       "Remote conflict",
     );

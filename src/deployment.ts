@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { prepare, check, hash, Files, Cancelled } from "./build";
+import { prepare, ensure, hash, Files, Cancelled } from "./build";
 import {
   CONFIG_FILE,
   DEPLOY_FILE,
@@ -280,7 +280,7 @@ async function choosePackage(
       },
       () => s.search(prefix),
     );
-    check(found.length, "No package found starting with " + prefix);
+    ensure(found.length, "No package found starting with " + prefix);
     return required(
       await ui.quickPick(found, {
         title: "Packages starting with " + prefix,
@@ -314,7 +314,7 @@ async function chooseRequest(
   );
   if (c.local) return "";
   // The release gate refuses before anything is created.
-  check(TRANSPORT_DEPLOY, gated(pkg));
+  ensure(TRANSPORT_DEPLOY, gated(pkg));
   if (c.locked) {
     if (!silent)
       ui.notify(
@@ -413,7 +413,7 @@ async function chooseRequest(
           .trim()
           .toUpperCase()
       : choice;
-  check(REQUEST_RE.test(n), "Invalid transport request number");
+  ensure(REQUEST_RE.test(n), "Invalid transport request number");
   return n;
 }
 /** System, BSP, package and request for a live deployment. */
@@ -433,7 +433,7 @@ async function liveTarget(
   const actual = app.exists
     ? await (tx.seen.pkg ??= bspPackage(s, bsp))
     : undefined;
-  check(!app.exists || actual, "Cannot verify the BSP package");
+  ensure(!app.exists || actual, "Cannot verify the BSP package");
   const pkg =
     actual ??
     ((reuse?.bsp === bsp && reuse.pkg) || undefined) ??
@@ -848,7 +848,7 @@ async function chooseApp(
           ))
         ).toUpperCase()
       : existing.label;
-  check(
+  ensure(
     live ||
       (/^Z[A-Z0-9_]{1,14}$/.test(bsp) &&
         (!fresh || !catalog().some((x) => x.label === bsp))),

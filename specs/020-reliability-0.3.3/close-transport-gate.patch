@@ -50,14 +50,14 @@ diff --git a/test/sap.test.cjs b/test/sap.test.cjs
 index 12a3dce..80ea2e5 100644
 --- a/test/sap.test.cjs
 +++ b/test/sap.test.cjs
-@@ -475,8 +475,8 @@ const GATED = {
-   message:
-     /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/,
- };
+@@ -337,8 +337,8 @@ const GATED = (e) =>
+   /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/;
+ const GATED = (e) =>
+   e instanceof require("../out/build").Shown && GATED_TEXT.test(e.message);
 -test("release gate: the shipped constant is on and there is no setting for it", () => {
 -  a.equal(require("../out/cts").TRANSPORT_DEPLOY, true);
 +test("release gate: the shipped constant is off and there is no setting for it", () => {
 +  a.equal(require("../out/cts").TRANSPORT_DEPLOY, false);
    const { contributes } = require("../package.json");
    a.equal(contributes.configuration, undefined);
-   // The refusal is on the allowlist of messages shown to the user.
+   // The refusal is a message written for the user.

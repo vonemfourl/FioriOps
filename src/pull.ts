@@ -5,7 +5,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
-import { check, digest, preload } from "./build";
+import { Shown, ensure, digest, preload } from "./build";
 import type { Base } from "./core";
 import { localSafe } from "./importer";
 import {
@@ -30,16 +30,16 @@ const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
 /** OS errors carry absolute paths: a fixed text instead, the error as cause. */
 const wrap = (what: string, rel: string, e: unknown) =>
   typeof code(e) === "string"
-    ? new Error("Could not " + what + " " + shown(rel), { cause: e })
+    ? new Shown("Could not " + what + " " + shown(rel), { cause: e })
     : e;
 
 /** Local file of a BSP-relative path: <root>/webapp/<rel>, or it throws. */
 export function localPath(root: string, rel: string) {
   localSafe(rel);
-  check(!toolName(rel), UNSAFE_NAME + ": " + printable(rel));
+  ensure(!toolName(rel), UNSAFE_NAME + ": " + printable(rel));
   const web = path.join(path.resolve(root), "webapp"),
     file = path.join(web, ...rel.split("/"));
-  check(
+  ensure(
     file.startsWith(web + path.sep) &&
       path.relative(web, file).split(path.sep).join("/") === rel,
     UNSAFE_NAME + ": " + printable(rel),
@@ -69,13 +69,13 @@ export async function inspect(root: string, rel: string): Promise<Local> {
   try {
     let dir = path.resolve(root),
       st = await fs.lstat(dir);
-    check(!st.isSymbolicLink(), "Linked local path: project folder");
-    check(st.isDirectory(), "Not a folder: project folder");
+    ensure(!st.isSymbolicLink(), "Linked local path: project folder");
+    ensure(st.isDirectory(), "Not a folder: project folder");
     const top = await fs.realpath(dir);
     for (let i = 0; i < parts.length; i++) {
       const at = shown(parts.slice(1, i + 1).join("/")).replace(/\/$/, ""),
         low = fold(parts[i]);
-      check(
+      ensure(
         !(await fs.readdir(dir)).some((n) => n !== parts[i] && fold(n) === low),
         "Local name differs only in case: " + at,
       );
@@ -84,16 +84,16 @@ export async function inspect(root: string, rel: string): Promise<Local> {
         st = await fs.lstat(next);
       } catch (e) {
         if (code(e) !== "ENOENT") throw e;
-        check(i > 0, "Not a folder: webapp");
+        ensure(i > 0, "Not a folder: webapp");
         return { name: rel, file, exists: false };
       }
-      check(!st.isSymbolicLink(), "Linked local path: " + at);
+      ensure(!st.isSymbolicLink(), "Linked local path: " + at);
       if (i === parts.length - 1)
-        check(st.isFile(), "Not a regular local file: " + at);
+        ensure(st.isFile(), "Not a regular local file: " + at);
       else {
-        check(st.isDirectory(), "Not a folder: " + at);
+        ensure(st.isDirectory(), "Not a folder: " + at);
         // Second opinion on links: the resolved folder is where it seems.
-        check(
+        ensure(
           (await fs.realpath(next)) ===
             path.join(top, ...parts.slice(0, i + 1)),
           "Linked local path: " + at,
@@ -127,7 +127,7 @@ export async function replace(
 ) {
   const t = await inspect(root, rel);
   const changed = "Local files changed since the confirmation: " + shown(rel);
-  check(expected === undefined || t.exists === expected, changed);
+  ensure(expected === undefined || t.exists === expected, changed);
   const made: string[] = [];
   // A leftover is skipped by the planner like every other dot file.
   const tmp = path.join(
@@ -154,7 +154,7 @@ export async function replace(
     // The umask narrows the mode of a new file: a replaced file keeps its own.
     if (t.exists && process.platform !== "win32")
       await (io.chmod ?? fs.chmod)(tmp, mode);
-    check((await inspect(root, rel)).exists === t.exists, changed);
+    ensure((await inspect(root, rel)).exists === t.exists, changed);
     await io.rename(tmp, t.file);
   } catch (e) {
     if (wrote) await fs.rm(tmp, { force: true }).catch(() => {});
@@ -222,7 +222,7 @@ export async function collect(
   index: Record<string, string>,
   read: (name: string) => Promise<Buffer | undefined>,
 ): Promise<Pulled[]> {
-  check(
+  ensure(
     names.length <= MAX_PULL_FILES,
     "Too many files to pull at once: " +
       names.length +
@@ -233,7 +233,7 @@ export async function collect(
   refuseToolNames(names);
   const lower = new Set<string>();
   for (const n of names) {
-    check(!lower.has(fold(n)), "Case-colliding remote files: " + printable(n));
+    ensure(!lower.has(fold(n)), "Case-colliding remote files: " + printable(n));
     lower.add(fold(n));
   }
   const locals: Local[] = [];
@@ -242,9 +242,9 @@ export async function collect(
   let bytes = 0;
   for (const l of locals) {
     const body = await read(l.name);
-    check(body, "No longer on SAP: " + printable(l.name));
+    ensure(body, "No longer on SAP: " + printable(l.name));
     bytes += body.length;
-    check(bytes <= MAX_PULL_BYTES, "Too large to pull at once");
+    ensure(bytes <= MAX_PULL_BYTES, "Too large to pull at once");
     const d = digest(body);
     items.push({
       ...l,

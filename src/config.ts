@@ -21,7 +21,7 @@
 // Credentials never belong here: a file with one of FORBIDDEN is rejected.
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { check } from "./build";
+import { check, Shown, ensure } from "./build";
 import { packageName } from "./cts";
 import { bspDescription, bspName } from "./filestore";
 import { FORMAT } from "./names";
@@ -95,7 +95,7 @@ export function sourceSwitched(
   return record && source !== (planned ?? "webapp");
 }
 function normalize(pattern: string) {
-  check(
+  ensure(
     typeof pattern === "string" &&
       pattern.length > 0 &&
       pattern.length <= 200 &&
@@ -211,19 +211,19 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw Error("Invalid JSON in " + CONFIG_FILE);
+    throw new Shown("Invalid JSON in " + CONFIG_FILE);
   }
   const plain = raw !== null && typeof raw === "object" && !Array.isArray(raw);
   const o = (plain ? raw : {}) as Record<string, unknown>;
   // Before anything else, and by name only: the value is never looked at.
-  check(
+  ensure(
     !Object.keys(o).some((k) => FORBIDDEN.includes(k.toLowerCase())),
     NO_CREDENTIALS,
   );
-  check(plain, "Unknown keys in " + CONFIG_FILE);
+  ensure(plain, "Unknown keys in " + CONFIG_FILE);
   const list = (k: string) => {
     const v = o[k] ?? [];
-    check(
+    ensure(
       Array.isArray(v) &&
         v.length <= MAX_PATTERNS &&
         v.every((x) => typeof x === "string"),
@@ -232,7 +232,7 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     v.forEach(normalize);
     return v as string[];
   };
-  check(
+  ensure(
     Object.keys(o).every((k) => KEYS.includes(k)),
     "Unknown keys in " + CONFIG_FILE,
   );
@@ -241,7 +241,7 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     preloadExclude: list("preloadExclude"),
   };
   if (o.source !== undefined) {
-    check(
+    ensure(
       SOURCES.includes(o.source as Source),
       "Invalid source in " + CONFIG_FILE + '. Use "webapp" or "dist".',
     );
@@ -253,11 +253,11 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     "appIndex",
   ] as const)
     if (o[k] !== undefined) {
-      check(typeof o[k] === "boolean", "Invalid " + k + " in " + CONFIG_FILE);
+      ensure(typeof o[k] === "boolean", "Invalid " + k + " in " + CONFIG_FILE);
       config[k] = o[k] as boolean;
     }
   if (o.flpIntent !== undefined) {
-    check(
+    ensure(
       typeof o.flpIntent === "string" && FLP_INTENT.test(o.flpIntent),
       "Invalid flpIntent in " + CONFIG_FILE + ". Use SemanticObject-action.",
     );
@@ -273,7 +273,7 @@ export async function loadConfig(root: string): Promise<DeployConfig> {
     } catch {
       ok = false;
     }
-    check(ok, "Invalid " + k + " in " + CONFIG_FILE + ". " + use);
+    ensure(ok, "Invalid " + k + " in " + CONFIG_FILE + ". " + use);
     return x as string;
   };
   if (o.bsp !== undefined)

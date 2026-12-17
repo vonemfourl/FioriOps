@@ -5,7 +5,7 @@
 // and names that local tools read as configuration or code (src/names.ts).
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { Cancelled, check, digest } from "./build";
+import { Cancelled, check, ensure, digest } from "./build";
 import type { IsCancelled } from "./build";
 import {
   ByteReader,
@@ -31,7 +31,7 @@ const WINDOWS_RESERVED =
 
 /** Remote path that can be written as a local file on every platform. */
 export function localSafe(rel: string) {
-  check(
+  ensure(
     rel.split("/").every(
       (s) =>
         s.length > 0 &&
@@ -69,8 +69,8 @@ export type ImportResult = {
 async function absentOrEmpty(dir: string) {
   try {
     const st = await fs.lstat(dir);
-    check(st.isDirectory() && !st.isSymbolicLink(), "Target is not a folder");
-    check(!(await fs.readdir(dir)).length, "Target folder is not empty");
+    ensure(st.isDirectory() && !st.isSymbolicLink(), "Target is not a folder");
+    ensure(!(await fs.readdir(dir)).length, "Target folder is not empty");
     return true;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
@@ -90,16 +90,16 @@ export async function importBsp(
   bspName(bsp);
   const existed = await absentOrEmpty(dest);
   const listing = await list(s, bsp, advertised, isCancelled, limit);
-  check(listing, "BSP application not found");
+  ensure(listing, "BSP application not found");
   // Every name is judged before the first folder is created.
   const skipped = listing.files.filter(housekeeping),
     files = listing.files.filter((f) => !housekeeping(f));
-  check(files.length, "BSP application has no files");
+  ensure(files.length, "BSP application has no files");
   refuseToolNames(files);
   files.forEach(localSafe);
   const lower = new Set<string>();
   for (const f of files) {
-    check(!lower.has(fold(f)), "Case-colliding remote files: " + printable(f));
+    ensure(!lower.has(fold(f)), "Case-colliding remote files: " + printable(f));
     lower.add(fold(f));
   }
   const web = path.join(dest, "webapp");
@@ -108,7 +108,7 @@ export async function importBsp(
   // Checked again after the listing, which can take long. From here on the
   // folder is this import's own: a cancel removes what was written; other
   // failures leave it for a look.
-  check((await absentOrEmpty(dest)) === existed, "Target folder is not empty");
+  ensure((await absentOrEmpty(dest)) === existed, "Target folder is not empty");
   await fs.mkdir(web, { recursive: true });
   // Files finish in any order: the count is of files written so far.
   let digests: string[];
@@ -121,7 +121,7 @@ export async function importBsp(
         bytes += body.length;
         check(bytes <= MAX_TOTAL_BYTES, "Response too large");
         const file = path.join(web, ...f.split("/"));
-        check(
+        ensure(
           file.startsWith(web + path.sep),
           UNSAFE_NAME + ": " + printable(f),
         );

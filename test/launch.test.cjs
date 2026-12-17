@@ -2,7 +2,7 @@ const { test } = require("node:test"),
   a = require("node:assert/strict"),
   fs = require("node:fs/promises"),
   path = require("node:path");
-const { prepare } = require("../out/build");
+const { prepare, Shown } = require("../out/build");
 const { loadConfig } = require("../out/config");
 const { launchOptions } = require("../out/launch");
 const conn = { url: "https://sap.example:44300", client: "123", bsp: "ZAPP" };
@@ -222,13 +222,22 @@ test("real staging: index.html and the manifest are found in source and build-fi
     a.equal(o[1].url, FLP + "?sap-client=123#SalesOrder-display", source);
   }
 });
-test("the editor shows the flpIntent message and offers the options by label", async () => {
+test("the editor shows the flpIntent message and offers the options by label", async (t) => {
   const src = await fs.readFile("src/extension.ts", "utf8"),
     flow = await fs.readFile("src/deployment.ts", "utf8");
-  const shown = RegExp(src.match(/const SHOWN =\s*\/(.+)\/;/)[1]);
-  a.match(
-    "Invalid flpIntent in fdm.config.json. Use SemanticObject-action.",
-    shown,
+  const dir = await fs.mkdtemp(path.resolve("test/tmp-launch-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(dir, "fdm.config.json"),
+    JSON.stringify({ flpIntent: "a b-c" }),
+  );
+  // Shown: a message written for the user, shown as it is.
+  await a.rejects(
+    loadConfig(dir),
+    (e) =>
+      e instanceof Shown &&
+      e.message ===
+        "Invalid flpIntent in fdm.config.json. Use SemanticObject-action.",
   );
   a.match(flow, /launchOptions\(bundle\.files, config, \{/);
   for (const s of [src, flow]) a.doesNotMatch(s, /Open in Browser/);

@@ -8,7 +8,7 @@
 //   requests;
 // - existing BSP already in a request: LOCKS/LOCK_HOLDER names that request;
 // - unknown package: RESULT S but an empty DEVCLASS.
-import { check } from "./build";
+import { ensure } from "./build";
 import { bspName, PACKAGE_RE } from "./filestore";
 import { plain } from "./names";
 import type { Reply } from "./session";
@@ -62,7 +62,7 @@ export type TransportCheck = {
 };
 
 export function packageName(name: string) {
-  check(PACKAGE_RE.test(name), "Invalid package name");
+  ensure(PACKAGE_RE.test(name), "Invalid package name");
   return name;
 }
 
@@ -101,7 +101,7 @@ export function parseCheck(xml: string, pkg: string): TransportCheck {
     if (t.kind === "open") {
       if (!t.empty) {
         path.push(t.name);
-        check(path.length <= MAX_DEPTH, "Unexpected transport check answer");
+        ensure(path.length <= MAX_DEPTH, "Unexpected transport check answer");
         if (t.name === "LOCKS") inLocks++;
         if (t.name === "REQUESTS") inRequests++;
       }
@@ -141,14 +141,14 @@ export function parseCheck(xml: string, pkg: string): TransportCheck {
     }
   }
   const result = (fields.RESULT ?? "").trim();
-  check(
+  ensure(
     result !== "E",
     ("Transport check failed for package " + pkg + ": " + errors.join(" "))
       .trim()
       .slice(0, 300),
   );
-  check(result === "S", "Unexpected transport check answer");
-  check(
+  ensure(result === "S", "Unexpected transport check answer");
+  ensure(
     (fields.DEVCLASS ?? "").trim() === pkg,
     "Package " + pkg + " was not found on SAP",
   );
@@ -157,7 +157,7 @@ export function parseCheck(xml: string, pkg: string): TransportCheck {
   const unit = (fields.DLVUNIT ?? "").trim();
   const recording = (fields.RECORDING ?? "").trim() === "X";
   if (unit === "LOCAL" && !recording) return { local: true, requests: [] };
-  check(recording, "Unexpected transport check answer");
+  ensure(recording, "Unexpected transport check answer");
   return { local: false, requests };
 }
 
@@ -167,15 +167,15 @@ export async function transportCheck(
   bsp: string,
 ): Promise<TransportCheck> {
   const r = await s.transportCheck(checkBody(pkg, bsp));
-  check(r.status === 200, "Transport check failed: HTTP " + r.status);
-  check(r.body.length <= MAX_CHECK_BYTES, "Unexpected transport check answer");
+  ensure(r.status === 200, "Transport check failed: HTTP " + r.status);
+  ensure(r.body.length <= MAX_CHECK_BYTES, "Unexpected transport check answer");
   return parseCheck(r.body.toString("utf8"), pkg);
 }
 
 /** Request description: one line, 1-60 characters. */
 export function requestText(text: string) {
   const t = text.trim();
-  check(
+  ensure(
     t.length > 0 && t.length <= MAX_DESCRIPTION && !/[\x00-\x1f\x7f]/.test(t),
     "Invalid transport request description (1-60 characters, one line)",
   );
@@ -185,7 +185,7 @@ export function requestText(text: string) {
 export function createBody(pkg: string, bsp: string, text: string) {
   packageName(pkg);
   bspName(bsp);
-  check(
+  ensure(
     !pkg.startsWith("$"),
     "Package " + pkg + " is local: no transport request is used.",
   );
@@ -206,7 +206,7 @@ export function parseCreated(body: string) {
   const m = /^\s*\/com\.sap\.cts\/object_record\/([A-Z0-9]{3}K\d{6})\s*$/.exec(
     body,
   );
-  check(m, "Transport request was not created: unexpected answer");
+  ensure(m, "Transport request was not created: unexpected answer");
   return m![1];
 }
 
@@ -217,13 +217,13 @@ export async function createTransport(
   text: string,
   allow = TRANSPORT_DEPLOY,
 ) {
-  check(allow, gated(pkg));
+  ensure(allow, gated(pkg));
   const r = await s.createTransport(createBody(pkg, bsp, text));
-  check(
+  ensure(
     r.status === 200 || r.status === 201,
     "Transport request was not created: HTTP " + r.status,
   );
-  check(
+  ensure(
     r.body.length <= 4096,
     "Transport request was not created: unexpected answer",
   );

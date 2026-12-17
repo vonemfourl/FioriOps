@@ -1,6 +1,6 @@
 import { request } from "node:https";
 import { readFileSync } from "node:fs";
-import { check } from "./build";
+import { check, ensure } from "./build";
 import { CookieJar } from "./cookies";
 import {
   TRANSPORT_CHECK,
@@ -28,7 +28,7 @@ export function httpsOrigin(url: string) {
   return u.protocol === "https:" && u.origin === url;
 }
 export function validate(p: Profile) {
-  check(
+  ensure(
     httpsOrigin(p.url) &&
       CLIENT_RE.test(p.client) &&
       p.user &&
@@ -374,7 +374,7 @@ export class SapSession {
     return lines;
   }
   async search(prefix: string) {
-    check(/^[A-Z0-9_$/]+$/.test(prefix), "Invalid prefix");
+    ensure(/^[A-Z0-9_$/]+$/.test(prefix), "Invalid prefix");
     const xml = await this.get(
       "/sap/bc/adt/repository/informationsystem/search?operation=quickSearch&objectType=DEVC%2FK&useSearchProvider=X&maxResults=50&query=" +
         encodeURIComponent(prefix) +

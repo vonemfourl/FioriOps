@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Changes to Deploy follows your edits.** Saving, creating or deleting a file in `webapp/` updates the view within a second: the files changed since the last deployment are listed, and a preview on screen is marked out of date. Local files only: no build, no request to SAP. Tested in the test editor with Simulation.
+- **Error messages are typed.** A message written for the user is thrown as such (`Shown`) instead of being picked out by a list of prefixes, so other text that happens to start like a known message is no longer shown. The set of messages shown is unchanged.
 
 ## 0.3.3 • 2026-12-16
 

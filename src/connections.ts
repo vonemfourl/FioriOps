@@ -2,7 +2,7 @@
 // read-only diagnostics. Passwords go to the editor's secret storage only.
 // Headless: the editor is reached through Ui.
 import { randomUUID } from "node:crypto";
-import { check, snapshot, Files } from "./build";
+import { ensure, snapshot, Files } from "./build";
 import { diagnose as report } from "./diagnostics";
 import { bspName } from "./filestore";
 import { Profile, SapSession, validate, fieldError } from "./session";
@@ -21,7 +21,7 @@ export async function choose(c: Ctx) {
     description: new URL(p.url).host + " · " + p.user,
     p,
   }));
-  check(items.length, "Add a connection first");
+  ensure(items.length, "Add a connection first");
   return required(
     await c.ui.quickPick(items, { title: "Choose SAP connection" }),
   ).p;
@@ -196,7 +196,7 @@ async function profileOf(c: Ctx, p: Profile | undefined) {
 }
 export async function session(c: Ctx, p: Profile) {
   const secret = await c.secrets.get(p.id);
-  check(secret, "Reauthenticate");
+  ensure(secret, "Reauthenticate");
   return new SapSession(p, secret);
 }
 export async function diagnose(c: Ctx, p: Profile) {

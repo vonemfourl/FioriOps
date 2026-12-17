@@ -332,24 +332,18 @@ test("preview in a transportable package needs no request and can never write", 
 
 // Release gate (spec 002): open in the shipped build since 0.3.1; the
 // refusal is tested with the gate closed by argument.
-// Matched on the message itself, as the SHOWN allowlist in extension.ts does.
-const GATED = {
-  message:
-    /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/,
-};
+// Thrown as Shown, so the editor shows it as it is.
+const GATED_TEXT =
+  /^Transportable deployment is switched off in this build: package ZDEMO .*\$TMP and Preview/;
+const GATED = (e) =>
+  e instanceof require("../out/build").Shown && GATED_TEXT.test(e.message);
 test("release gate: the shipped constant is on and there is no setting for it", () => {
   a.equal(require("../out/cts").TRANSPORT_DEPLOY, true);
   const { contributes } = require("../package.json");
   a.equal(contributes.configuration, undefined);
-  // The refusal is on the allowlist of messages shown to the user.
-  a.ok(
-    require("node:fs")
-      .readFileSync(
-        require("node:path").join(__dirname, "../src/extension.ts"),
-        "utf8",
-      )
-      .includes("|Transportable deployment is switched off|"),
-  );
+  // The refusal is a message written for the user.
+  const { gated } = require("../out/cts");
+  a.match(gated("ZDEMO"), GATED_TEXT);
 });
 test("release gate: closed, a transportable target is refused with zero writes", async () => {
   const sap = fakeSap();

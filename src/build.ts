@@ -14,7 +14,7 @@ import {
   matcher,
   ui5Pattern,
 } from "./config";
-import { projectName } from "./names";
+import { projectName, Shown } from "./names";
 export const hash = (b: string | Buffer) =>
   createHash("sha256").update(b).digest("hex");
 export const preload = "Component-preload.js";
@@ -45,6 +45,11 @@ export function digest(b: Buffer) {
 }
 export function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
+}
+export { Shown };
+/** check() for a message written for the user (see Shown). */
+export function ensure(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Shown(message);
 }
 /** The user stopped the run. Not a failure: nothing is left half done. */
 export class Cancelled extends Error {
@@ -113,7 +118,7 @@ export async function snapshot(root: string) {
     }
   }
   await walk(web);
-  check(
+  ensure(
     files.has("Component.js") || !files.has("Component.ts"),
     "This is a TypeScript application. Choose Build files (output of ui5 build) instead of source files.",
   );
@@ -217,7 +222,7 @@ export async function stage(dest: string, config: DeployConfig) {
   const files: Files = new Map(),
     skipped: string[] = [];
   for (const [n, b] of all) out(n) ? skipped.push(n) : files.set(n, b);
-  check(
+  ensure(
     ["manifest.json", "Component.js", preload].every((n) => files.has(n)),
     "Build output is missing manifest.json, Component.js or " + preload,
   );
@@ -258,7 +263,7 @@ export async function prepare(
   const config = await loadConfig(root);
   const from = config.source ?? source;
   check(from === "webapp" || from === "dist", "Invalid deployment source");
-  check(
+  ensure(
     !pinned || from === source,
     "Deployment source changed in " + CONFIG_FILE + ". Preview again.",
   );
@@ -275,7 +280,7 @@ export async function prepare(
   try {
     pkg = req.resolve("@ui5/cli/package.json");
   } catch {
-    throw Error(
+    throw new Shown(
       "UI5 CLI not found in the project. Run npm install (needs @ui5/cli in devDependencies).",
     );
   }
@@ -347,7 +352,7 @@ export async function prepare(
         signal,
       });
       const built = dist ? await stage(dest, config) : undefined;
-      check(
+      ensure(
         !built || appId(built.files) === id,
         "Build output has another application id",
       );
@@ -365,7 +370,7 @@ export async function prepare(
         .concat((built?.skipped ?? skipped).filter((n) => !n.endsWith("/")))
         .filter((n) => /\.(js|xml|json|properties)$/.test(n))
         .filter((n) => bundled(data, ns + "/" + n));
-      check(
+      ensure(
         !leaked.length,
         "Preload exclusion not applied: " + leaked.slice(0, 5).join(", "),
       );
@@ -381,12 +386,8 @@ export async function prepare(
       };
     } catch (e) {
       if (signal?.aborted) throw new Cancelled();
-      if (
-        e instanceof Error &&
-        /^(Preload exclusion|Build output)/.test(e.message)
-      )
-        throw e;
-      throw Error(
+      if (e instanceof Shown) throw e;
+      throw new Shown(
         "Preload build or source validation failed. Check local UI5 CLI, namespace and configuration.",
       );
     }
@@ -414,8 +415,8 @@ async function preloadConfig(
     await fs.readFile(path.join(root, "ui5.yaml"), "utf8"),
   ) as Record<string, any>[];
   const app = docs.find((d) => d?.type === "application");
-  check(app, "Preload exclusion requires an application ui5.yaml");
-  check(
+  ensure(app, "Preload exclusion requires an application ui5.yaml");
+  ensure(
     Number(app.specVersion) >= 2.3,
     "Preload exclusion requires ui5.yaml specVersion 2.3 or later",
   );
