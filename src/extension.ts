@@ -584,8 +584,13 @@ export function activate(ctx: v.ExtensionContext) {
     );
   for (const { command } of ctx.extension.packageJSON.contributes.commands) {
     if (command in rowCommands) continue;
+    // Show Log and History read local state only: they run during an
+    // operation, without its lock (and without releasing it).
+    const free = command === "fdm.logs" || command === "fdm.history";
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row) => {
+        if (free && v.workspace.isTrusted)
+          return run(command.slice(4)).catch(fail);
         if (!v.workspace.isTrusted || busy) {
           void w.showWarningMessage(
             busy

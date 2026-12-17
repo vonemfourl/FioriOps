@@ -630,3 +630,31 @@ test("every contributed command is handled; an unknown one is logged and starts 
   );
   a.equal(ed.asked.length, asked, "no dialog was opened");
 });
+
+test("Show Log and History run during an operation; another operation is refused", async () => {
+  const { ed, root } = await setup();
+  const BUSY = "Another FioriOps operation is still running.";
+  const run = (c) => ed.vscode.commands.executeCommand(c);
+  ed.answers.push(
+    async () => {
+      // The preview waits at its first dialog.
+      await run("fdm.history");
+      await run("fdm.logs");
+      await run("fdm.preview");
+      return "Simulation";
+    },
+    0,
+    "$TMP",
+    BSP,
+  );
+  const lines = ed.log.length;
+  await ed.run("fdm.preview", { label: "", root });
+  a.deepEqual(
+    ed.messages.filter((m) => m.text === BUSY).length,
+    1,
+    "only the second preview was refused",
+  );
+  a.ok(ed.log.slice(lines).includes("[]"), "History wrote the history");
+  // The lock was not released by them: the preview ran to its end.
+  a.equal(ed.answers.length, 0);
+});
