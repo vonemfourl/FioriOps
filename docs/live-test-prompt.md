@@ -68,6 +68,7 @@ E. Editor checks (desktop editor, no SAP details involved)
 - whether a notification renders link syntax (SA-02);
 - workspace trust after Add to Workspace and Open in New Window (SA-01, SA-03);
 - a proxy with an untrusted certificate makes the request fail.
+- Changes to Deploy follows local edits: after a deployment, save a change to one file, create one and delete one in webapp/. Within a second all three are listed under Changed locally. The view must not ask for a password or show a request to SAP. Undo the changes: the list empties.
 
 F. Optional, only if I agree: parallel reads (PUBLISHING.md, steps 1–5 of the parallel reads item), with the test build outside the checkout. Ask me for login/fails_to_user_lock from my Basis team. Record only whether it is above 6.
 

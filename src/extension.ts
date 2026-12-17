@@ -228,8 +228,14 @@ function watchEdits(
       const paths = [...edited];
       edited.clear();
       for (const root of await projects())
-        if (paths.some((f) => inside(root, f)))
-          await localEdit(cx, root, () => !busy());
+        if (
+          paths.some((f) => inside(root, f)) &&
+          !(await localEdit(cx, root, () => !busy()))
+        ) {
+          // A command started: shown at its end.
+          for (const f of paths) edited.add(f);
+          return;
+        }
     }
     if (!busy()) await showRows(cx, views);
   }

@@ -116,6 +116,7 @@ async function exercise(api) {
     JSON.stringify({ notices, errors, warnings }),
   );
   assert.equal(api.history().length, 1);
+  await localEdit(api);
   // Remaining commands: root, target, source (0 = source files, 1 = build
   // files), package, BSP (+ mode/confirm). The transport request is asked
   // only once a plan writes something (0.3.3).
@@ -156,4 +157,28 @@ async function exercise(api) {
   console.log(
     "PASS scripted native command handlers: add/delete, error, BSP, request/task, full and unchanged simulation.",
   );
+}
+
+// The editor's own file watcher: a file created in webapp/ shows under
+// Changed locally, and is gone from it once deleted. No SAP request.
+async function localEdit(api) {
+  const fs = require("node:fs"),
+    path = require("node:path");
+  const file = path.join(api.history()[0].root, "webapp", "fdm-host-edit.js");
+  const listed = () =>
+    api.views[2].rows.some((r) =>
+      r.children?.some((c) => c.label === "fdm-host-edit.js"),
+    );
+  const until = async (ok, what) => {
+    for (let i = 0; i < 50 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 200));
+    assert.ok(ok(), what + ": " + JSON.stringify(api.views[2].rows));
+  };
+  fs.writeFileSync(file, "sap.ui.define([], function () {});\n");
+  try {
+    await until(listed, "the new file is listed");
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+  await until(() => !listed(), "the deleted file is no longer listed");
 }

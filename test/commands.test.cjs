@@ -525,3 +525,74 @@ test("without a deployment from this workspace an edit only offers a preview", a
   a.deepEqual(labels(ed), ["Local files changed"]);
   a.equal(ed.rows()[0].command, "fdm.preview");
 });
+
+test("an edit after Cancel keeps Continue Deployment first", async () => {
+  const { ed, root, api } = await setup();
+  ed.cancel.after = 2;
+  ed.answers.push("Simulation", 0, "$TMP", BSP, "Full", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  ed.cancel.after = undefined;
+  const file = path.join(root, "webapp", "Component.js");
+  fs.appendFileSync(file, "\n// edited\n");
+  ed.touch("change", file);
+  await settled(api);
+  const rows = ed.rows();
+  a.equal(rows[0].label, "Continue Deployment");
+  a.equal(rows[0].command, "fdm.retry");
+  a.deepEqual(rows[0].args, [{ label: "", root }]);
+  a.equal(rows[1].label, "Local files changed");
+});
+
+test("after a refused Deploy, an unchanged save brings back no Deploy button", async () => {
+  const { ed, root, st, api } = await setup();
+  await preview(ed, root);
+  const row = deployRow(ed);
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "Component.js": "teammate-2",
+  });
+  ed.answers.push("Continue");
+  await ed.run(row.command, ...row.args);
+  a.ok(ed.messages.some((m) => m.text.startsWith(STALE)));
+  ed.answers.length = 0;
+  ed.touch("change", path.join(root, "webapp", "Component.js"));
+  await settled(api);
+  a.ok(!deployRow(ed), "the refused preview's Deploy does not come back");
+  a.equal(ed.rows()[0].command, "fdm.preview");
+});
+
+test("build files: an edit keeps the preview's rows, marked out of date", async () => {
+  const { ed, root, api } = await setup();
+  const { localEdit } = require("../out/local");
+  const rows = [
+    { label: "Deploy 2 files", command: "fdm.deploy" },
+    { label: "Upload (2)", children: [] },
+  ];
+  const shown = [];
+  const c = {
+    ui: { changes: (r) => shown.push(r), file: (f) => f },
+    state: ed.ctx.workspaceState,
+    counts: new Map(),
+    preview: {
+      root,
+      source: "dist",
+      base: "none",
+      index: {},
+      files: new Map(),
+      conflicts: [],
+    },
+    planned: { root, rows, count: 2 },
+  };
+  a.equal(await localEdit(c, root, () => true), true);
+  a.deepEqual(
+    shown[0].map((r) => r.label),
+    ["Local files changed since this preview", "Upload (2)"],
+  );
+  a.equal(shown[0][0].command, "fdm.preview");
+  a.equal(
+    await localEdit(c, root, () => false),
+    false,
+    "gives way to a command",
+  );
+  a.equal(shown.length, 1);
+});

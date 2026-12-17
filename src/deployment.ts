@@ -170,6 +170,7 @@ const requests = (c: Ctx) => c.state.get<Transport[]>("requests", []);
 function replace(c: Ctx, p: Preview | undefined) {
   if (c.preview) c.cache.clear(c.preview.conn, c.preview.ts);
   c.preview = p;
+  if (!p) c.planned = undefined;
 }
 async function chooseLiveBsp(
   c: Ctx,
@@ -503,6 +504,8 @@ type Shown = Planned & ReturnType<typeof showPlan>;
  */
 export async function run(c: Ctx, op: string, arg?: Row) {
   const { ui, reviews } = c;
+  // Whatever this run shows, the rows of an earlier preview no longer apply.
+  c.planned = undefined;
   const roots = await c.roots();
   if (!roots.length) {
     ui.notify("warn", "Open a local project with webapp/manifest.json.");

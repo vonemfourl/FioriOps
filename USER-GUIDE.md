@@ -56,7 +56,9 @@ FioriOps never releases a transport request. After the first deployment, check i
 
 - After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment.
 - After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
-- Before the first deployment from this workspace, and for build files (`dist`), the row only says that local files changed: run a preview to compare with SAP.
+- After a cancelled or interrupted deployment, **Continue Deployment** stays first; it continues with your current files.
+- For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.
+- Before the first deployment from this workspace, the row only says that local files changed: run a preview to compare with SAP.
 
 Deleted files are listed but never deleted on SAP. `Component-preload.js` is rebuilt by the preview. Only a preview checks SAP, so changes made there by others show up at the next preview.
 
