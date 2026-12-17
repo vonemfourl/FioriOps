@@ -55,6 +55,7 @@ const ignored = (why: string): Detection => ({
 /** The lines that hold something, without their indentation. */
 function scan(text: string) {
   const rows: Row[] = [];
+  let opened = false;
   const all = text.replace(/^﻿/, "").split("\n");
   for (let n = 0; n < all.length; n++) {
     const line = all[n].endsWith("\r") ? all[n].slice(0, -1) : all[n];
@@ -64,6 +65,11 @@ function scan(text: string) {
     while (line[indent] === " ") indent++;
     const rest = line.slice(indent).trimEnd();
     if (!rest || rest[0] === "#") continue;
+    // One document: a "---" may open it, alone or before a comment.
+    if (!rows.length && !indent && /^---( +#.*)?$/.test(rest) && !opened) {
+      opened = true;
+      continue;
+    }
     if (!indent && /^(---|\.\.\.)( |$)/.test(rest)) fail(n + 1);
     rows.push({ indent, text: rest, no: n + 1 });
   }

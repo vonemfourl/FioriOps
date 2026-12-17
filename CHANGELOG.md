@@ -10,6 +10,7 @@
 - **No project code in the editor's process.** With `exclude` or `preloadExclude` set, `ui5.yaml` is rewritten by a child Node process with the project's `js-yaml`, like the UI5 build itself (SA-07).
 - **Diagnostics redaction ignores letter case and URL encoding.** The host, user and other values the report leaves out are removed in any letter case and also where they appear percent-encoded.
 - **Numeric character references from SAP are decoded.** A file name such as `caf&#xE9;.js` in a listing reads as `café.js`. References to NUL, control characters or surrogates stay as written, and a decoded name passes the same checks as any other (`..&#x2F;x` is refused).
+- **`ui5-deploy.yaml` may start with `---`.** A leading document marker no longer makes the file unreadable; a second document is still not read.
 
 ## 0.3.3 • 2026-12-16
 

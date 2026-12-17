@@ -286,7 +286,12 @@ test("YAML outside the subset: the whole file is ignored, never guessed (FR-006)
     unread(good + bad);
   }
   // Several documents and document markers.
-  unread("---\n" + good, 1);
+  // A leading "---" opens the one document; a second one is refused.
+  a.ok(detect(good).found);
+  a.deepEqual(detect("---\n" + good).found, detect(good).found);
+  a.deepEqual(detect("# c\n--- # start\n" + good).found, detect(good).found);
+  unread("---\n---\n" + good, 2);
+  unread("--- key: v\n" + good, 1);
   unread(good + "---\n" + good);
   unread(good + "...\n");
   // The note names the line, not what stands there.
