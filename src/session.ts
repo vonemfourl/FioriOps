@@ -115,8 +115,8 @@ export class SapSession {
   private token = "";
   // Audit note SA-15: after SAP refused the password once, this operation
   // sends nothing more, so a password that became invalid counts as few
-  // failed sign-ins as possible towards SAP's lock threshold. Only requests
-  // already on their way when the refusal came can still fail.
+  // failed sign-ins as possible towards SAP's lock threshold. The first
+  // request goes alone (see first), so none is on its way when it comes.
   private refused = false;
   constructor(
     private p: Profile,
@@ -255,7 +255,21 @@ export class SapSession {
     }
     return r;
   }
-  private exchange(
+  /**
+   * The first request of this session, until it is answered. Every other
+   * request waits for it, so a wrong password is refused once, not once
+   * per request in flight (SA-15), whatever READ_LIMIT allows.
+   */
+  private first?: Promise<unknown>;
+  private exchange(...a: Parameters<SapSession["send"]>): Promise<Reply> {
+    if (!this.first) {
+      const r = this.send(...a);
+      this.first = r.catch(() => undefined);
+      return r;
+    }
+    return this.first.then(() => this.send(...a));
+  }
+  private send(
     method: "GET" | "POST" | "PUT",
     path: string,
     accept: string,

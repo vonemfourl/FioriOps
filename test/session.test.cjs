@@ -372,3 +372,61 @@ test("Add SAP Connection: each field says what it lacks while it is typed", () =
   // A password with a colon passes: it is checked as "name", only for presence.
   a.equal(fieldError("name", "pa:ss"), undefined);
 });
+
+test("with parallel reads, a wrong password is refused once: the first request goes alone (SA-15)", async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-")),
+    ca = d + "/cert",
+    key = d + "/key";
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  require("node:child_process").execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      ca,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  let requests = 0;
+  const s = https.createServer(
+    { cert: fs.readFileSync(ca), key: fs.readFileSync(key) },
+    (q, r) => {
+      requests++;
+      // Slow enough that six parallel reads would all be on their way.
+      setTimeout(() => r.writeHead(401).end(), 50);
+    },
+  );
+  await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  const client = new SapSession(
+    {
+      url: "https://127.0.0.1:" + s.address().port,
+      user: "dev",
+      ca,
+      client: "100",
+      timeout: 2000,
+    },
+    "wrong",
+  );
+  const all = await Promise.allSettled(
+    Array.from({ length: 6 }, (_, i) => client.get("/x" + i)),
+  );
+  a.ok(all.every((x) => x.status === "rejected"));
+  for (const x of all) a.match(x.reason.message, /^Authentication failed/);
+  a.equal(requests, 1);
+});
