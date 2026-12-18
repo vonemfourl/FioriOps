@@ -1,6 +1,6 @@
 # Change log
 
-## Unreleased
+## 0.3.5 • 2026-12-17
 
 - **A BSP that holds the application more than once is refused.** A BSP may have a `manifest.json` in more than one of its root, `webapp/` and `WebContent/`, for example after an earlier version deployed beside the folder. Preview and deployment then stop before a file is read or written, with a message that names the copies. Delete the copies you do not want on SAP and try again; FioriOps never deletes files on SAP. Tested against the loopback SAP mock only.
 - **Eclipse projects on SAP.** A BSP that keeps the application in `WebContent/` is now compared, deployed, pulled and imported inside that folder, as `webapp/` already was. Tested against the loopback SAP mock only.
