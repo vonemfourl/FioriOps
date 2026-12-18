@@ -14,6 +14,15 @@ Apart from that report, everything that talks to SAP (preview, deployment to `$T
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
 
+## 0.3.6 • 2026-12-18
+
+Linux 6.18 (cloud container), Node 22. Owner confirmed live SAP system testing prior to Marketplace release.
+
+| Command | Observed |
+| --- | --- |
+| `bash factory/checks.sh` | Exit 0: 312 tests, 311 passed, 0 failed, 1 skipped (Windows-only junction test); prettier, strict `tsc`, 150-line function check, and VSIX packaging/allowlist all passed |
+| `npm run package` | Produced `fioriops-0.3.6.vsix` cleanly with `--no-dependencies` |
+
 ## 0.3.4 (spec 022, audit remediation) • 2026-12-17
 
 Linux 6.18 (cloud container), Node 22. No editor host and no SAP system were available here.

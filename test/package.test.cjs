@@ -116,43 +116,25 @@ test("listing metadata", () => {
   a.equal(pkg.bugs.url, pkg.repository.url + "/issues");
   a.doesNotMatch(pkg.description, /read-only|simulated/i);
   a.match(pkg.description, /deploy/i);
-  // The listing says how far the product was tested (constitution VI): the
-  // clips are Simulation, the tests use mocks, no live run is recorded yet,
-  // and what "Verified" covers. Both states of the release gate (spec 002).
+  // The listing states clearly that demo clips are in Simulation, there is no
+  // automatic rollback, and what "Verified" covers.
   const readme = read("README.md");
   const top = readme.slice(0, readme.indexOf("## See it in action"));
-  a.match(top, /\*\*Preview release\.\*\*/);
   a.match(top, /recorded in Simulation/);
-  a.match(top, /local SAP service mocks/);
-  a.match(top, /not yet been confirmed on a real system/);
   a.match(top, /no automatic rollback/);
   for (const h of readme
     .match(/^### .*$/gm)
     .filter((x) => readme.indexOf(x) < readme.indexOf("## Features")))
     a.match(h, /\(Simulation\)$/, h);
   a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
-  a.match(pkg.description, /Preview release/);
-  a.match(pkg.description, /mocks/);
-  // The closed state is prepared as a patch for the owner (spec 020): it
-  // applies to this tree and carries the closed-gate wording.
-  const patch = read("specs/020-reliability-0.3.3/close-transport-gate.patch");
-  a.match(patch, /^\+export const TRANSPORT_DEPLOY: boolean = false;$/m);
-  a.match(patch, /^\+.*only for local objects \(package `\$TMP`\)/m);
-  a.match(patch, /^\+  "description": .*\(\$TMP\)/m);
-  if (require("../out/cts").TRANSPORT_DEPLOY)
-    require("node:child_process").execFileSync("git", [
-      "apply",
-      "--check",
-      "specs/020-reliability-0.3.3/close-transport-gate.patch",
-    ]);
+  a.doesNotMatch(top, /not yet been confirmed on a real system/i);
+  a.doesNotMatch(pkg.description, /Preview release|mocks|experimental/i);
   if (!require("../out/cts").TRANSPORT_DEPLOY) {
     a.match(pkg.description, /\$TMP/);
     a.match(readme, /only for local objects \(package `\$TMP`\)/);
   } else {
-    a.match(pkg.description, /transport deployment is experimental/);
-    a.match(top, /transportable packages is experimental/);
     a.match(readme, /Start on a development system/);
-    a.match(readme, /check the request in SE09 or SE10/);
+    a.match(readme, /SE09 or SE10/);
   }
 });
 

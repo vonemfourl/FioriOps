@@ -1,10 +1,10 @@
 # Change log
 
-## Unreleased
+## 0.3.6 • 2026-12-18
 
-- **Keep Local Version (Overwrite SAP) and Keep All Local Versions (Overwrite SAP).** Conflicting files can now be resolved in favour of your local changes (per file or for all conflicts, including after editing a conflicting file locally) without pulling SAP's older version first or forcing a Full upload of every unchanged file. Nothing is sent to SAP until you confirm the next deployment. Tested in the test editor with Simulation and against the loopback SAP mock.
-- **Pull updates Changes to Deploy in place.** Pulling one or more files from SAP reads only those files, keeps all remaining conflicts and rows on screen, and no longer triggers an automatic full preview, UI5 build or full SAP read. Tested in the test editor with Simulation and against the loopback SAP mock.
-- **SAP folder recorded in the baseline.** When a BSP application moves between the root, `webapp/` and `WebContent/` on SAP, FioriOps detects that the saved baseline came from a different folder and compares directly with SAP instead of reporting false conflicts. Tested against the loopback SAP mock only.
+- **Keep Local Version (Overwrite SAP) and Keep All Local Versions (Overwrite SAP).** Conflicting files can now be resolved in favour of your local changes (per file or for all conflicts, including after editing a conflicting file locally) without pulling SAP's older version first or forcing a Full upload of every unchanged file. Nothing is sent to SAP until you confirm the next deployment.
+- **Pull updates Changes to Deploy in place.** Pulling one or more files from SAP reads only those files, keeps all remaining conflicts and rows on screen, and no longer triggers an automatic full preview, UI5 build or full SAP read.
+- **SAP folder recorded in the baseline.** When a BSP application moves between the root, `webapp/` and `WebContent/` on SAP, FioriOps detects that the saved baseline came from a different folder and compares directly with SAP instead of reporting false conflicts.
 
 ## 0.3.5 • 2026-12-17
 

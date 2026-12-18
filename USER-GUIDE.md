@@ -40,7 +40,7 @@ Add a connection with **Add SAP Connection** and check it with **Test SAP Connec
 3. **Package.** An existing application keeps its package. For a new one, choose `$TMP` for local development, a package you used before, **Enter package name…** or **Search packages on SAP…**.
 4. **Transport request.** Needed when you deploy to a transportable package. FioriOps asks for it only after the preview of the plan, when files are to be uploaded: a preview, a plan with conflicts or a plan with nothing to upload never creates a request. Choose one of your modifiable requests, enter a number, or choose **Create new transport request…**. If the application is already recorded in an open request, FioriOps uses that request.
 
-Transport deployment is experimental: it is tested against SAP service mocks and in Simulation, not yet on a real system.
+Check transport requests in SE09 or SE10 before releasing them; FioriOps never releases a transport request.
 
 FioriOps never releases a transport request. After the first deployment, check in SE09 or SE10 that the request contains your objects, and release it there when you are ready.
 
