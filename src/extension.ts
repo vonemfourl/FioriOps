@@ -15,7 +15,7 @@ import {
   run as deployRun,
 } from "./deployment";
 import { Ui, cancel } from "./ui";
-import { diff, openLocal, pull } from "./rowcommands";
+import { diff, keepLocal, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { localEdit } from "./local";
@@ -557,18 +557,18 @@ export function activate(ctx: v.ExtensionContext) {
   const fail = failure(output);
   const open = (r?: Row) => openLocal(cx, r);
   const pullFile = (r?: Row) => pull(cx, false, r),
-    pullConflicts = (r?: Row) => pull(cx, true, r);
-  // Row actions: they act on the row they get, not on the wizard in run(),
-  // so they are registered on their own. A comparison waits for a running
-  // operation: its preview is being replaced. A pull writes local files and
-  // previews again, so it also holds the lock.
+    pullConflicts = (r?: Row) => pull(cx, true, r),
+    keepOne = (r?: Row) => keepLocal(cx, false, r),
+    keepAll = (r?: Row) => keepLocal(cx, true, r);
   const rowCommands: Record<string, (r?: Row) => Promise<void>> = {
     "fdm.diff": (r) => diff(cx, r),
     "fdm.open": open,
     "fdm.pullFile": pullFile,
     "fdm.pullConflicts": pullConflicts,
+    "fdm.keepLocal": keepOne,
+    "fdm.keepAllLocal": keepAll,
   };
-  const locking = [pullFile, pullConflicts];
+  const locking = [pullFile, pullConflicts, keepOne, keepAll];
   for (const [command, action] of Object.entries(rowCommands))
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row) => {

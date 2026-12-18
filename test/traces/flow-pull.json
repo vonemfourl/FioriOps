@@ -5,8 +5,7 @@
   "messages": [
     "warning: 1 file changed on SAP since your last deployment. Review them in Changes to Deploy. [Deploy… | Use SAP Version as Baseline]",
     "warning: Pull Component.js from SAP?\nFrom ZAPP on DEV 100. Nothing on SAP is changed.\n\n1 file will be overwritten:\n<root>/webapp/Component.js\n\nEach file is written exactly as it is stored on SAP, line endings included. [Continue]",
-    "info: Pulled 1 file from ZAPP on DEV 100 into freestyle. Nothing on SAP was changed.",
-    "info: Ready to deploy 1 file (source files) to ZAPP on DEV 100 · $TMP. Nothing has been sent yet. [Deploy 1 file | Show Changes]"
+    "info: Pulled 1 file from ZAPP on DEV 100 into freestyle. Nothing on SAP was changed. [Preview Again]"
   ],
   "log": [
     "",
@@ -18,22 +17,17 @@
     "",
     "Pull from ZAPP on DEV 100 · 1 file will be overwritten:",
     "<root>/webapp/Component.js",
-    "Pulled 1 file · Component.js",
-    "",
-    "<time>  Preview · ZAPP on DEV 100 · $TMP",
-    "Source: Source files (webapp/)",
-    "1 file to upload (331 B) · 2 unchanged · 0 conflicts · 0 kept on SAP",
-    "  upload  Component-preload.js  (generated)"
+    "Pulled 1 file · Component.js"
   ],
   "tree": [
     {
-      "label": "Deploy 1 file",
-      "description": "to ZAPP on DEV 100 · $TMP · source files",
-      "command": "fdm.deploy"
+      "label": "Pulled 1 file · preview to rebuild and deploy",
+      "description": "click to preview again and rebuild Component-preload.js · source files",
+      "command": "fdm.preview"
     },
     {
       "label": "Upload (1)",
-      "description": "331 B",
+      "description": "445 B",
       "children": [
         {
           "label": "Component-preload.js",
@@ -46,12 +40,12 @@
       "description": "",
       "children": [
         {
-          "label": "Component.js",
+          "label": "manifest.json",
           "description": "",
           "command": "vscode.open"
         },
         {
-          "label": "manifest.json",
+          "label": "Component.js",
           "description": "",
           "command": "vscode.open"
         }
@@ -66,13 +60,6 @@
     "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
     "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
     "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content",
-    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
-    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
-    "GET /sap/bc/adt/repository/informationsystem/search",
-    "POST /sap/bc/adt/cts/transportchecks",
-    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP/content",
-    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent-preload.js/content",
-    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
-    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2Fmanifest.json/content"
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content"
   ]
 }

@@ -183,8 +183,10 @@ After a preview, select a changed file in **Changes to Deploy**, or use **Compar
 
 Use this when a file was changed on SAP, or exists only there, and you want that version in your project.
 
-- **Pull File from SAP** is on the rows under **Conflicts** and **Kept on SAP**.
+- **Pull File from SAP** is on the rows under **Conflicts** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application.
 - **Pull All Conflicting Files from SAP** is on the **Conflicts** group.
+- **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
+- **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 
 A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. If it is the only file changed on SAP, it stays a conflict.
 

@@ -107,6 +107,7 @@ export async function importApp(c: Ctx, p: Profile) {
   await state.update(key(target, folder), {
     index: r.index,
     build: "",
+    folder: r.dir,
   } satisfies Base);
   await state.update("bsp" + p.id + folder, bsp);
   // The folder may open in another window or workspace, with another
@@ -116,6 +117,7 @@ export async function importApp(c: Ctx, p: Profile) {
     client: p.client,
     bsp,
     index: r.index,
+    folder: r.dir,
     ts: Date.now(),
   } satisfies Handoff);
   ui.reveal();

@@ -1,10 +1,10 @@
 // The commands of a row in Changes to Deploy: compare with SAP, open the
-// local file, pull from SAP. Headless: the editor is reached through Ui.
+// local file, pull from SAP, keep local version. Headless: the editor is reached through Ui.
 import { readFile } from "node:fs/promises";
-import { ensure, preload, snapshot } from "./build";
+import { digest, ensure, preload, snapshot } from "./build";
 import { Base, Index, Simulator } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
-import { appName, plural, Row } from "./flow";
+import { appName, planRows, plural, Row } from "./flow";
 import { printable } from "./names";
 import {
   collect,
@@ -16,7 +16,7 @@ import {
   toolConflicts,
   write,
 } from "./pull";
-import { Ctx, forgetPreview, Preview, run } from "./deployment";
+import { Ctx, forgetPreview, Preview } from "./deployment";
 import { confirm } from "./ui";
 
 /** SAP side of one previewed file, read now; undefined when not on SAP. */
@@ -160,18 +160,13 @@ async function advance(
   items: Pulled[],
   written: string[],
 ) {
-  // Read again: only the entries of the written files are replaced.
   const base = c.state.get<Base>(pv.base);
   if (!base) return;
-  // What a deployment would take now. Unreadable: existing entries only.
   const staged = await snapshot(pv.root).then(
     (x) => x.files,
     () => new Map(),
   );
   const next = patched(base, items, written, staged);
-  // The last conflicting source is pulled: the teammate's preload, which
-  // is generated and cannot be pulled, may be replaced by the one built
-  // here. The plan names it and the deployment asks first.
   const open = pv.conflicts.filter((x) => !written.includes(x));
   const resolved =
     pv.conflicts.length > 1 && open.length === 1 && open[0] === preload;
@@ -180,9 +175,61 @@ async function advance(
     resolved ? { ...next, preload: pv.index[preload] } : next,
   );
 }
+/** Redraw Changes to Deploy in place from the updated preview without re-reading SAP. */
+function redraw(c: Ctx, pv: Preview, headline: string) {
+  const p = pv.plan;
+  p.bytes = p.upload.reduce((s, n) => s + (pv.files.get(n)?.length ?? 0), 0);
+  const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
+  const { rows } = planRows({
+    root: pv.root,
+    source: pv.source,
+    files: pv.files,
+    remote: pv.index,
+    plan: p,
+    mode: pv.mode,
+    where: pv.where,
+    fresh: pv.fresh,
+    blocked,
+    sim: Boolean(pv.sim),
+    stale: headline,
+    review: "",
+    open: (f) => c.ui.file(f),
+  });
+  c.ui.changes(rows);
+  const count = p.upload.length + (p.full ? 0 : p.conflicts.length);
+  c.counts.set(pv.root, count);
+  if (p.conflicts.length && !p.full) c.conflicted.add(pv.root);
+  else c.conflicted.delete(pv.root);
+  c.planned = { root: pv.root, rows, count };
+}
+/** Updates the in-memory preview after files were pulled from SAP. */
+function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
+  const done = new Set(written);
+  for (const i of items) {
+    if (!done.has(i.name)) continue;
+    pv.files.set(i.name, i.body);
+    pv.index[i.name] = i.digest;
+    if (!pv.plan.unchanged.includes(i.name)) pv.plan.unchanged.push(i.name);
+  }
+  const drop = (list: string[]) => list.filter((x) => !done.has(x));
+  pv.conflicts = drop(pv.conflicts);
+  pv.kept = drop(pv.kept);
+  pv.plan.conflicts = drop(pv.plan.conflicts);
+  pv.plan.deleted = drop(pv.plan.deleted);
+  pv.plan.upload = drop(pv.plan.upload);
+  pv.plan.added = drop(pv.plan.added);
+  pv.plan.modified = drop(pv.plan.modified);
+  if (pv.conflicts.length === 1 && pv.conflicts[0] === preload) {
+    pv.conflicts = [];
+    pv.plan.conflicts = [];
+    if (pv.files.has(preload) && !pv.plan.upload.includes(preload))
+      pv.plan.upload.push(preload);
+  }
+}
 /**
- * Pull one row, or every conflict, from SAP into webapp/. Reads from SAP
- * and writes local files only, after one confirmation that lists them.
+ * Pull one row, or every conflict, from SAP into webapp/. Reads only the
+ * selected files from SAP, writes them locally, and updates Changes to
+ * Deploy in place without triggering a full preview or UI5 build.
  */
 export async function pull(c: Ctx, all: boolean, r?: Row) {
   const { ui } = c;
@@ -209,16 +256,13 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     },
     () => collect(pv.root, names, pv.index, (n) => sapSide(c, pv, n)),
   );
-  // A connection that was forgotten meanwhile: its content is not used.
   if (c.preview !== pv) return;
-  // Unsaved changes would be lost, or written back over the pulled file.
   const busy = editing(c, items);
   const dirty = items.find((i) => busy(i.file) === "unsaved");
   ensure(
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
   );
-  // Generated, deleted on SAP, or a tool file: not pulled.
   const left = all ? pv.conflicts.length - names.length : 0;
   ui.log("\nPull from " + from + " · " + listing(items));
   const tools = all ? toolConflicts(pv) : [];
@@ -239,29 +283,19 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
       "?",
     detail(from, items, left),
   );
-  // Commands wait for each other, but nothing must have replaced the
-  // preview while the question was open.
   if (c.preview !== pv) return outdated(c);
-  // Each file is checked again just before it is replaced: its bytes as
-  // read before the question, and no unsaved changes in an editor.
   const done = await write(pv.root, items, undefined, busy);
   const n = done.written.length;
   if (n) {
     await advance(c, pv, items, done.written);
-    // The plan on screen is no longer true. It goes before the new preview
-    // runs, so a preview that fails or is dismissed leaves no stale rows.
     c.cache.clear(pv.conn, pv.ts);
-    c.preview = undefined;
-    c.counts.delete(pv.root);
-    ui.changes([
-      {
-        label: "Pulled " + plural(n, "file") + " from " + from,
-        description: "run Preview to see the current state",
-        icon: "cloud-download",
-        command: "fdm.preview",
-        args: [{ label: "", root: pv.root }],
-      },
-    ]);
+    applyPulled(pv, items, done.written);
+    forgetPreview(c, await c.canonical(pv.root));
+    redraw(
+      c,
+      pv,
+      "Pulled " + plural(n, "file") + " · preview to rebuild and deploy",
+    );
     ui.log("Pulled " + plural(n, "file") + " · " + done.written.join(", "));
   }
   const partly = "Pulled " + n + " of " + plural(items.length, "file") + ". ";
@@ -294,8 +328,105 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
         " into " +
         appName(pv.root) +
         ". Nothing on SAP was changed.",
+      {
+        label: "Preview Again",
+        command: "fdm.preview",
+        arg: { label: "", root: pv.root },
+      },
     );
-  // Local files changed: the buttons of the earlier preview are void.
+}
+/**
+ * Mark one conflicting file, or all conflicting source files, as resolved in
+ * favour of the local version: records SAP's current digest in the baseline
+ * so the next deployment uploads the local version (still behind confirmation
+ * and ETag check). Sends nothing to SAP and does not touch local files.
+ */
+export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
+  const { ui } = c;
+  const pv = c.preview;
+  const names = !pv
+    ? []
+    : all
+      ? pv.conflicts.filter((n) => n !== preload)
+      : typeof r?.file === "string" &&
+          r.file !== preload &&
+          pv.conflicts.includes(r.file)
+        ? [r.file]
+        : [];
+  if (!pv || !names.length) {
+    ui.notify("warn", "Run Preview again to resolve conflicts.");
+    return;
+  }
+  if (all)
+    await confirm(
+      ui,
+      "Keep local version of " + plural(names.length, "file") + "?",
+      "Nothing is sent to SAP yet. On the next deployment, your local version of these files will overwrite SAP:\n\n" +
+        names
+          .slice(0, 20)
+          .map((n) => printable(n))
+          .join("\n") +
+        (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
+    );
+  const base = c.state.get<Base>(pv.base);
+  const open = pv.conflicts.filter((x) => !names.includes(x));
+  const resolvedPreload = open.length === 1 && open[0] === preload;
+  if (base) {
+    const index = { ...base.index };
+    for (const n of names)
+      if (Object.hasOwn(pv.index, n)) index[n] = pv.index[n];
+      else delete index[n];
+    await c.state.update(
+      pv.base,
+      resolvedPreload
+        ? { ...base, index, preload: pv.index[preload] }
+        : { ...base, index },
+    );
+  }
+  const done = new Set(names);
+  pv.conflicts = pv.conflicts.filter(
+    (x) => !done.has(x) && !(resolvedPreload && x === preload),
+  );
+  pv.plan.conflicts = pv.plan.conflicts.filter(
+    (x) => !done.has(x) && !(resolvedPreload && x === preload),
+  );
+  for (const n of names) {
+    const local = pv.files.get(n);
+    if (!local) continue;
+    const same = Object.hasOwn(pv.index, n) && digest(local) === pv.index[n];
+    if (same) {
+      if (!pv.plan.unchanged.includes(n)) pv.plan.unchanged.push(n);
+    } else if (!pv.plan.upload.includes(n)) {
+      pv.plan.upload.push(n);
+    }
+  }
+  if (
+    pv.plan.upload.length &&
+    pv.files.has(preload) &&
+    !pv.plan.upload.includes(preload)
+  )
+    pv.plan.upload.push(preload);
   forgetPreview(c, await c.canonical(pv.root));
-  if (n) await run(c, "preview", { label: "", root: pv.root });
+  redraw(
+    c,
+    pv,
+    "Kept local version of " +
+      plural(names.length, "file") +
+      " · preview to deploy",
+  );
+  ui.log(
+    "Kept local version (will overwrite SAP on next deploy) · " +
+      names.join(", "),
+  );
+  ui.notify(
+    "info",
+    "Kept local version of " +
+      plural(names.length, "file") +
+      ". Preview again to deploy your changes.",
+    {
+      label: "Preview Again",
+      command: "fdm.preview",
+      arg: { label: "", root: pv.root },
+    },
+  );
 }

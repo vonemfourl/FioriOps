@@ -41,6 +41,7 @@ import {
 } from "./cts";
 import { Cache, SIMULATION } from "./diff";
 import {
+  Plan,
   Row,
   SOURCES,
   appName,
@@ -117,6 +118,10 @@ export type Preview = {
   conn: string;
   bsp: string;
   source: Source;
+  mode: string;
+  where: string;
+  fresh: boolean;
+  plan: Plan;
   index: Index;
   files: Files;
   /** Workspace state key of the baseline for this target and application. */
@@ -126,7 +131,7 @@ export type Preview = {
   kept: string[];
   /** Simulation: workspace state keys of the simulated index and content. */
   sim?: { index: string; bodies: string };
-  /** Where the application is in the BSP on SAP: "" or "webapp/". */
+  /** Where the application is in the BSP on SAP: "" or "webapp/" or "WebContent/". */
   folder?: string;
 };
 export const STALE_PLAN =
@@ -137,6 +142,7 @@ export type Handoff = {
   client: string;
   bsp: string;
   index: Index;
+  folder?: string;
   ts: number;
 };
 /**
@@ -590,6 +596,7 @@ type ShowIn = Pick<
   | "k"
   | "live"
   | "mode"
+  | "movedFrom"
   | "op"
   | "p"
   | "pkg"
@@ -1175,6 +1182,7 @@ async function targetKeys(
       await state.update(k, {
         index: handoff.index,
         build: "",
+        folder: handoff.folder,
       } satisfies Base);
       ui.log("Baseline from the import of " + bsp + " used.");
     }
@@ -1192,6 +1200,34 @@ async function targetKeys(
     );
   }
   return { k, remote, bodies };
+}
+/**
+ * Resolves the effective baseline for planning: when the app on SAP moved
+ * between folders (e.g. root -> WebContent/), the old baseline describes a
+ * different folder and is ignored so the run compares directly with SAP.
+ */
+function planBaseline(
+  base: Base | undefined,
+  fresh: boolean,
+  mode: string,
+  folder: string,
+  last: Entry | undefined,
+  remoteIndex: Index,
+) {
+  const movedFrom =
+    base && !fresh && (base.folder ?? "") !== folder
+      ? (base.folder ?? "")
+      : undefined;
+  const effective = movedFrom !== undefined ? undefined : base;
+  const direct = !effective && !fresh && mode !== "Full";
+  const overwrites =
+    effective && mode !== "Preview"
+      ? unchangedSince(last?.overwrites ?? {}, remoteIndex)
+      : {};
+  const ref = direct
+    ? { index: remoteIndex, build: "" }
+    : effective && confirmed(effective, overwrites, remoteIndex);
+  return { effective, movedFrom, direct, overwrites, ref };
 }
 /** Mode, build, SAP's files and the plan: reads only. */
 async function planStage(
@@ -1234,8 +1270,6 @@ async function planStage(
       );
   const repo =
     sim ??
-    // Reads only: the plan comes first, the transport request and the
-    // writing repository after it.
     new FilestoreRepository(
       live!.client,
       bsp,
@@ -1247,9 +1281,6 @@ async function planStage(
       x.tx.seen,
     );
   await repo.validate(target);
-  // A Deploy button of the preview on screen deploys its built files, once
-  // verify() shows that sources and build inputs are unchanged. Otherwise
-  // the build runs again and the review check below decides.
   const kept = review && x.c.built?.get(canon);
   const reused =
     kept &&
@@ -1270,8 +1301,6 @@ async function planStage(
             : "Building Component-preload.js with UI5 tooling",
         cancellable: true,
       },
-      // Pinned: the configuration is read again there and must still agree.
-      // Nothing has been written yet: a cancel stops the build at once.
       async (_, token) => {
         const stop = new AbortController();
         token.onCancellationRequested(() => stop.abort());
@@ -1291,29 +1320,22 @@ async function planStage(
       return index;
     },
   );
-  // Like Eclipse's team provider: with no earlier deployment from this
-  // workspace, compare directly with the files on SAP and upload only the
-  // ones that differ. Later runs also detect changes made by others.
-  const direct = !base && !fresh && mode !== "Full";
-  // A continued deployment does not ask again for what SAP still holds as it
-  // was when overwriting it was confirmed. A preview asks for nothing.
-  const overwrites =
-    base && mode !== "Preview"
-      ? unchangedSince(last?.overwrites ?? {}, remoteIndex)
-      : {};
+  const folder = "folder" in repo ? (repo.folder ?? "") : "";
+  const { effective, movedFrom, direct, overwrites, ref } = planBaseline(
+    base,
+    fresh,
+    mode,
+    folder,
+    last,
+    remoteIndex,
+  );
   const p = plan(
     bundle.files,
     bundle.build,
     remoteIndex,
-    direct
-      ? { index: remoteIndex, build: "" }
-      : base && confirmed(base, overwrites, remoteIndex),
-    // A new BSP is empty on SAP: every file is an upload, nothing to compare.
-    mode === "Full" || (fresh && !base),
+    ref,
+    mode === "Full" || (fresh && !effective),
   );
-  // What a Deploy button of this preview would deploy, and the check that
-  // such a button deploys exactly that: before anything below changes the
-  // tree, the counts or the log.
   const now = reviewOf({
     root: canon,
     conn: live ? live.p.id : SIMULATION,
@@ -1324,14 +1346,15 @@ async function planStage(
     source,
     build: bundle.build,
     config,
-    base,
+    base: effective,
     plan: p,
     remote: remoteIndex,
     mode,
     hash,
   });
   return {
-    base,
+    base: effective,
+    movedFrom,
     sim,
     repo,
     bundle,
@@ -1431,6 +1454,7 @@ function showPlan(x: ShowIn) {
     remoteIndex,
     p,
     mode,
+    movedFrom,
     direct,
     sim,
     k,
@@ -1470,6 +1494,10 @@ function showPlan(x: ShowIn) {
     ts: Date.now(),
     conn: live ? live.p.id : SIMULATION,
     bsp,
+    mode,
+    where,
+    fresh,
+    plan: p,
     files: bundle.files,
     base: k,
     sim: sim ? { index: remote, bodies } : undefined,
@@ -1488,6 +1516,7 @@ function showPlan(x: ShowIn) {
     retry: op === "retry",
     plan: p,
     folder,
+    movedFrom,
     bsp,
   });
   ui.log(
@@ -1586,7 +1615,10 @@ async function adopt(x: AdoptIn) {
   await confirm(ui, "Use the files on " + bsp + " as the baseline?", summary);
   await bundle.verify();
   counts.set(root, 0);
-  await state.update(k, p.next);
+  await state.update(k, {
+    ...p.next,
+    folder: "folder" in repo ? (repo.folder ?? "") : "",
+  });
   await state.update("src" + k, source);
 }
 /**
@@ -1851,7 +1883,10 @@ async function record(
           },
           () => running,
         );
-    await deployed(x, where, verified);
+    await deployed(x, where, {
+      ...verified,
+      folder: writer.folder ?? "",
+    });
   } catch (e) {
     if (!(e instanceof Cancelled)) throw e;
     stopped(x, j, where);

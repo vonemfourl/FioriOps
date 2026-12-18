@@ -22,6 +22,8 @@ export type Base = {
   build: string;
   /** SAP's preload digest when the last conflicting source was pulled. */
   preload?: string;
+  /** Where the application lived in the BSP on SAP: "", "webapp/" or "WebContent/". */
+  folder?: string;
 };
 export type Target = {
   system: string;

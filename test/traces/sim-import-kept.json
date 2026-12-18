@@ -19,7 +19,7 @@
   "tree": [
     {
       "label": "1 file changed on SAP",
-      "description": "review below, then deploy Full to overwrite · source files"
+      "description": "Compare, Pull from SAP, or Keep Local below · source files"
     },
     {
       "label": "Preview on SAP",

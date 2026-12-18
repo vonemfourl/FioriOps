@@ -1,5 +1,11 @@
 # Change log
 
+## Unreleased
+
+- **Keep Local Version (Overwrite SAP) and Keep All Local Versions (Overwrite SAP).** Conflicting files can now be resolved in favour of your local changes (per file or for all conflicts, including after editing a conflicting file locally) without pulling SAP's older version first or forcing a Full upload of every unchanged file. Nothing is sent to SAP until you confirm the next deployment. Tested in the test editor with Simulation and against the loopback SAP mock.
+- **Pull updates Changes to Deploy in place.** Pulling one or more files from SAP reads only those files, keeps all remaining conflicts and rows on screen, and no longer triggers an automatic full preview, UI5 build or full SAP read. Tested in the test editor with Simulation and against the loopback SAP mock.
+- **SAP folder recorded in the baseline.** When a BSP application moves between the root, `webapp/` and `WebContent/` on SAP, FioriOps detects that the saved baseline came from a different folder and compares directly with SAP instead of reporting false conflicts. Tested against the loopback SAP mock only.
+
 ## 0.3.5 • 2026-12-17
 
 - **A BSP that holds the application more than once is refused.** A BSP may have a `manifest.json` in more than one of its root, `webapp/` and `WebContent/`, for example after an earlier version deployed beside the folder. Preview and deployment then stop before a file is read or written, with a message that names the copies. Delete the copies you do not want on SAP and try again; FioriOps never deletes files on SAP. Tested against the loopback SAP mock only.

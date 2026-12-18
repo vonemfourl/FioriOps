@@ -403,3 +403,181 @@ test("the loopback SAP refuses a wrong password, as SAP does", async (t) => {
   );
   a.equal(srv.seen.length, 1, "nothing more after the refusal");
 });
+
+test("N1: moving the app on SAP from root to WebContent/ compares directly without false conflicts", async (t) => {
+  const { root, ed, sap, seen } = await deployed(t);
+  // Simulate SE80 cleanup: old root copies removed, app now lives in WebContent/
+  // with an older Component.js that differs from the root-era baseline.
+  const entries = [...sap.files.entries()];
+  sap.files.clear();
+  sap.folders.add("WebContent");
+  for (const [k, v] of entries) {
+    sap.files.set(
+      "WebContent/" + k,
+      k === "Component.js"
+        ? {
+            ...v,
+            bytes: Buffer.from("// older eclipse version\r\n"),
+            etag: "20261218000001",
+          }
+        : v,
+    );
+  }
+  await ed.run("fdm.preview", { label: "", root });
+  const rows = ed.rows();
+  a.ok(
+    !rows.some((r) => /^Conflicts/.test(r.label)),
+    "no false conflicts after folder move",
+  );
+  const upload = rows.find((r) => /^Upload/.test(r.label));
+  a.ok(
+    upload?.children.some((c) => c.label === "Component.js"),
+    "differing file is queued for upload",
+  );
+  a.ok(
+    ed.log.some((l) =>
+      /WebContent\/.*your last deployment wrote ZAPP\//.test(l),
+    ),
+    "summary explains the folder move",
+  );
+  // Deploy using the preview's button writes into WebContent/ and updates baseline folder.
+  const deployBtn = rows.find((r) => r.command === "fdm.deploy");
+  ed.answers.push("Continue");
+  await ed.run(deployBtn.command, ...deployBtn.args);
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  a.ok(
+    seen.some((x) => x.includes("WebContent%2FComponent.js")),
+    "wrote into WebContent/",
+  );
+});
+
+test("N3/N4: pulling one conflict keeps other conflicts on screen with zero extra SAP reads or UI5 build", async (t) => {
+  const { root, ed, sap, seen } = await deployed(t);
+  const comp = sap.files.get("Component.js");
+  const man = sap.files.get("manifest.json");
+  sap.files.set("Component.js", {
+    ...comp,
+    bytes: Buffer.from("// sap component\r\n"),
+    etag: "20261218000011",
+  });
+  sap.files.set("manifest.json", {
+    ...man,
+    bytes: Buffer.from('{"sap.app":{"id":"demo.app","title":"SAP"}}\r\n'),
+    etag: "20261218000012",
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  const conflicts = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  a.equal(conflicts.children.length, 2);
+  const compRow = conflicts.children.find((r) => r.label === "Component.js");
+
+  seen.length = 0;
+  ed.progress.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", compRow);
+
+  a.equal(
+    fs.readFileSync(path.join(root, "webapp", "Component.js"), "utf8"),
+    "// sap component\r\n",
+  );
+  // Only the single file was read from SAP — no full inventory, no UI5 build!
+  a.deepEqual(seen, [
+    "GET /sap/bc/adt/filestore/ui5-bsp/objects/ZAPP%2FComponent.js/content",
+  ]);
+  a.ok(
+    !ed.progress.some((p) => /Building|Reading ZAPP from SAP/.test(p)),
+    "no automatic rebuild or full SAP read: " + JSON.stringify(ed.progress),
+  );
+  // The remaining conflict (manifest.json) is STILL visible on screen!
+  const remaining = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  a.ok(remaining, "remaining conflicts group is still shown");
+  a.deepEqual(
+    remaining.children.map((c) => c.label),
+    ["manifest.json"],
+  );
+  a.equal(ed.rows()[0].command, "fdm.preview", "top row offers Preview Again");
+});
+
+test("N2: Keep Local Version resolves a merged conflict so local changes deploy", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const f = sap.files.get("Component.js");
+  sap.files.set("Component.js", {
+    ...f,
+    bytes: Buffer.from("// older sap change\r\n"),
+    etag: "20261218000021",
+  });
+  const merged = "// merged local + sap change\n";
+  fs.writeFileSync(path.join(root, "webapp", "Component.js"), merged);
+  await ed.run("fdm.preview", { label: "", root });
+  const conflicts = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  const row = conflicts.children.find((r) => r.label === "Component.js");
+  a.match(row.context, /^file.* conflict/);
+
+  // Resolve in favour of local version — zero SAP requests!
+  await ed.run("fdm.keepLocal", row);
+  a.ok(
+    !ed.rows().some((r) => /^Conflicts/.test(r.label)),
+    "conflict cleared in place",
+  );
+
+  // Preview and deploy now uploads the merged local file to SAP.
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(
+    !ed.rows().some((r) => /^Conflicts/.test(r.label)),
+    "no conflicts after Keep Local",
+  );
+  const deployBtn = ed.rows().find((r) => r.command === "fdm.deploy");
+  a.ok(deployBtn, "Deploy button is ready");
+  ed.answers.push("Continue");
+  await ed.run(deployBtn.command, ...deployBtn.args);
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  a.equal(
+    sap.files.get("Component.js").bytes.toString("utf8"),
+    "// merged local + sap change\r\n",
+  );
+});
+
+test("Override SAP: Keep All Local Versions resolves every conflict and uploads local changes", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  sap.files.set("Component.js", {
+    ...sap.files.get("Component.js"),
+    bytes: Buffer.from("// old sap comp\r\n"),
+    etag: "20261218000031",
+  });
+  sap.files.set("manifest.json", {
+    ...sap.files.get("manifest.json"),
+    bytes: Buffer.from('{"sap.app":{"id":"demo.app","old":true}}\r\n'),
+    etag: "20261218000032",
+  });
+  fs.writeFileSync(
+    path.join(root, "webapp", "Component.js"),
+    "// new local comp\n",
+  );
+  fs.writeFileSync(
+    path.join(root, "webapp", "manifest.json"),
+    '{"sap.app":{"id":"demo.app","local":true}}\n',
+  );
+  await ed.run("fdm.preview", { label: "", root });
+  const conflicts = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  a.equal(conflicts.children.length, 2);
+
+  ed.answers.push("Continue");
+  await ed.run("fdm.keepAllLocal", conflicts);
+  a.ok(
+    !ed.rows().some((r) => /^Conflicts/.test(r.label)),
+    "all conflicts cleared",
+  );
+
+  await ed.run("fdm.preview", { label: "", root });
+  const deployBtn = ed.rows().find((r) => r.command === "fdm.deploy");
+  ed.answers.push("Continue");
+  await ed.run(deployBtn.command, ...deployBtn.args);
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  a.equal(
+    sap.files.get("Component.js").bytes.toString("utf8"),
+    "// new local comp\r\n",
+  );
+  a.equal(
+    sap.files.get("manifest.json").bytes.toString("utf8"),
+    '{"sap.app":{"id":"demo.app","local":true}}\r\n',
+  );
+});

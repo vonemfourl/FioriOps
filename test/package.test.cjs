@@ -53,7 +53,10 @@ test("the pull commands show only on rows and groups that can be pulled", () => 
       items.filter((m) => m.command === id).map((m) => [menu, m.when]),
     );
   const file = "view == fdm2 && viewItem =~ /^file.* pull$/",
-    group = "view == fdm2 && viewItem == conflicts";
+    group = "view == fdm2 && viewItem == conflicts",
+    keepFile = "view == fdm2 && viewItem =~ /^file.* conflict/",
+    keepGroup =
+      "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-keep)";
   a.deepEqual(where("fdm.pullFile"), [
     ["view/item/context", file],
     ["view/item/context", file],
@@ -64,12 +67,36 @@ test("the pull commands show only on rows and groups that can be pulled", () => 
     ["view/item/context", group],
     ["commandPalette", "false"],
   ]);
+  a.deepEqual(where("fdm.keepLocal"), [
+    ["view/item/context", keepFile],
+    ["view/item/context", keepFile],
+    ["commandPalette", "false"],
+  ]);
+  a.deepEqual(where("fdm.keepAllLocal"), [
+    ["view/item/context", keepGroup],
+    ["view/item/context", keepGroup],
+    ["commandPalette", "false"],
+  ]);
   // The row contexts the manifest matches are the ones the view sets, and
-  // the existing Compare and Open entries still match a pullable row.
+  // the existing Compare and Open entries still match a pullable or conflict row.
   a.ok(flow.includes('? " pull" : ""'));
-  a.ok(flow.includes('? "conflicts" : undefined'));
-  for (const c of ["file pull", "file open pull"]) a.match(c, /^file.* pull$/);
-  a.match("file open pull", /^file open/);
+  a.ok(flow.includes('? " conflict" : ""'));
+  a.ok(flow.includes('"conflicts"'));
+  for (const c of [
+    "file pull",
+    "file open pull",
+    "file conflict pull",
+    "file open conflict pull",
+  ])
+    a.match(c, /^file.* pull$/);
+  for (const c of [
+    "file conflict",
+    "file open conflict",
+    "file conflict pull",
+    "file open conflict pull",
+  ])
+    a.match(c, /^file.* conflict/);
+  a.match("file open conflict pull", /^file open/);
   for (const c of ["file", "file open", "app", "conflicts"])
     a.doesNotMatch(c, /^file.* pull$/);
 });
@@ -194,6 +221,8 @@ test("README: non-affiliation note and current command names", () => {
     a.ok(readme.includes(c.title), c.title + " missing in README");
   a.deepEqual(hidden.sort(), [
     "fdm.diff",
+    "fdm.keepAllLocal",
+    "fdm.keepLocal",
     "fdm.open",
     "fdm.pullConflicts",
     "fdm.pullFile",

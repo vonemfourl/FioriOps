@@ -154,6 +154,18 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "fdm.keepLocal",
+        "title": "Keep Local Version (Overwrite SAP)",
+        "category": "FioriOps",
+        "icon": "$(check)"
+      },
+      {
+        "command": "fdm.keepAllLocal",
+        "title": "Keep All Local Versions (Overwrite SAP)",
+        "category": "FioriOps",
+        "icon": "$(check-all)"
+      },
+      {
         "command": "fdm.logs",
         "title": "Show FioriOps Log",
         "category": "FioriOps",
@@ -295,6 +307,26 @@
           "group": "1_file@1"
         },
         {
+          "command": "fdm.keepLocal",
+          "when": "view == fdm2 && viewItem =~ /^file.* conflict/",
+          "group": "inline@4"
+        },
+        {
+          "command": "fdm.keepLocal",
+          "when": "view == fdm2 && viewItem =~ /^file.* conflict/",
+          "group": "1_file@4"
+        },
+        {
+          "command": "fdm.keepAllLocal",
+          "when": "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-keep)",
+          "group": "inline@2"
+        },
+        {
+          "command": "fdm.keepAllLocal",
+          "when": "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-keep)",
+          "group": "1_file@2"
+        },
+        {
           "command": "fdm.retry",
           "when": "view == fdm0 && viewItem == app",
           "group": "1_more@1"
@@ -320,6 +352,14 @@
         },
         {
           "command": "fdm.pullConflicts",
+          "when": "false"
+        },
+        {
+          "command": "fdm.keepLocal",
+          "when": "false"
+        },
+        {
+          "command": "fdm.keepAllLocal",
           "when": "false"
         }
       ]
