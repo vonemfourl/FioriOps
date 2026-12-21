@@ -54,7 +54,7 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A changed `fdm.config.json` outranks the remembered target once; a retry keeps its target: `docs/adr/2026-12-15-a-changed-project-file-outranks-the-remembered-target-once.md`
 - `ui5-deploy.yaml` is the lowest-ranked source of proposals, read by a built-in reader: `docs/adr/2026-12-15-ui5-deploy-yaml-is-the-lowest-ranked-source-of-proposals.md`
 - A message from SAP is shown and logged only as one bounded plain line: `docs/adr/2026-12-15-sap-messages-are-shown-and-logged-as-one-plain-line.md`
-- Transport deployment ships switched on before its live test, labelled as mock-tested only: `docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`
+- Transport deployment shipped switched on before its live test; owner-reported live on 2026-12-21, no longer labelled experimental: `docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`
 - Fewer reads per deployment: option D done (shared package lookup and planning check); B and C wait for the owner after the live run: `docs/adr/2026-12-16-fewer-reads-per-deployment.md`
 - A generated preload may be replaced, a retry keeps confirmed overwrites, mixed line ends go up as CRLF: `docs/adr/2026-12-16-generated-preload-confirmed-overwrites-and-mixed-line-ends.md`
 - A BSP that holds a whole project is used through its `webapp/` folder: `docs/adr/2026-12-17-a-bsp-that-holds-a-whole-project-is-used-through-its-webapp-folder.md`

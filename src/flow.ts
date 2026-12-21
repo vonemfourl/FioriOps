@@ -662,6 +662,8 @@ export function localRows(x: {
     icon,
     root,
     file: name,
+    // Compare with SAP and Open File, on a file that is here.
+    ...(open ? { context: "file open" } : {}),
     ...(open
       ? {
           command: "vscode.open",

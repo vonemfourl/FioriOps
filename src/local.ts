@@ -125,6 +125,9 @@ function savedKey(c: Ctx, root: string) {
   const at = (system: string, client: string, bsp: string) => ({
     k: key({ system, client, user: "", pkg: "", bsp, request: "" }, root),
     bsp,
+    system,
+    client,
+    user: "",
   });
   const keys = [
     ...(sel?.profile === "" ? [at("SIM", "000", sel.bsp)] : []),
@@ -138,4 +141,15 @@ function savedKey(c: Ctx, root: string) {
       ),
   ];
   return keys.find((x) => state.get<Base>(x.k));
+}
+
+/**
+ * The target whose baseline Changes to Deploy compares `root` with: the last
+ * deployment from here, else the saved baseline of its last choices.
+ */
+export function localTarget(c: Ctx, root: string) {
+  const last = history(c).find((h) => h.root === root);
+  if (!last) return savedKey(c, root);
+  const { system, client, user, bsp } = last.target;
+  return { k: key(last.target, root), bsp, system, client, user };
 }

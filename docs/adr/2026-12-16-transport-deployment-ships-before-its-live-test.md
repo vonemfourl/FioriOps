@@ -19,3 +19,7 @@ From 0.3.1 the constant is `true`. The mechanism stays: setting it to `false` re
 ## Amendment, 2026-12-16 (0.3.3, spec 020)
 
 The 0.3.2 rewrite of the listing dropped the "tested against mocks and in Simulation only" statements, and `test/package.test.cjs` then forbade them, against the first consequence above and constitution principle VI. An external review of 0.3.2 rated this critical. 0.3.3 restores the statements, labels the clips as Simulation, and the test now asserts them. The gate stays open: this decision stands. The review recommends closing it until the live test passes; that change is prepared as `specs/020-reliability-0.3.3/close-transport-gate.patch`. The owner decided on 2026-12-16 to keep the gate open; the patch stays ready for the case that the live test fails.
+
+## Amendment, 2026-12-21
+
+The owner reports transport deployments run end to end on an SAP development system (recorded in `TEST-RESULTS.md`, "Real SAP systems", without system details). The live test this decision waited for is taken as done: the "experimental" note in the transport request question and in the deployment confirmation is replaced by the advice to check the request in SE09 or SE10, which stays because FioriOps never releases a request. The gate stays open; the prepared patch is no longer needed.

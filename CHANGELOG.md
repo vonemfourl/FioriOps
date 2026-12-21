@@ -1,5 +1,11 @@
 # Change log
 
+## Unreleased
+
+- **SAP Connections comes first** in the FioriOps sidebar, then Applications, Changes to Deploy and History. Views you have already moved keep the place VS Code remembers for them.
+- **Compare with SAP on a locally changed file.** The rows under **Changed locally** now have the **Compare with SAP** and **Open File** buttons. The comparison reads only that one file from SAP, from the target and folder of the last deployment, without a preview or a build. Tested against the loopback SAP mock.
+- **Transport deployment is no longer labelled experimental.** The owner reports transport deployments run end to end on an SAP development system (`TEST-RESULTS.md`). The transport request question and the confirmation still advise checking the request in SE09 or SE10, as FioriOps never releases it.
+
 ## 0.3.6 • 2026-12-18
 
 - **Keep Local Version (Overwrite SAP) and Keep All Local Versions (Overwrite SAP).** Conflicting files can now be resolved in favour of your local changes (per file or for all conflicts, including after editing a conflicting file locally) without pulling SAP's older version first or forcing a Full upload of every unchanged file. Nothing is sent to SAP until you confirm the next deployment.

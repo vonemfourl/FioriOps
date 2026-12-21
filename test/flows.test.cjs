@@ -115,6 +115,7 @@ async function deployed(t) {
   const ed = editor(ws);
   await ed.ctx.globalState.update("connections", [srv.profile]);
   await ed.ctx.secrets.store(srv.profile.id, "pw");
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;
   ed.answers.push(
@@ -129,7 +130,7 @@ async function deployed(t) {
   await ed.run("fdm.full", { label: "", root });
   a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
   reset(ed, srv.seen);
-  return { ws, root, ed, ...srv };
+  return { ws, root, ed, api, ...srv };
 }
 
 test("import: every file into a new folder, its baseline handed over", async (t) => {
@@ -579,5 +580,41 @@ test("Override SAP: Keep All Local Versions resolves every conflict and uploads 
   a.equal(
     sap.files.get("manifest.json").bytes.toString("utf8"),
     '{"sap.app":{"id":"demo.app","local":true}}\r\n',
+  );
+});
+
+test("Changed locally: Compare with SAP reads that one file from SAP, without a preview", async (t) => {
+  const { root, ed, sap, seen, api } = await deployed(t);
+  const web = path.join(root, "webapp", "Component.js");
+  fs.appendFileSync(web, "\n// mine\n");
+  ed.touch("change", web);
+  await new Promise((r) => setTimeout(r, 450));
+  await api.edits();
+  const row = ed
+    .rows()
+    .flatMap((r) => [r, ...(r.children ?? [])])
+    .find((r) => r.label === "Component.js");
+  a.equal(row.description, "changed");
+  a.equal(row.context, "file open", "Compare with SAP and Open File buttons");
+  const f = sap.files.get("Component.js");
+  sap.files.set("Component.js", {
+    ...f,
+    bytes: Buffer.from("// teammate\r\n"),
+  });
+  seen.length = 0;
+  ed.executed.length = 0;
+  await ed.run("fdm.diff", row);
+  const [d] = ed.executed;
+  a.equal(d.name, "vscode.diff");
+  a.match(ed.text(d.args[0]), /^\/\/ teammate\r?\n$/);
+  a.equal(d.args[1].fsPath, web);
+  a.deepEqual(
+    seen.filter((x) => !x.includes("/discovery") && !x.includes("csrf")),
+    seen.filter((x) => x.startsWith("GET ")),
+    "reads only",
+  );
+  a.ok(
+    seen.every((x) => !/Component-preload|manifest/.test(x)),
+    "only the compared file is read: " + seen.join(", "),
   );
 });

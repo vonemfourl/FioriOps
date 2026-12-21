@@ -190,12 +190,12 @@
     "views": {
       "fdm": [
         {
-          "id": "fdm0",
-          "name": "Applications"
-        },
-        {
           "id": "fdm1",
           "name": "SAP Connections"
+        },
+        {
+          "id": "fdm0",
+          "name": "Applications"
         },
         {
           "id": "fdm2",

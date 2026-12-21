@@ -58,7 +58,7 @@ FioriOps never releases a transport request. After the first deployment, check i
 
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/`, the view updates within a second, without asking SAP:
 
-- After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment.
+- After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
 - After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
 - After a cancelled or interrupted deployment, **Continue Deployment** stays first; it continues with your current files.
 - For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.

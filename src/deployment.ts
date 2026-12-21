@@ -411,7 +411,7 @@ async function chooseRequest(
           (c.requests.length
             ? "Your modifiable requests for this package"
             : "You have no modifiable request for this package. Create a new one, or enter a number.") +
-          " · Transport deployment is experimental: check the request in SE09 or SE10 afterwards.",
+          " · Check the request in SE09 or SE10 afterwards; FioriOps never releases it.",
         matchOnDescription: true,
         matchOnDetail: true,
         ignoreFocusOut: true,
@@ -1735,7 +1735,7 @@ async function chooseWriter(x: WriterIn) {
       (target.request
         ? "\n\nTransport request: " +
           target.request +
-          ". Transport deployment is experimental: check the request in SE09 or SE10 afterwards."
+          ". Check the request in SE09 or SE10 afterwards; FioriOps never releases it."
         : "") +
       (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "");
   if (p.conflicts.length) {

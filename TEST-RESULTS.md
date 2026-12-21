@@ -6,7 +6,9 @@ One section per version, newest first. Everything that talks to SAP is covered b
 
 2026-12-17, owner report: a live run on an SAP development system with the cases of `docs/live-test-prompt.md`; every case passed. By the owner's decision the system, its release, the objects and the transport requests used are kept private, and the detailed results stay outside this public repository. This line is the owner's report, not a log: it does not name the SAP release that constitution principle VI asks for, which waits for an owner decision (spec 022, Phase 3). No measurement was recorded in that run (spec 022, Phase 2).
 
-Apart from that report, everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
+2026-12-21, owner report: transport deployments run end to end on an SAP development system. Incremental deployments into a transportable package with a modifiable transport request were verified by FioriOps' readback, including an application kept in a `WebContent/` folder of its BSP, and the objects were checked in the request in SE09 or SE10. As above, the system, package and request numbers stay private. Creating a new request from FioriOps was not reported separately.
+
+Apart from those reports, everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
 
 ## Limits of this evidence
 
@@ -18,10 +20,10 @@ Apart from that report, everything that talks to SAP (preview, deployment to `$T
 
 Linux 6.18 (cloud container), Node 22. Owner confirmed live SAP system testing prior to Marketplace release.
 
-| Command | Observed |
-| --- | --- |
+| Command                  | Observed                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bash factory/checks.sh` | Exit 0: 312 tests, 311 passed, 0 failed, 1 skipped (Windows-only junction test); prettier, strict `tsc`, 150-line function check, and VSIX packaging/allowlist all passed |
-| `npm run package` | Produced `fioriops-0.3.6.vsix` cleanly with `--no-dependencies` |
+| `npm run package`        | Produced `fioriops-0.3.6.vsix` cleanly with `--no-dependencies`                                                                                                           |
 
 ## 0.3.4 (spec 022, audit remediation) • 2026-12-17
 

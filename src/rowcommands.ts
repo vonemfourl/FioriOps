@@ -17,6 +17,9 @@ import {
   write,
 } from "./pull";
 import { Ctx, forgetPreview, Preview } from "./deployment";
+import { APP_DIRS } from "./filestore";
+import { localTarget } from "./local";
+import type { ByteReader } from "./filestore";
 import { confirm } from "./ui";
 
 /** SAP side of one previewed file, read now; undefined when not on SAP. */
@@ -41,7 +44,8 @@ export async function diff(c: Ctx, r?: Row) {
   const { ui } = c;
   const pv = c.preview,
     f = rowFile(pv, r);
-  if (!pv || !f) return outdated(c);
+  // A row of Changed locally with no preview of it: compared with SAP now.
+  if (!pv || !f) return r?.root && r.file ? compareLocal(c, r) : outdated(c);
   const name = f.name;
   const sap = await ui.progress(
     {
@@ -104,6 +108,81 @@ export async function diff(c: Ctx, r?: Row) {
       name +
       (pv.sim ? " (Simulated SAP ↔ " : " (SAP ↔ ") +
       (disk ? "Local)" : local ? "Local build output)" : "Not in project)"),
+  );
+}
+/**
+ * Where the application is in a BSP whose baseline does not say: the one of
+ * the root, webapp/ and WebContent/ that holds a manifest.json.
+ */
+async function folderOf(s: ByteReader, bsp: string) {
+  const all = ["", ...APP_DIRS];
+  const found = await Promise.all(
+    all.map((d) => readRemote(s, bsp, d + "manifest.json")),
+  );
+  const at = all.filter((_, i) => found[i] !== undefined);
+  return at.length === 1 ? at[0] : "";
+}
+/**
+ * Compare a locally changed file with its version on SAP, without a
+ * preview: the target of the last deployment from here (or of the saved
+ * baseline), one file read. Reads only; nothing is stored.
+ */
+async function compareLocal(c: Ctx, r: Row) {
+  const { ui } = c;
+  const root = String(r.root),
+    name = String(r.file);
+  const t = localTarget(c, root);
+  if (!t || t.system === "SIM") {
+    ui.notify(
+      "info",
+      (t
+        ? "The last deployment of this application went to Simulation. "
+        : "") + "Preview to compare with the files on SAP.",
+      { label: "Preview", command: "fdm.preview", arg: { label: "", root } },
+    );
+    return;
+  }
+  const p =
+    c
+      .profiles()
+      .find(
+        (x) => x.url === t.system && x.client === t.client && x.user === t.user,
+      ) ??
+    c.profiles().find((x) => x.url === t.system && x.client === t.client);
+  ensure(p, "Add a connection first");
+  const disk = root + "/webapp/" + name;
+  const [local, sap] = await ui.progress(
+    { title: "Reading " + name + " from SAP" },
+    async () => {
+      const s = await c.session(p);
+      const folder =
+        c.state.get<Base>(t.k)?.folder ?? (await folderOf(s, t.bsp));
+      return [
+        await readFile(disk).catch(() => undefined),
+        await readRemote(s, t.bsp, folder + name),
+      ] as const;
+    },
+  );
+  const d = compare(name, local, sap, sap && digest(sap));
+  if (d.kind === "binary") {
+    ui.explain(
+      name + " is a binary file, so it is not shown as text.",
+      d.summary,
+    );
+    return;
+  }
+  if (d.kind !== "text") return;
+  await ui.diff(
+    { conn: p.id, bsp: t.bsp, ts: 0, name },
+    d.sap,
+    local ? { path: disk } : d.local,
+    appName(root) +
+      " · " +
+      t.bsp +
+      ": " +
+      name +
+      (sap ? " (SAP ↔ " : " (Not on SAP ↔ ") +
+      (local ? "Local)" : "Not in project)"),
   );
 }
 export async function openLocal(c: Ctx, r?: Row) {
