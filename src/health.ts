@@ -297,7 +297,9 @@ export function transportFinding(latest: Latest | undefined): Answer {
         ? "the last deployment wrote into " + request + "; not checked on SAP"
         : "the last deployment names no request",
     next: request
-      ? "Check request " + request + " in SE09 or SE10"
+      ? "Inspect Objects in the Transports view, or check request " +
+        request +
+        " in SE09 or SE10"
       : "Look up the requests of this application in SE09 or SE10",
   };
 }
@@ -443,13 +445,14 @@ export async function health(c: Ctx, row?: Row) {
       };
   }
   const reader = await c.session(p);
+  const latest = verified ?? runs[0];
   const findings = await ui.progress(
     { title: "Checking " + bsp + " on " + p.name, cancellable: true },
     (_, token) =>
       check({
         bsp,
         expected,
-        latest: verified ?? runs[0],
+        latest,
         reader,
         isCancelled: () => token.isCancellationRequested,
         now: () => new Date(),
@@ -477,6 +480,22 @@ export async function health(c: Ctx, row?: Row) {
   ui.notify(
     "info",
     healthSummary(bsp, findings),
+    ...(latest?.target.request
+      ? [
+          {
+            label: "Inspect Objects",
+            command: "fdm.inspectRequest",
+            arg: {
+              label: "",
+              request: {
+                system: p.url,
+                client: p.client,
+                number: latest.target.request,
+              },
+            },
+          },
+        ]
+      : []),
     ...(root && expected && findings[0].status === "Warning"
       ? [
           {

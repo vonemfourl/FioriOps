@@ -4,11 +4,11 @@
 
 **Created**: 2026-12-15
 
-**Status**: Draft
+**Status**: Built in part by spec 046 (read-only; creation from the view excluded)
 
 **Input**: User description: "FEATURE-PLAN.md Feature 11: a read-only view of the user's transport requests in the sidebar, with safe helper actions and no release action."
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - See my modifiable transport requests (Priority: P1)
 
@@ -71,7 +71,7 @@ A developer needs a new request for upcoming work. From the view the developer c
 - A request is released in SAP while it is shown: it is gone from the list after the next Refresh.
 - The system's transport service is unavailable on this SAP release: the view reports that transports cannot be listed on this system.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -98,7 +98,7 @@ A developer needs a new request for upcoming work. From the view the developer c
 - **Recorded object**: A UI5 application (BSP) recorded under a request or task.
 - **Lock check result**: For a BSP name, its package and the request that locks it, if any.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

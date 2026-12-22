@@ -225,7 +225,9 @@ test("README: non-affiliation note and current command names", () => {
   for (const c of commands)
     a.ok(readme.includes(c.title), c.title + " missing in README");
   a.deepEqual(hidden.sort(), [
+    "fdm.copyRequest",
     "fdm.diff",
+    "fdm.inspectRequest",
     "fdm.keepAllLocal",
     "fdm.keepLocal",
     "fdm.merge",
@@ -233,6 +235,7 @@ test("README: non-affiliation note and current command names", () => {
     "fdm.pullConflicts",
     "fdm.pullFile",
     "fdm.refreshChanges",
+    "fdm.requestHistory",
   ]);
 });
 

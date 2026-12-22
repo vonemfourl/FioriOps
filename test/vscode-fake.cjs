@@ -116,6 +116,7 @@ function editor(folder, global = new Memento()) {
       if (opts.modal) return Promise.resolve(answer("modal", text, rest));
       return new Promise((resolve) => (m.click = resolve));
     };
+  const clip = { text: "" };
   const executed = [],
     settings = {},
     providers = {};
@@ -213,7 +214,11 @@ function editor(folder, global = new Memento()) {
     ExtensionMode: { Production: 1, Development: 2, Test: 3 },
     QuickPickItemKind: { Separator: -1, Default: 0 },
     window,
-    env: { openExternal: async () => true, remoteName: undefined },
+    env: {
+      openExternal: async () => true,
+      remoteName: undefined,
+      clipboard: { writeText: async (text) => void (clip.text = text) },
+    },
     commands: {
       registerCommand: (name, fn) => {
         commands.set(name, fn);
@@ -316,6 +321,10 @@ function editor(folder, global = new Memento()) {
     /** Titles of the progress notifications, in order. */
     progress,
     trees,
+    /** What was copied last. */
+    get clipboard() {
+      return clip.text;
+    },
     /** What createTreeView returned: heading and options. */
     treeViews,
     /** Tells the extension that the workspace folders changed. */

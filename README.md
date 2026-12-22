@@ -132,6 +132,11 @@ Run these from the Command Palette under **FioriOps**.
 | Test SAP Connection                      | Read-only check of the connection                                                                  |
 | Run SAP Diagnostics (Read-Only)          | Writes a JSON report about the system's services                                                   |
 | Check Application Health (Read-Only)     | Reports whether SAP holds and serves what you deployed                                             |
+| Refresh Transport Requests               | Lists your modifiable requests in the Transports view                                              |
+| Inspect Objects                          | Checks whether SAP's list shows the deployed application in the request                            |
+| Copy Request Number                      | Copies the number of a request                                                                     |
+| View Deployment History                  | Lists the runs that used a request                                                                 |
+| Check BSP Transport Lock                 | Shows the package of a BSP and the request that locks it                                           |
 | Start Fresh (Forget Remembered Choices)… | Forgets the target each application used last and, if chosen, the Simulation's data                |
 | Show Deployment History as JSON          | Prints the recorded runs to the output                                                             |
 | Export Deployment Report                 | Saves a report of one run without system, user, project or transport names                         |

@@ -40,6 +40,8 @@ export type Row = {
   preview?: string;
   /** What a screen reader says. */
   aria?: string;
+  /** Transports: the request a row stands for. */
+  request?: { system: string; client: string; number: string };
 };
 // Records written before the choice existed have no source: source files.
 export const SOURCES: Record<

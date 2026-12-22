@@ -115,6 +115,10 @@ export interface Ui {
   saveReport(name: string, text: string): PromiseLike<string>;
   /** Opens a local file as a text document. */
   showDocument(path: string): PromiseLike<unknown>;
+  /** Puts a text on the clipboard. */
+  copy(text: string): PromiseLike<void>;
+  /** Shows one of the extension's views. */
+  showView(id: "fdm3" | "fdm4"): void;
   /** Shows the log. */
   reveal(): void;
   /** Tells `text` and offers to add the folder or open it in a new window. */

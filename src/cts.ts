@@ -9,7 +9,7 @@
 // - existing BSP already in a request: LOCKS/LOCK_HOLDER names that request;
 // - unknown package: RESULT S but an empty DEVCLASS.
 import { ensure, hash } from "./build";
-import { bspName, PACKAGE_RE } from "./filestore";
+import { bspName, type ByteReader, PACKAGE_RE } from "./filestore";
 import { plain, Shown } from "./names";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
@@ -279,4 +279,143 @@ export async function createTransport(
       : undefined;
   if (!id) throw new Unconfirmed(pkg, r.status);
   return id;
+}
+
+/**
+ * The transport organizer's list. Its shape follows open-source ADT clients;
+ * no live answer has been seen, so everything read from it is evidence with
+ * a stated limit, never a reason to change something.
+ */
+export const TRANSPORT_LIST = "/sap/bc/adt/cts/transportrequests";
+const LIST_TYPE = "application/vnd.sap.adt.transportorganizer.v1+xml";
+const MAX_LISTED = 500,
+  MAX_TASKS = 2000,
+  MAX_OBJECTS = 20000,
+  MAX_LIST_DEPTH = 64,
+  MAX_LIST_FIELD = 256;
+const UNSAFE = "The transport list could not be read safely.";
+export type TransportObject = { pgmid: string; type: string; name: string };
+type Listed = {
+  number: string;
+  owner: string;
+  status: string;
+  /** Undefined: SAP listed none for it, which is not the same as empty. */
+  objects?: TransportObject[];
+};
+export type RequestEntry = Listed & {
+  desc: string;
+  target: string;
+  /** A Workbench request that is not released. */
+  modifiable: boolean;
+  tasks: Listed[];
+};
+export type Listing = {
+  requests: RequestEntry[];
+  /** Every element was closed and no bound was reached. */
+  complete: boolean;
+  /** Entries left out because their number is none. */
+  dropped: number;
+};
+export function parseRequests(xml: string): Listing {
+  ensure(Buffer.byteLength(xml) <= MAX_CHECK_BYTES, UNSAFE);
+  const path: string[] = [];
+  const requests: RequestEntry[] = [];
+  let request: RequestEntry | undefined,
+    task: Listed | undefined,
+    target = "",
+    root = false,
+    tasks = 0,
+    objects = 0,
+    dropped = 0,
+    complete = true;
+  const field = (s = "") => {
+    ensure(s.length <= MAX_LIST_FIELD, UNSAFE);
+    return clean(s, MAX_LIST_FIELD);
+  };
+  const close = (name: string) => {
+    if (name === "request") request = task = undefined;
+    if (name === "task") task = undefined;
+    if (name === "target") target = "";
+  };
+  try {
+    for (const t of tokens(xml)) {
+      if (t.kind === "text") continue;
+      if (t.kind === "close") {
+        ensure(path.pop() === t.name, UNSAFE);
+        close(t.name);
+        continue;
+      }
+      root = true;
+      const { name, attrs } = t;
+      path.push(name);
+      ensure(path.length <= MAX_LIST_DEPTH, UNSAFE);
+      const number = (attrs.number ?? "").trim();
+      const listed = () => ({
+        number,
+        owner: field(attrs.owner),
+        status: field(attrs.status),
+      });
+      if (name === "target") target = field(attrs.name);
+      else if (name === "request") {
+        request = undefined;
+        if (!REQUEST_RE.test(number)) dropped++;
+        else if (requests.length >= MAX_LISTED) complete = false;
+        else
+          requests.push(
+            (request = {
+              ...listed(),
+              desc: field(attrs.desc),
+              target: field(attrs.target) || target,
+              modifiable:
+                !path.includes("released") &&
+                !path.includes("customizing") &&
+                !/^[RNO]$/i.test(attrs.status ?? ""),
+              tasks: [],
+            }),
+          );
+      } else if (name === "task" && request) {
+        task = undefined;
+        if (!REQUEST_RE.test(number)) {
+          dropped++;
+          // Its objects belong to nobody: the request is not known whole.
+          complete = false;
+        } else if (++tasks > MAX_TASKS) complete = false;
+        else request.tasks.push((task = listed()));
+      } else if (name === "abap_object" && request) {
+        const holder = path.includes("task") ? task : request;
+        if (++objects > MAX_OBJECTS) complete = false;
+        else if (holder)
+          (holder.objects ??= []).push({
+            pgmid: field(attrs.pgmid),
+            type: field(attrs.type),
+            name: field(attrs.name).trim(),
+          });
+      }
+      if (t.empty) {
+        path.pop();
+        close(name);
+      }
+    }
+  } catch (cause) {
+    // Not well-formed, too deep or with an endless field.
+    throw cause instanceof Shown ? cause : new Shown(UNSAFE, { cause });
+  }
+  ensure(root && !path.length, UNSAFE);
+  return { requests, complete, dropped };
+}
+/** One GET: the modifiable requests of a user, with tasks and objects. */
+export async function listRequests(
+  s: ByteReader,
+  user: string,
+): Promise<Listing> {
+  const r = await s.read(
+    TRANSPORT_LIST +
+      "?user=" +
+      encodeURIComponent(user.toUpperCase()) +
+      "&targets=true",
+    LIST_TYPE,
+  );
+  ensure(r.status === 200, "This SAP system does not list transport requests.");
+  ensure(r.body.length <= MAX_CHECK_BYTES, UNSAFE);
+  return parseRequests(r.body.toString("utf8"));
 }

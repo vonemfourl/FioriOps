@@ -1,0 +1,11 @@
+{
+  "id": "046-transport-inspector-read-only",
+  "spec": "specs/046-transport-inspector-read-only/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "medium",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.8.0",
+  "base": "0.8.0"
+}

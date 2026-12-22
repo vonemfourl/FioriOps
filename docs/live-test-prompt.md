@@ -51,6 +51,9 @@ Editor checks (desktop editor, no SAP details involved), as ED-01 to ED-05:
 - workspace trust after Add to Workspace and Open in New Window (SA-01, SA-03);
 - a proxy with an untrusted certificate makes the request fail.
 - Changes to Deploy follows local edits: after a deployment, save a change to one file, create one and delete one in webapp/. Within a second all three are listed under Local changes. The view must not ask for a password or show a request to SAP. Undo the changes: the list empties.
+- Restore: turn on Configure Recovery Snapshots, deploy a change to BSP1, then Restore Previous Version on that History row. SAP holds the earlier files, a file created by that run stays, and the project is unchanged. Change one of the files in SE80 and restore again: nothing is written.
+- Check Application Health on BSP1: every finding, and whether "Served content" could be read on this system.
+- Transports view: open it, then Inspect Objects on a request with a known deployment. Record whether the list could be read, and whether the result (confirmed, missing, partial, unknown) matches SE09.
 
 Show me the list of cases and wait for my go before running any of them.
 

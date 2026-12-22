@@ -2070,3 +2070,162 @@ test("live index: a refusal is recorded, shown and part of the run (mock)", asyn
     /\nApplication index: warning · /,
   );
 });
+
+// The Transports view (src/transports.ts; test/transports.test.cjs).
+const xmlList = (...requests) =>
+  "<root><workbench><modifiable>" +
+  requests
+    .map(
+      ([n, task, ...apps]) =>
+        `<request number="${n}" desc="My work" owner="DEVELOPER" status="D"><task number="${task}" owner="DEVELOPER" status="D">${apps
+          .map((x) => `<abap_object pgmid="R3TR" type="WAPA" name="${x}"/>`)
+          .join("")}</task></request>`,
+    )
+    .join("") +
+  "</modifiable></workbench></root>";
+const flat = (rows) => rows.flatMap((r) => [r, ...flat(r.children ?? [])]);
+test("live transports: nothing is asked before the view is looked at; then one list (mock)", async (t) => {
+  const { ed, root, sap, seen } = await setup(t, "ZDEMO");
+  const [one] = sap.requests;
+  const task = "D01K900077";
+  const lists = [];
+  sap.list = (q) => {
+    lists.push([q.get("user"), q.get("targets")]);
+    return { status: 200, body: xmlList([one, task, "ZAPP"]) };
+  };
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    one,
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(lists, [], "the view was never opened");
+
+  const view = () => ed.trees.fdm4.getChildren();
+  let rows = await view();
+  a.deepEqual(lists, [["DEVELOPER", "true"]]);
+  a.deepEqual(
+    rows.map((r) => [r.label, r.description]),
+    [
+      [
+        "Your modifiable requests on DEV 100",
+        "candidate SAP service, not live-tested",
+      ],
+      [one, "My work · modifiable"],
+      ["FioriOps deployments", "from History, not from SAP"],
+    ],
+  );
+  a.match(rows[1].tooltip, /SAP transport list$/);
+  await view();
+  a.equal(lists.length, 1, "looked at again: not read again");
+  const app = async () =>
+    flat(await view()).find(
+      (r) =>
+        r.label === "ZAPP" &&
+        /run|·/.test(r.description) &&
+        !/^R3TR/.test(r.description),
+    );
+  a.equal((await app()).description, "1 run · not checked on SAP");
+
+  // Inspect uses the list that was read.
+  seen.length = ed.messages.length = 0;
+  const row = flat([rows[2]]).find((r) => r.label === one);
+  a.equal(row.context, "request");
+  ed.answers.push(undefined);
+  await ed.run("fdm.inspectRequest", row);
+  a.deepEqual(seen, []);
+  a.equal(
+    (await app()).description,
+    "confirmed · R3TR WAPA ZAPP in task " + task,
+  );
+  a.match(
+    ed.messages.at(-1).detail,
+    /^ZAPP: confirmed · .*\n\nPassing the request number proves only/s,
+  );
+
+  await ed.run("fdm.copyRequest", row);
+  a.equal(ed.clipboard, one);
+  ed.answers.push(0);
+  await ed.run("fdm.requestHistory", row);
+  a.ok(ed.executed.some((e) => e.name === "fdm3.focus"));
+  a.deepEqual(seen, []);
+
+  // Released on SAP: no longer in the list after Refresh.
+  sap.list = () => ({ status: 200, body: xmlList() });
+  await ed.run("fdm.transports");
+  rows = await view();
+  a.equal(rows[1].label, "No modifiable requests");
+  ed.answers.push(undefined);
+  await ed.run("fdm.inspectRequest", row);
+  a.match(
+    (await app()).description,
+    /^unknown · not in your list of modifiable requests/,
+  );
+  a.match(
+    ed.messages.at(-1).detail,
+    /Check request D01K9\d{5} in SE09 or SE10/,
+  );
+
+  // A later deployment marks the list; nothing is sent for that.
+  editCode(root);
+  await new Promise((r) => setTimeout(r, 5));
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  seen.length = 0;
+  a.ok(
+    (await view()).some((r) => r.label === "Deployed since loading · Refresh"),
+  );
+  a.deepEqual(seen, []);
+});
+test("live transports: a refused, missing or broken list is never an empty one (mock)", async (t) => {
+  const { ed, sap, seen } = await setup(t, "ZDEMO");
+  const view = async () =>
+    (await ed.trees.fdm4.getChildren()).map((r) => [r.label, r.description]);
+  for (const [reply, text] of [
+    [{ status: 403 }, /[Aa]uthori[sz]ation/],
+    [{ status: 404 }, /^This SAP system does not list transport requests\.$/],
+    [{ status: 406 }, /./],
+    [{ status: 200, body: "<root><request" }, /could not be read safely/],
+    [
+      { status: 200, body: "<root>" + " ".repeat(1024 * 1024) + "</root>" },
+      /could not be read safely/,
+    ],
+  ]) {
+    sap.list = () => reply;
+    await ed.run("fdm.transports");
+    const rows = await view();
+    a.equal(rows.length, 2, JSON.stringify(rows));
+    a.equal(rows[1][0], "The requests could not be listed");
+    a.match(rows[1][1], text);
+  }
+  a.ok(seen.every((s) => s.startsWith("GET ")));
+});
+test("live transports: the lock check sends one check and nothing that writes (mock)", async (t) => {
+  const { ed, sap, seen } = await setup(t, "ZDEMO");
+  const [one] = sap.requests;
+  sap.exists();
+  const check = async (name) => {
+    seen.length = ed.messages.length = 0;
+    ed.answers.push(name, undefined);
+    await ed.run("fdm.checkLock");
+    a.equal(ed.answers.length, 0);
+    a.deepEqual(
+      seen.filter((s) => !s.startsWith("GET ")),
+      ed.messages.at(-1).detail.startsWith("Package")
+        ? ["POST /sap/bc/adt/cts/transportchecks"]
+        : [],
+    );
+    return ed.messages.at(-1).detail;
+  };
+  a.match(await check("zapp"), /^Package: ZDEMO\nNo transport lock\./);
+  sap.lockedIn = one;
+  a.match(await check("ZAPP"), new RegExp("\nLocked in " + one));
+  a.match(await check("ZNONE"), /^ZNONE was not found on DEV 100\./);
+});

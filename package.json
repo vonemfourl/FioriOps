@@ -236,6 +236,33 @@
         "command": "fdm.restore",
         "title": "Restore Previous Version",
         "category": "FioriOps"
+      },
+      {
+        "command": "fdm.transports",
+        "title": "Refresh Transport Requests",
+        "category": "FioriOps",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "fdm.inspectRequest",
+        "title": "Inspect Objects",
+        "category": "FioriOps"
+      },
+      {
+        "command": "fdm.copyRequest",
+        "title": "Copy Request Number",
+        "category": "FioriOps"
+      },
+      {
+        "command": "fdm.requestHistory",
+        "title": "View Deployment History",
+        "category": "FioriOps"
+      },
+      {
+        "command": "fdm.checkLock",
+        "title": "Check BSP Transport Lock",
+        "category": "FioriOps",
+        "icon": "$(lock)"
       }
     ],
     "viewsContainers": {
@@ -264,6 +291,11 @@
         {
           "id": "fdm3",
           "name": "History"
+        },
+        {
+          "id": "fdm4",
+          "name": "Transports",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -326,6 +358,16 @@
           "command": "fdm.history",
           "when": "view == fdm3",
           "group": "2_more"
+        },
+        {
+          "command": "fdm.transports",
+          "when": "view == fdm4",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fdm.checkLock",
+          "when": "view == fdm4",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -448,6 +490,21 @@
           "command": "fdm.restore",
           "when": "view == fdm3 && viewItem == 'run restorable'",
           "group": "0_restore@1"
+        },
+        {
+          "command": "fdm.inspectRequest",
+          "when": "view == fdm4 && viewItem == request",
+          "group": "1_request@1"
+        },
+        {
+          "command": "fdm.copyRequest",
+          "when": "view == fdm4 && viewItem =~ /^request/",
+          "group": "1_request@2"
+        },
+        {
+          "command": "fdm.requestHistory",
+          "when": "view == fdm4 && viewItem =~ /^request/",
+          "group": "1_request@3"
         }
       ],
       "commandPalette": [
@@ -481,6 +538,18 @@
         },
         {
           "command": "fdm.merge",
+          "when": "false"
+        },
+        {
+          "command": "fdm.inspectRequest",
+          "when": "false"
+        },
+        {
+          "command": "fdm.copyRequest",
+          "when": "false"
+        },
+        {
+          "command": "fdm.requestHistory",
           "when": "false"
         }
       ],

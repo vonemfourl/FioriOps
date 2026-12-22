@@ -191,6 +191,23 @@ It is a new deployment with its own transport request question, readback and His
 
 **Unknown** means that it could not be seen from here; the report then names what to check next. The report hides the address of the system and your user name.
 
+## Transports view
+
+The **Transports** view lists your modifiable requests on the active connection, with their tasks and UI5 applications. It is read from SAP when you first open it, and again with **Refresh**. FioriOps never releases, reassigns or deletes a request.
+
+> The list uses a SAP service that was not tested on a live system yet. If your system does not offer it, the view says so. Then use SE09 or SE10.
+
+**FioriOps deployments** shows which request each deployment used, from History. **Inspect Objects** on a request asks SAP's list about each application:
+
+| Result                        | Meaning                                                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| confirmed                     | The request or one of its tasks lists the application (`R3TR WAPA`)                       |
+| missing from complete listing | The request was read completely and does not list it                                      |
+| partial evidence              | Only parts were listed or read. Check in SE09 or SE10                                     |
+| unknown                       | The request is not in your list, for example released, or SAP did not answer. Check there |
+
+**Check BSP Transport Lock** shows the package of a BSP application and the request that locks it. Nothing on SAP is changed.
+
 ## Source files or build files
 
 | Choice                                | What is deployed                                                                                               | Use it for                                                   |

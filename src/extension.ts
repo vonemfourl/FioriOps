@@ -7,6 +7,7 @@ import {
 } from "./snapshotflow";
 import { restore } from "./restore";
 import { health } from "./health";
+import { Transports, checkLock } from "./transports";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { layout } from "./ui5project";
 import { realpath } from "node:fs/promises";
@@ -211,6 +212,8 @@ function editorUi(o: {
       await v.workspace.fs.writeFile(file, Buffer.from(text));
       return file.fsPath;
     },
+    copy: (text) => v.env.clipboard.writeText(text),
+    showView: (id) => void v.commands.executeCommand(id + ".focus"),
     showDocument: (f) => w.showTextDocument(v.Uri.file(f)),
     async offerFolder(text, f) {
       const folder = v.Uri.file(f);
@@ -558,6 +561,15 @@ function errorKind(e: unknown) {
   const k = typeof code === "string" ? code : e instanceof Error ? e.name : "";
   return /^[A-Za-z0-9_]{1,40}$/.test(k) ? k : undefined;
 }
+/** Transports: read from SAP when the view is first looked at, not before. */
+class TransportView extends View {
+  model?: Transports;
+  // @ts-expect-error The editor awaits what a provider returns.
+  override async getChildren(r?: Row): Promise<Row[]> {
+    if (r) return r.children ?? [];
+    return v.workspace.isTrusted ? ((await this.model?.rows()) ?? []) : [];
+  }
+}
 /** How a command that ended with an error tells the user. */
 function failure(output: v.OutputChannel) {
   return (e: unknown) => {
@@ -601,7 +613,12 @@ function treeViews(ctx: v.ExtensionContext) {
     ...views.map((x) => x.event),
     ...[0, 1, 3].map((i) => w.registerTreeDataProvider("fdm" + i, views[i])),
   );
-  return { views, changes };
+  const transports = new TransportView();
+  ctx.subscriptions.push(
+    transports.event,
+    w.registerTreeDataProvider("fdm4", transports),
+  );
+  return { views, changes, transports };
 }
 /** Settings that say what a comparison is made with. */
 const SETTINGS = ["fdm.config.json", "ui5-deploy.yaml"];
@@ -609,12 +626,13 @@ const SETTINGS = ["fdm.config.json", "ui5-deploy.yaml"];
 function registerRowCommands(o: {
   ctx: v.ExtensionContext;
   cx: Ctx;
+  requests: Transports;
   busy: { on: boolean };
   /** After an action that held the lock. */
   done: () => Promise<void>;
   fail: (e: unknown) => void;
 }) {
-  const { ctx, cx, busy, done, fail } = o;
+  const { ctx, cx, requests, busy, done, fail } = o;
   type Handler = (r?: Row, selected?: Row[]) => Promise<unknown>;
   const open: Handler = (r) => openLocal(cx, r);
   const locking: Record<string, Handler> = {
@@ -628,9 +646,18 @@ function registerRowCommands(o: {
     "fdm.acceptMerge": (r) => acceptMerge(cx, r),
     "fdm.discardMerge": (r) => discardMerge(cx, r),
   };
-  const all: Record<string, Handler> = {
-    "fdm.diff": (r) => diff(cx, r),
+  // Reads with a session of their own: they run beside an operation.
+  const free: Record<string, Handler> = {
     "fdm.open": open,
+    "fdm.transports": () => requests.refresh(),
+    "fdm.inspectRequest": (r) => requests.inspect(r),
+    "fdm.copyRequest": (r) => requests.copy(r),
+    "fdm.requestHistory": (r) => requests.history(r),
+    "fdm.checkLock": () => checkLock(cx),
+  };
+  const all: Record<string, Handler> = {
+    ...free,
+    "fdm.diff": (r) => diff(cx, r),
     ...locking,
     // The folder on screen, previewed again; without one, Preview asks.
     "fdm.refreshChanges": async () => {
@@ -644,7 +671,7 @@ function registerRowCommands(o: {
   for (const [command, action] of Object.entries(all))
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row, sel?: Row[]) => {
-        if (!v.workspace.isTrusted || (busy.on && action !== open)) {
+        if (!v.workspace.isTrusted || (busy.on && !(command in free))) {
           void w.showWarningMessage(
             v.workspace.isTrusted
               ? "Another FioriOps operation is still running."
@@ -671,7 +698,7 @@ function registerRowCommands(o: {
 export function activate(ctx: v.ExtensionContext) {
   const output = w.createOutputChannel("FioriOps");
   ctx.subscriptions.push(output);
-  const { views, changes } = treeViews(ctx);
+  const { views, changes, transports } = treeViews(ctx);
   const state = ctx.workspaceState,
     g = ctx.globalState;
   const profiles = () => g.get<Profile[]>("connections", []);
@@ -729,12 +756,18 @@ export function activate(ctx: v.ExtensionContext) {
           : "off",
     merges: new Map(),
   };
+  const requests = new Transports(cx, () => transports.event.fire());
+  transports.model = requests;
   void cx.content.purge().catch(() => undefined);
   void purgeSnapshots(cx).catch(() =>
     output.appendLine("Recovery snapshots: cleanup failed"),
   );
   void dropOldDrafts(storage).catch(() => undefined);
-  const refresh = () => cleaned.then(() => showRows(cx, views));
+  const refresh = () =>
+    cleaned
+      .then(() => showRows(cx, views))
+      // Its rows also show History and the active connection.
+      .then(() => transports.event.fire());
   const edits = watchEdits(ctx, cx, views, () => busy.on);
   const run = dispatch(cx, output, refresh);
   const fail = failure(output);
@@ -742,7 +775,14 @@ export function activate(ctx: v.ExtensionContext) {
     await refresh();
     void edits.flush();
   };
-  const rowCommands = registerRowCommands({ ctx, cx, busy, done, fail });
+  const rowCommands = registerRowCommands({
+    ctx,
+    cx,
+    requests,
+    busy,
+    done,
+    fail,
+  });
   for (const { command } of ctx.extension.packageJSON.contributes.commands) {
     if (command in rowCommands) continue;
     // Show Log and History read local state only: they run during an

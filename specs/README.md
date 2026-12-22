@@ -56,6 +56,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 043 | [Keep SAP's previous files, if asked](043-opt-in-snapshots/spec.md)                           | Roadmap 0.7.0 (070-A)           | v0.7.0                                                 | B     | 041                                                                          |
 | 044 | [Restore a run's previous version](044-controlled-restore/spec.md)                            | Roadmap 0.7.0 (070-B)           | v0.7.0                                                 | B     | 043                                                                          |
 | 045 | [Is SAP serving my change?](045-app-health/spec.md)                                           | Roadmap 0.8.0 (080-A)           | v0.8.0                                                 | B     | 044                                                                          |
+| 046 | [Was it recorded in my request?](046-transport-inspector-read-only/spec.md)                   | Roadmap 0.8.0 (080-B)           | v0.8.0                                                 | B     | 045                                                                          |
 
 ## Groups
 

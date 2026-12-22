@@ -83,6 +83,10 @@ function fakeSap(bsp = "ZAPP") {
       files.set(path, { bytes, etag: tag(false), text: false });
     },
     pkg: "$TMP",
+    /** The BSP is there before the first deployment. */
+    exists() {
+      app = true;
+    },
     async read(u) {
       if (u.includes("/informationsystem/search"))
         return reply(
@@ -266,6 +270,8 @@ async function serve(
                 : "") +
               "</feed>",
           });
+        if (u.pathname === "/sap/bc/adt/cts/transportrequests")
+          return send(sap.list?.(u.searchParams) ?? { status: 404 });
         if (q.method === "GET" && u.pathname.startsWith("/sap/bc/ui5_ui5/"))
           return send(sap.served?.(u.pathname) ?? { status: 404 });
         if (q.method === "GET")

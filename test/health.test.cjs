@@ -169,7 +169,10 @@ test("transport recording names what to look at", () => {
   const f = (target) => h.transportFinding(target && { target });
   a.equal(f({ pkg: "$TMP", request: "" }).status, "Not applicable");
   const r = f({ pkg: "ZDEMO", request: "D01K900001" });
-  a.equal(r.next, "Check request D01K900001 in SE09 or SE10");
+  a.match(
+    r.next,
+    /^Inspect Objects .* check request D01K900001 in SE09 or SE10$/,
+  );
   for (const x of [undefined, { pkg: "ZDEMO", request: "" }])
     a.ok(f(x).status === "Unknown" && f(x).next);
 });
