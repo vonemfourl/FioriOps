@@ -33,6 +33,40 @@
       "command": "fdm.preview"
     },
     {
+      "label": "Readiness",
+      "description": "Recheck required · preview again",
+      "children": [
+        {
+          "label": "Connection and target",
+          "description": "Recheck required · was: Pass · Package and every file of the BSP were read"
+        },
+        {
+          "label": "Request and lock",
+          "description": "Recheck required · was: Not applicable · Local package, no transport request"
+        },
+        {
+          "label": "Build and identity",
+          "description": "Recheck required · was: Pass · Application demo.freestyle"
+        },
+        {
+          "label": "Concurrency",
+          "description": "Recheck required · was: Fail · 1 file changed on SAP · Review the conflicts, pull them, or choose Full"
+        },
+        {
+          "label": "Write permission",
+          "description": "Recheck required · was: Unknown · Not tested. SAP decides at the first write."
+        },
+        {
+          "label": "Retained files and index",
+          "description": "Recheck required · was: Pass · No other file on SAP · the application index is asked to refresh after verification"
+        },
+        {
+          "label": "Recovery",
+          "description": "Recheck required · was: Not applicable · Recovery snapshots are not available in this version"
+        }
+      ]
+    },
+    {
       "label": "Unchanged (2)",
       "description": "",
       "children": [
