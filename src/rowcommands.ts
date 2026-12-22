@@ -9,7 +9,6 @@ import { printable } from "./names";
 import {
   collect,
   listing,
-  localPath,
   LocalChanged,
   patched,
   Pulled,
