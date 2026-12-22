@@ -4,7 +4,7 @@
 import * as fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { appId, digest, ensure } from "./build";
+import { appId, digest, ensure, hash } from "./build";
 import type { Base } from "./core";
 import { QUOTA, DAYS, MAX_FILE, keeps } from "./content";
 import type { Ctx, Preview } from "./deployment";
@@ -12,7 +12,7 @@ import { BASE, SAP, rowFile } from "./diff";
 import { appName, plural, type Row } from "./flow";
 import { isMarker, lf, merge3 } from "./merge";
 import { printable } from "./names";
-import { LocalChanged, held, localPath, replace, type Held } from "./pull";
+import { LocalChanged, inspect, localPath, replace, type Held } from "./pull";
 import { diff, resolved, sapSide } from "./rowcommands";
 import { remember } from "./common";
 import { invalidate, refuseStale } from "./surface";
@@ -83,8 +83,10 @@ export async function merge(c: Ctx, r?: Row) {
   }
   const app = appId(pv.files);
   const want = c.state.get<Base>(pv.base)?.index[name];
+  const reused =
+    old?.base && want && digest(old.base) === want ? old.base : undefined;
   const base =
-    old?.base ??
+    reused ??
     (c.keep() === "on" && pv.mergeable.has(name) && app && want
       ? await c.content
           .base(pv.scope, { pkg: pv.head.pkg, app }, name, want)
@@ -99,13 +101,31 @@ export async function merge(c: Ctx, r?: Row) {
     );
     return diff(c, r);
   }
-  const file = localPath(pv.root, name);
+  const { file } = await inspect(pv.root, name);
   ensure(
     !ui.document(file)?.dirty,
     "Save or revert your changes first: webapp/" + printable(name),
   );
-  const before = await held(file);
-  const local = await fs.readFile(file);
+  const h = await fs.open(
+    file,
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
+  );
+  let local: Buffer;
+  try {
+    const st = await h.stat();
+    ensure(st.isFile(), "Not a regular local file: webapp/" + printable(name));
+    ensure(
+      st.size <= MAX_FILE,
+      "Only text files of up to " +
+        MAX_FILE / 1024 / 1024 +
+        " MiB can be merged: " +
+        printable(name),
+    );
+    local = await h.readFile();
+  } finally {
+    await h.close();
+  }
+  const before: Held = { sha: hash(local), size: local.length };
   const sap = await ui.progress(
     { title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP") },
     () => sapSide(c, pv, name),
@@ -323,7 +343,7 @@ export async function commonVersions(c: Ctx) {
 export async function dropOldDrafts(storage: string, now = Date.now()) {
   const dir = join(storage, DRAFTS);
   for (const d of await fs.readdir(dir).catch(() => [] as string[])) {
-    const at = await fs.stat(join(dir, d)).catch(() => undefined);
+    const at = await fs.lstat(join(dir, d)).catch(() => undefined);
     if (at && at.mtimeMs < now - DRAFT_DAYS * 864e5)
       await fs.rm(join(dir, d), { recursive: true, force: true });
   }

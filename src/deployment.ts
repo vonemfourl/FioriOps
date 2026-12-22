@@ -1734,7 +1734,8 @@ async function targetKeys(
   // A baseline that an import in another window or workspace recorded for
   // this folder and target. An existing baseline is never replaced.
   const hk = "handoff" + hash(canon),
-    handoff = g.get<Handoff>(hk);
+    raw = g.get(hk),
+    handoff = validHandoff(raw, Date.now()) ? raw : undefined;
   if (
     handoff &&
     handoff.system === target.system &&
@@ -1917,11 +1918,19 @@ async function planStage(
         ? arg?.selection
         : undefined;
   let remoteIndex = names?.length ? await inventoryOf(x, repo) : undefined;
+  const selFolder = "folder" in repo ? (repo.folder ?? "") : "";
+  const selBase =
+    base && !fresh && (base.folder ?? "") !== selFolder ? undefined : base;
   const bundle = await resolveBundle(
     x,
     review,
     names?.length
-      ? { names, base, remote: remoteIndex!, stored: await storedFor(x) }
+      ? {
+          names,
+          base: selBase,
+          remote: remoteIndex!,
+          stored: await storedFor(x),
+        }
       : undefined,
   );
   remoteIndex ??= await inventoryOf(x, repo);
@@ -2078,6 +2087,7 @@ function readiness(
     {
       live: Boolean(live),
       pkg: x.pkg,
+      localPkg: check?.local,
       lockedIn: check?.locked?.number,
       listed: check?.requests.map((r) => r.number),
       made: x.tx.made || undefined,
@@ -2158,7 +2168,10 @@ async function showPlan(x: ShowIn) {
     base: x.c.state.get<Base>(k),
   });
   const selectable =
-    source === "webapp" && !bundle.rebuild && Boolean(x.c.state.get<Base>(k));
+    source === "webapp" &&
+    !bundle.rebuild &&
+    Boolean(x.c.state.get<Base>(k)) &&
+    movedFrom === undefined;
   // The Deploy buttons of this preview carry its review.
   const id = randomUUID();
   const { rows, uploads, pulls } = planRows({
