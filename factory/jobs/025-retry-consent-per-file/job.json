@@ -1,0 +1,1 @@
+{"id":"025-retry-consent-per-file","spec":"specs/025-retry-consent-per-file/spec.md","stage":"review","round":1,"risk":"high","surfaces":["code","security","ui"],"reviewers":["code","security","ux"],"branch":"0.3.7","base":"0.3.7"}

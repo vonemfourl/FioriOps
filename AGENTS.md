@@ -59,4 +59,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A generated preload may be replaced, a retry keeps confirmed overwrites, mixed line ends go up as CRLF: `docs/adr/2026-12-16-generated-preload-confirmed-overwrites-and-mixed-line-ends.md`
 - A BSP that holds a whole project is used through its `webapp/` folder: `docs/adr/2026-12-17-a-bsp-that-holds-a-whole-project-is-used-through-its-webapp-folder.md`
 - Continue Deployment is pinned to its history entry: `docs/adr/2026-12-17-continue-deployment-is-pinned-to-its-history-entry.md`
+- A retry overwrites a file only while SAP and the project still hold what was approved; anything else blocks: `docs/adr/2026-12-17-retry-consent-per-file.md`
 - Older decisions are in `DECISION-LOG.md`.

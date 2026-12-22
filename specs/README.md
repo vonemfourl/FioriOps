@@ -35,21 +35,22 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 018 | [GA polish](018-ga-polish/spec.md)                                                            | Codex suggestions, Phase 4      | v1.0             | G     | Supported SAP releases decided                                               |
 | 023 | [Pull never replaces a newer local save](023-pull-keeps-newer-local-save/spec.md)             | Review of 0.3.4, R1 (035-A)     | v0.3.5           | C     | Nothing                                                                      |
 | 024 | [Continue Deployment continues exactly one run](024-retry-pinned-to-journal/spec.md)          | Review of 0.3.4, R2 (035-B)     | v0.3.7           | B     | Nothing                                                                      |
+| 025 | [A retry overwrites only what the user approved](025-retry-consent-per-file/spec.md)          | Review of 0.3.4, R3 (035-C)     | v0.3.7           | B     | 024                                                                          |
 | 026 | [Applications and Changes to Deploy tell the same status](026-unified-sidebar-status/spec.md) | Review of 0.3.4, R9 (035-D)     | v0.3.7           | E     | 024                                                                          |
 
 ## Groups
 
 The factory builds one job at a time, because nearly every feature changes the same two files (`src/extension.ts` and `package.json`).
 
-| Group | Theme                    | Specs              | Why they belong together                                                                |
-| :---- | :----------------------- | :----------------- | :-------------------------------------------------------------------------------------- |
-| A     | Release readiness        | 001, 006, 007      | What a stranger sees and trusts before installing: identity, licence, listing, security |
-| B     | Safe deployment          | 002, 004, 008, 024 | Everything that changes or stops a write on SAP                                         |
-| C     | Review and sync          | 003, 009           | Seeing what differs on SAP and bringing it into the project                             |
-| D     | Connectivity and sign-in | 005, 015, 016      | Reaching SAP on corporate networks                                                      |
-| E     | Speed and feedback       | 010, 011, 026      | Faster previews and knowing when there is something to deploy                           |
-| F     | Project setup and launch | 012, 013, 014      | Config in the repository, modern builds, opening the app afterwards                     |
-| G     | Transports and GA        | 017, 018           | Transport visibility and the checks left before 1.0                                     |
+| Group | Theme                    | Specs                   | Why they belong together                                                                |
+| :---- | :----------------------- | :---------------------- | :-------------------------------------------------------------------------------------- |
+| A     | Release readiness        | 001, 006, 007           | What a stranger sees and trusts before installing: identity, licence, listing, security |
+| B     | Safe deployment          | 002, 004, 008, 024, 025 | Everything that changes or stops a write on SAP                                         |
+| C     | Review and sync          | 003, 009                | Seeing what differs on SAP and bringing it into the project                             |
+| D     | Connectivity and sign-in | 005, 015, 016           | Reaching SAP on corporate networks                                                      |
+| E     | Speed and feedback       | 010, 011, 026           | Faster previews and knowing when there is something to deploy                           |
+| F     | Project setup and launch | 012, 013, 014           | Config in the repository, modern builds, opening the app afterwards                     |
+| G     | Transports and GA        | 017, 018                | Transport visibility and the checks left before 1.0                                     |
 
 Build order of the groups: B and C first (the gate makes every later build safe to share, and the diff helps judge conflicts), then D, A, E, F, G. 006 waits for the audit and 007 for the demo recording.
 

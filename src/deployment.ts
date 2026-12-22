@@ -3,7 +3,15 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { prepare, ensure, hash, Files, Cancelled, Shown } from "./build";
+import {
+  prepare,
+  digests,
+  ensure,
+  hash,
+  Files,
+  Cancelled,
+  Shown,
+} from "./build";
 import {
   NOT_OPEN,
   isOpen,
@@ -63,6 +71,7 @@ import {
   SOURCES,
   appName,
   DeployOp,
+  blockedText,
   cancelRows,
   fixedMode,
   modeChoices,
@@ -96,8 +105,12 @@ import {
   reviewMismatch,
   unfit,
   Overwrites,
+  type Approved,
+  approvals,
+  approvedNow,
+  approvedUploads,
   confirmed,
-  unchangedSince,
+  consent,
 } from "./core";
 import type { Catalogue } from "./importflow";
 import type { Secrets } from "./connections";
@@ -113,7 +126,9 @@ export type Entry = Journal & {
   source?: Source;
   git: string;
   planned: string[];
-  /** Conflicts the user confirmed to overwrite, as SAP held them then. */
+  /** Files the user confirmed to overwrite, for every retry of this run. */
+  approved?: Approved;
+  /** Written up to 0.3.6: SAP's digests only. Read, never written. */
   overwrites?: Overwrites;
   /** Connection id of the run, "" in Simulation. Absent up to 0.3.6. */
   profile?: string;
@@ -686,7 +701,7 @@ type UploadIn = Pick<
   | "k"
   | "live"
   | "mode"
-  | "overwrites"
+  | "approved"
   | "p"
   | "pkg"
   | "remote"
@@ -714,7 +729,7 @@ type WriterIn = Pick<
   | "fresh"
   | "k"
   | "live"
-  | "overwrites"
+  | "approved"
   | "p"
   | "pkg"
   | "reuse"
@@ -731,7 +746,7 @@ type JournalIn = Pick<
   | "canon"
   | "live"
   | "mode"
-  | "overwrites"
+  | "approved"
   | "p"
   | "remoteIndex"
   | "root"
@@ -921,15 +936,7 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
     return adopt(y);
   if (blocked) {
-    ui.notify(
-      "warn",
-      p.conflicts.length && !p.needsFull
-        ? plural(p.conflicts.length, "file") +
-            " changed on SAP since your last deployment. Nothing was uploaded. Review Changes to Deploy, then choose Full to overwrite them."
-        : "Nothing was uploaded: " +
-            bsp +
-            " has no deployment record here. Choose Full, or Use SAP Version as Baseline.",
-    );
+    ui.notify("warn", blockedText(p, Object.keys(y.approved), bsp));
     return;
   }
   if (!p.upload.length) {
@@ -1361,6 +1368,7 @@ function planBaseline(
   folder: string,
   last: Entry | undefined,
   remoteIndex: Index,
+  local: Index,
 ) {
   const movedFrom =
     base && !fresh && (base.folder ?? "") !== folder
@@ -1368,14 +1376,50 @@ function planBaseline(
       : undefined;
   const effective = movedFrom !== undefined ? undefined : base;
   const direct = !effective && !fresh && mode !== "Full";
-  const overwrites =
-    effective && mode !== "Preview"
-      ? unchangedSince(last?.overwrites ?? {}, remoteIndex)
-      : {};
-  const ref = direct
-    ? { index: remoteIndex, build: "" }
-    : effective && confirmed(effective, overwrites, remoteIndex);
-  return { effective, movedFrom, direct, overwrites, ref };
+  // A continued deployment plans each file the user confirmed to overwrite
+  // against SAP's version then, or against the project's file once that
+  // changed. A preview applies no approval.
+  const approved = last && mode !== "Preview" ? approvals(last) : {};
+  const compared = direct ? { index: remoteIndex, build: "" } : effective;
+  const ref = compared && confirmed(compared, consent(approved, local));
+  return { effective, movedFrom, direct, approved, ref };
+}
+/** The preview's built files when its Deploy button deploys them unchanged, else a fresh build. */
+async function resolveBundle(
+  x: Pick<PlanIn, "c" | "canon" | "root" | "source">,
+  review: Review | undefined,
+): Promise<Bundle> {
+  const { ui } = x.c;
+  const { canon, root, source } = x;
+  const kept = review && x.c.built?.get(canon);
+  const reused =
+    kept &&
+    kept.id === review.id &&
+    (await kept.bundle.verify().then(
+      () => true,
+      () => false,
+    ))
+      ? kept.bundle
+      : undefined;
+  return (
+    reused ??
+    (await ui.progress(
+      {
+        title:
+          source === "dist"
+            ? "Building the application with UI5 tooling"
+            : "Building Component-preload.js with UI5 tooling",
+        cancellable: true,
+      },
+      async (_, token) => {
+        const stop = new AbortController();
+        token.onCancellationRequested(() => stop.abort());
+        const built = await prepare(root, source, true, stop.signal);
+        if (token.isCancellationRequested) throw new Cancelled();
+        return built;
+      },
+    ))
+  );
 }
 /** Mode, build, SAP's files and the plan: reads only. */
 async function planStage(
@@ -1385,7 +1429,6 @@ async function planStage(
 ) {
   const { ui, state } = x.c;
   const {
-    root,
     canon,
     config,
     live,
@@ -1429,34 +1472,7 @@ async function planStage(
       x.tx.seen,
     );
   await repo.validate(target);
-  const kept = review && x.c.built?.get(canon);
-  const reused =
-    kept &&
-    kept.id === review.id &&
-    (await kept.bundle.verify().then(
-      () => true,
-      () => false,
-    ))
-      ? kept.bundle
-      : undefined;
-  const bundle =
-    reused ??
-    (await ui.progress(
-      {
-        title:
-          source === "dist"
-            ? "Building the application with UI5 tooling"
-            : "Building Component-preload.js with UI5 tooling",
-        cancellable: true,
-      },
-      async (_, token) => {
-        const stop = new AbortController();
-        token.onCancellationRequested(() => stop.abort());
-        const built = await prepare(root, source, true, stop.signal);
-        if (token.isCancellationRequested) throw new Cancelled();
-        return built;
-      },
-    ));
+  const bundle = await resolveBundle(x, review);
   const remoteIndex = await ui.progress(
     {
       title: live ? "Reading " + bsp + " from SAP" : "Reading simulated " + bsp,
@@ -1469,13 +1485,14 @@ async function planStage(
     },
   );
   const folder = "folder" in repo ? (repo.folder ?? "") : "";
-  const { effective, movedFrom, direct, overwrites, ref } = planBaseline(
+  const { effective, movedFrom, direct, approved, ref } = planBaseline(
     base,
     fresh,
     mode,
     folder,
     last,
     remoteIndex,
+    digests(bundle.files),
   );
   const p = plan(
     bundle.files,
@@ -1483,6 +1500,7 @@ async function planStage(
     remoteIndex,
     ref,
     mode === "Full" || (fresh && !effective),
+    Object.keys(approved),
   );
   const now = reviewOf({
     root: canon,
@@ -1508,7 +1526,7 @@ async function planStage(
     bundle,
     remoteIndex,
     direct,
-    overwrites,
+    approved,
     p,
     mode,
     switched,
@@ -1872,7 +1890,7 @@ async function chooseWriter(x: WriterIn) {
   const over = new Set([
     ...p.conflicts,
     ...p.replaced,
-    ...Object.keys(x.overwrites).filter((n) => p.upload.includes(n)),
+    ...approvedUploads(p, x.approved),
   ]).size;
   const question = over
       ? "Overwrite " +
@@ -1922,13 +1940,12 @@ async function newJournal(x: JournalIn) {
     source,
     git: (await Promise.all([git("--abbrev-ref"), git("--verify")])).join(" "),
     planned: p.upload,
-    overwrites: {
-      ...x.overwrites,
-      ...Object.fromEntries(
-        [...p.conflicts, ...p.replaced].map((n) => [
-          n,
-          Object.hasOwn(x.remoteIndex, n) ? x.remoteIndex[n] : null,
-        ]),
+    approved: {
+      ...x.approved,
+      ...approvedNow(
+        [...p.conflicts, ...p.replaced],
+        x.remoteIndex,
+        p.next.index,
       ),
     },
     completed: [],

@@ -417,7 +417,11 @@ test("live: a cancelled Full that overwrites conflicts can be continued; a newer
     a.equal(ed.answers.length, 0, "every scripted answer was asked");
     if (again) {
       a.deepEqual(sap.log, []);
-      a.ok(ed.messages.some((m) => /1 file changed on SAP/.test(m.text)));
+      a.ok(
+        ed.messages.some((m) =>
+          /^1 file you confirmed to overwrite changed since/.test(m.text),
+        ),
+      );
       continue;
     }
     a.equal(history(ed)[0].result, "Verified");
@@ -631,4 +635,106 @@ test("live: the first choices survive a dismissed mode question", async (t) => {
   a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
   a.equal(st.get("sel" + root).bsp, "ZAPP");
   a.deepEqual(sap.log, []);
+});
+
+// Spec 025: a retry overwrites only what the user confirmed.
+const CHANGED = (n) =>
+  n +
+  (n === 1 ? " file" : " files") +
+  " you confirmed to overwrite changed since that confirmation, on SAP or in your project. Nothing was uploaded. Review Changes to Deploy, then choose Full to overwrite " +
+  (n === 1 ? "it." : "them.");
+const MANIFEST = fs.readFileSync("test/freestyle/webapp/manifest.json");
+const mine = (n) =>
+  JSON.stringify({ ...JSON.parse(MANIFEST), mine: n }, null, 2) + "\n";
+const warned = (ed, n) => ed.messages.some((m) => m.text === CHANGED(n));
+/** A Full that overwrites a colleague's manifest and preload, cancelled. */
+async function confirmedThenCancelled(ed, root, sap) {
+  fs.writeFileSync(webapp(root, "manifest.json"), mine(1));
+  sap.external("manifest.json", Buffer.from('{"theirs":1}'));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  ed.cancel.after = 2;
+  ed.answers.push("Continue");
+  await ed.run("fdm.full", { label: "", root });
+  ed.cancel.after = undefined;
+  const h = history(ed)[0];
+  a.equal(h.result, "Cancelled");
+  a.deepEqual(h.completed, ["Component.js"]);
+  a.deepEqual(Object.keys(h.approved).sort(), [
+    "Component-preload.js",
+    "manifest.json",
+  ]);
+  a.equal(h.overwrites, undefined);
+  sap.log.length = ed.messages.length = ed.asked.length = 0;
+}
+
+test("live: a colleague's reversion after a confirmed overwrite blocks Continue Deployment", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  await confirmedThenCancelled(ed, root, sap);
+  sap.external("manifest.json", MANIFEST);
+  await ed.run("fdm.retry", { label: "", root });
+  a.deepEqual([puts(sap), ed.asked], [[], []]);
+  a.ok(warned(ed, 1), JSON.stringify(ed.messages));
+});
+
+test("live: a local change of a confirmed file blocks Continue Deployment", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  await confirmedThenCancelled(ed, root, sap);
+  fs.writeFileSync(webapp(root, "manifest.json"), mine(2));
+  await ed.run("fdm.retry", { label: "", root });
+  a.deepEqual([puts(sap), ed.asked], [[], []]);
+  a.ok(warned(ed, 2), "the manifest and the preload built from it");
+});
+
+test("live: Keep All Local Versions after a blocked Continue Deployment confirms anew", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  await confirmedThenCancelled(ed, root, sap);
+  fs.writeFileSync(webapp(root, "manifest.json"), mine(2));
+  await ed.run("fdm.retry", { label: "", root });
+  a.ok(warned(ed, 2));
+  ed.answers.push("Continue");
+  await ed.run("fdm.keepAllLocal");
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages.at(-1)));
+  a.ok(ed.messages.some((m) => /^Overwrite 2 files that/.test(m.text)));
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT manifest.json", "PUT Component-preload.js"]);
+  a.match(sap.files.get("manifest.json").bytes.toString(), /"mine": 2/);
+});
+
+test("live transport: a blocked Continue Deployment creates and asks no transport request", async (t) => {
+  const { ed, root, sap, seen, created } = await setup(t, "ZDEMO");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    "$(add) Create new transport request…",
+    "ZAPP: test",
+    "Continue",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  const { key } = require("../out/core");
+  const k = key(history(ed)[0].target, root);
+  await ed.ctx.workspaceState.update(k, undefined);
+  await confirmedThenCancelled(ed, root, sap);
+  sap.external("manifest.json", Buffer.from('{"theirs":2}'));
+  seen.length = 0;
+  await ed.run("fdm.retry", { label: "", root });
+  a.deepEqual(ed.asked, []);
+  a.deepEqual(
+    seen.filter((x) => !x.startsWith("GET ")),
+    ["POST /sap/bc/adt/cts/transportchecks"],
+    "only the read-only check of planning",
+  );
+  a.deepEqual(created, ["D01K900100"]);
+  a.ok(warned(ed, 1));
 });

@@ -1462,3 +1462,123 @@ test("status: another unfinished target is named beside the current one", async 
   a.equal(app(ed).journal, st.get("history")[1].id);
   a.equal(app(ed).root, root);
 });
+
+// Spec 025: a retry overwrites only what the user confirmed.
+const CHANGED = (n) =>
+  n +
+  (n === 1 ? " file" : " files") +
+  " you confirmed to overwrite changed since that confirmation, on SAP or in your project. Nothing was uploaded. Review Changes to Deploy, then choose Full to overwrite " +
+  (n === 1 ? "it." : "them.");
+const warned = (ed, n) => ed.messages.some((m) => m.text === CHANGED(n));
+const onSap = (st, o, k = remoteKey) => st.update(k, { ...st.get(k), ...o });
+/** No baseline; a Full confirmed to overwrite two files, cancelled after one. */
+async function overwriting() {
+  const x = await setup();
+  await onSap(x.st, { "manifest.json": "teammate-m" });
+  await cancelFull(x.ed, x.root);
+  const h = x.st.get("history")[0];
+  a.equal(h.result, "Cancelled");
+  a.deepEqual(h.completed, ["Component.js"]);
+  x.ed.messages.length = x.ed.asked.length = 0;
+  return {
+    ...x,
+    h,
+    retry: () => x.ed.run("fdm.retry", { label: "", root: x.root }),
+  };
+}
+const OVER = "Overwrite 1 file that changed on simulated SAP?";
+
+test("a Continue Deployment without a baseline is blocked when SAP changed a confirmed file again", async () => {
+  const { ed, st, h, retry } = await overwriting();
+  a.equal(h.approved["manifest.json"].before, "teammate-m");
+  await onSap(st, { "manifest.json": "teammate-m2" });
+  await retry();
+  a.deepEqual(ed.asked, []);
+  a.equal(st.get(remoteKey)["manifest.json"], "teammate-m2");
+  a.ok(warned(ed, 1));
+});
+
+test("a Continue Deployment without a baseline asks again to overwrite a confirmed file SAP still holds", async () => {
+  const { ed, st, retry } = await overwriting();
+  ed.answers.push("Continue");
+  await retry();
+  a.equal(ed.answers.length, 0);
+  a.ok(ed.messages.some((m) => m.text === OVER));
+  const h = st.get("history")[0];
+  a.equal(h.result, "Verified");
+  a.deepEqual(h.completed, ["manifest.json", "Component-preload.js"]);
+});
+
+test("a blocked Continue Deployment in Simulation creates no simulated request", async () => {
+  const { ed, root, st } = await setup();
+  await st.update("catalog", [
+    { label: "ZTR", description: "Transport app", pkg: "ZFIORI" },
+  ]);
+  const k = "remote" + key({ system: "SIM", client: "000", bsp: "ZTR" });
+  const { files } = await prepare(root, "webapp");
+  const remote = {};
+  for (const [n, b] of files) remote[n] = digest(b);
+  await st.update(k, { ...remote, "manifest.json": "teammate-m" });
+  ed.cancel.after = 2;
+  ed.answers.push("Simulation", 0, "ZFIORI", "ZTR", "Full");
+  ed.answers.push("Create simulated request", "Demo", "Continue", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  ed.cancel.after = undefined;
+  a.equal(st.get("history")[0].result, "Cancelled");
+  a.equal(st.get("requests").length, 1);
+  await onSap(st, { "manifest.json": "teammate-m2" }, k);
+  ed.messages.length = ed.asked.length = 0;
+  await ed.run("fdm.retry", { label: "", root });
+  a.deepEqual(ed.asked, []);
+  a.equal(st.get("requests").length, 1);
+  a.ok(warned(ed, 1));
+});
+
+test("an entry from 0.3.4 with only overwrites blocks Continue Deployment", async () => {
+  const { ed, st, retry } = await overwriting();
+  const [{ approved, ...e }, ...rest] = st.get("history");
+  a.ok(approved);
+  await st.update("history", [
+    { ...e, overwrites: { "manifest.json": "teammate-m" } },
+    ...rest,
+  ]);
+  await retry();
+  a.deepEqual(ed.asked, []);
+  a.equal(st.get(remoteKey)["manifest.json"], "teammate-m");
+  a.ok(warned(ed, 1));
+});
+
+for (const [name, now, blocked] of [
+  [
+    "a second retry keeps the approvals of the run it continues",
+    "teammate-3",
+    true,
+  ],
+  [
+    "a second retry asks again for a file restored to the approved value",
+    "teammate-1",
+    false,
+  ],
+])
+  test(name, async () => {
+    const { ed, st, retry } = await overwriting();
+    ed.cancel.after = 2;
+    ed.answers.push("Continue");
+    await retry();
+    ed.cancel.after = undefined;
+    const [second, one] = st.get("history");
+    a.deepEqual(second.completed, ["manifest.json"]);
+    a.deepEqual(second.approved, one.approved);
+    await onSap(st, { "Component.js": now });
+    ed.messages.length = ed.asked.length = 0;
+    if (!blocked) ed.answers.push("Continue");
+    await retry();
+    a.equal(ed.answers.length, 0);
+    if (blocked) {
+      a.deepEqual(ed.asked, []);
+      a.ok(warned(ed, 1));
+    } else {
+      a.ok(ed.messages.some((m) => m.text === OVER));
+      a.equal(st.get("history")[0].result, "Verified");
+    }
+  });

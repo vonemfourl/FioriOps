@@ -586,6 +586,33 @@ export function cancelRows(
   ];
 }
 
+/** Why a blocked run uploads nothing; files confirmed to overwrite first. */
+export function blockedText(
+  p: Pick<Plan, "conflicts" | "needsFull">,
+  approved: readonly string[],
+  bsp: string,
+) {
+  const all = p.conflicts.length,
+    again = p.conflicts.filter((n) => approved.includes(n)).length,
+    others = all - again;
+  const since = " changed on SAP since your last deployment";
+  const next =
+    ". Nothing was uploaded. Review Changes to Deploy, then choose Full to overwrite ";
+  if (again)
+    return (
+      plural(again, "file") +
+      " you confirmed to overwrite changed since that confirmation, on SAP or in your project" +
+      (others ? ", and " + plural(others, "other file") + since : "") +
+      next +
+      (all === 1 ? "it." : "them.")
+    );
+  return all && !p.needsFull
+    ? plural(all, "file") + since + next + "them."
+    : "Nothing was uploaded: " +
+        bsp +
+        " has no deployment record here. Choose Full, or Use SAP Version as Baseline.";
+}
+
 /** The one builder of a Continue Deployment row. */
 export const continueRow = (
   root: string,

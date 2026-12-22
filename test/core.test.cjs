@@ -668,14 +668,13 @@ test("a teammate's preload is no conflict once their source changes are in the p
   a.deepEqual(q.upload, []);
 });
 
-test("confirmed(): only what is still on SAP as it was confirmed leaves the conflicts", () => {
+test("confirmed(): every confirmed file is planned against the value given for it", () => {
   const { confirmed } = require("../out/core");
   const { digests } = require("../out/build");
   const mine = digests(small);
   const base = { index: { a: "old", b: "old", [preload]: "old" }, build: "b1" };
   const asked = { a: "x", b: null, [preload]: "z" };
-  const p = (remote) =>
-    plan(small, "b1", remote, confirmed(base, asked, remote));
+  const p = (remote) => plan(small, "b1", remote, confirmed(base, asked));
   const same = p({ a: "x", [preload]: "z" });
   a.deepEqual(same.conflicts, []);
   a.deepEqual(same.upload, ["a", "b", preload]);
@@ -685,3 +684,151 @@ test("confirmed(): only what is still on SAP as it was confirmed leaves the conf
   a.deepEqual(again.conflicts, ["a", "b"]);
   a.deepEqual(base.index, { a: "old", b: "old", [preload]: "old" });
 });
+
+// Spec 025: SAP held B at the last deployment and X when the user confirmed
+// to overwrite it with L. What a retry may still do, by what SAP and the
+// project hold now.
+{
+  const { digest, digests } = require("../out/build");
+  const core = require("../out/core");
+  const h = (s) => digest(Buffer.from(s));
+  const P = preload;
+  const project = (o) =>
+    new Map(Object.entries(o).map(([n, s]) => [n, Buffer.from(s)]));
+  const files = project({ "A.js": "L", [P]: "PL" });
+  const base = { index: { "A.js": h("B"), [P]: h("P0") }, build: "b1" };
+  const approved = { "A.js": { before: h("X"), intended: h("L") } };
+  const D = { "D.js": { before: h("X"), intended: null } };
+  const withD = { ...base, index: { ...base.index, "D.js": h("B") } };
+  const legacy = () => core.approvals({ overwrites: { "A.js": h("X") } });
+  const none = project({ [P]: "PL" });
+  const rows = [
+    // name, remote, what the plan must hold, { a: approvals, f: files, b: base }
+    [
+      "SAP still holds X: uploaded",
+      { "A.js": "X" },
+      { up: true, over: ["A.js"] },
+    ],
+    [
+      "a colleague restored B: blocks",
+      { "A.js": "B" },
+      { conflicts: ["A.js"] },
+    ],
+    ["SAP holds Y: blocks", { "A.js": "Y" }, { conflicts: ["A.js"] }],
+    ["SAP holds L: already written", { "A.js": "L" }, { up: false, over: [] }],
+    ["deleted on SAP: blocks", {}, { conflicts: ["A.js"] }],
+    [
+      "confirmed as absent, now present: blocks",
+      { "A.js": "B" },
+      { conflicts: ["A.js"] },
+      {
+        a: () => ({ "A.js": { before: null, intended: h("L") } }),
+        b: { index: { [P]: h("P0") }, build: "b1" },
+      },
+    ],
+    [
+      "changed in the project since: blocks",
+      { "A.js": "X" },
+      { conflicts: ["A.js"] },
+      { f: project({ "A.js": "L2", [P]: "PL" }) },
+    ],
+    [
+      "changed in the project, and SAP holds the same: no block",
+      { "A.js": "L2" },
+      { up: false },
+      { f: project({ "A.js": "L2", [P]: "PL" }) },
+    ],
+    [
+      "removed from the project, SAP holds X: stays on SAP",
+      { "A.js": "X" },
+      { deleted: ["A.js"] },
+      { f: none },
+    ],
+    [
+      "removed from the project, SAP holds Y: blocks",
+      { "A.js": "Y" },
+      { conflicts: ["A.js"] },
+      { f: none },
+    ],
+    [
+      "confirmed though not in the project: no block",
+      { "A.js": "B", "D.js": "X" },
+      { up: true, deleted: ["D.js"] },
+      { a: () => D, b: withD },
+    ],
+    [
+      "confirmed though not in the project, changed again: blocks",
+      { "A.js": "B", "D.js": "Y" },
+      { conflicts: ["D.js"] },
+      { a: () => D, b: withD },
+    ],
+    [
+      "an entry of 0.3.4: blocks",
+      { "A.js": "X" },
+      { conflicts: ["A.js"] },
+      { a: legacy },
+    ],
+    [
+      "an entry of 0.3.4, already written: skipped",
+      { "A.js": "L" },
+      { up: false },
+      { a: legacy },
+    ],
+    [
+      "a confirmed preload changed again: never replaced",
+      { "A.js": "L", [P]: "PY" },
+      { conflicts: [P] },
+      {
+        a: () => ({ ...approved, [P]: { before: h("PX"), intended: h("PL") } }),
+      },
+    ],
+    [
+      "a confirmed preload SAP already holds: no overwrite",
+      { "A.js": "B", "C.js": "C1", [P]: "PL" },
+      { up: true, over: [] },
+      {
+        a: () => ({ [P]: { before: h("PX"), intended: h("PL") } }),
+        f: project({ "A.js": "L", "C.js": "C2", [P]: "PL" }),
+        b: { ...base, index: { ...base.index, "C.js": h("C1") } },
+      },
+    ],
+  ];
+  for (const [
+    name,
+    on,
+    want,
+    { a: ap = () => approved, f = files, b = base } = {},
+  ] of rows)
+    test("retry consent: " + name, () => {
+      const remote = { [P]: h("P0") };
+      for (const [n, s] of Object.entries(on)) remote[n] = h(s);
+      const asked = ap();
+      const p = plan(
+        f,
+        "b1",
+        remote,
+        core.confirmed(b, core.consent(asked, digests(f))),
+        false,
+        Object.keys(asked),
+      );
+      a.deepEqual(p.conflicts, want.conflicts ?? []);
+      a.deepEqual(p.replaced, []);
+      if (want.conflicts) a.ok(!p.upload.includes(want.conflicts[0]));
+      if (want.up !== undefined) a.equal(p.upload.includes("A.js"), want.up);
+      if (want.deleted) a.deepEqual(p.deleted, want.deleted);
+      if (want.over) a.deepEqual(core.approvedUploads(p, asked), want.over);
+    });
+
+  test("approvals(): legacy overwrites, malformed fields, approved first", () => {
+    const { approvals } = core;
+    a.deepEqual(approvals({ overwrites: { a: "x", b: null } }), {
+      a: { before: "x", intended: null },
+      b: { before: null, intended: null },
+    });
+    const approved = { a: { before: 1, intended: "y" } };
+    const read = { a: { before: null, intended: "y" } };
+    a.deepEqual(approvals({ approved }), read);
+    a.deepEqual(approvals({ approved, overwrites: { b: "x" } }), read);
+    a.deepEqual(approvals({}), {});
+  });
+}

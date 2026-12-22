@@ -354,3 +354,33 @@ test("recent packages: eight kept, the newest first, the ninth dropped", () => {
     dropped: ["Z8"],
   });
 });
+
+test("blockedText: confirmed files, other conflicts, no record", () => {
+  const text = (conflicts, approved, needsFull = false) =>
+    f.blockedText({ conflicts, needsFull }, approved, "ZAPP");
+  const SINCE =
+    " you confirmed to overwrite changed since that confirmation, on SAP or in your project";
+  const END =
+    " Nothing was uploaded. Review Changes to Deploy, then choose Full to overwrite ";
+  a.equal(text(["a"], ["a"]), "1 file" + SINCE + "." + END + "it.");
+  a.equal(
+    text(["a", "b"], ["a", "b"]),
+    "2 files" + SINCE + "." + END + "them.",
+  );
+  a.equal(
+    text(["a", "b", "c"], ["a"]),
+    "1 file" +
+      SINCE +
+      ", and 2 other files changed on SAP since your last deployment." +
+      END +
+      "them.",
+  );
+  a.equal(
+    text(["b", "c"], []),
+    "2 files changed on SAP since your last deployment." + END + "them.",
+  );
+  a.equal(
+    text([], [], true),
+    "Nothing was uploaded: ZAPP has no deployment record here. Choose Full, or Use SAP Version as Baseline.",
+  );
+});

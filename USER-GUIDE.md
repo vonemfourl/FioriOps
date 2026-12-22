@@ -163,11 +163,11 @@ Select **Cancel** in the progress notification.
 
 Files that were already uploaded stay on SAP. Because `Component-preload.js` is uploaded last, the application can keep running the previous version until you finish.
 
-To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment**. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files. If you had confirmed to overwrite files that changed on SAP, it continues with them, unless one was changed on SAP again: that file is then a conflict.
+To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment**. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files. If you had confirmed to overwrite files that changed on SAP, it continues with them only while SAP still holds the version you saw and your file is still the one you confirmed. If either changed (even back to the version it had before) and SAP does not already hold your file, nothing is uploaded: choose **Keep Local Version (Overwrite SAP)** on the file and continue, or run **Full** to confirm again.
 
 Each **Continue Deployment** button continues the run it belongs to. If a later deployment of the same application and target finished or replaced that run, the button says so and sends nothing. **Retry Interrupted Deployment** asks which run to continue when there is more than one. While a deployment is unfinished, a preview or deployment plan of its target starts with its **Continue Deployment** row. **Use SAP Version as Baseline** also ends it, when SAP holds the same files as your project.
 
-If no deployment to this application has finished before, continuing overwrites every file that differs on SAP. Review the files under **Upload** first.
+If no deployment to this application has finished before, continuing overwrites every file that differs on SAP. Review the files under **Upload** first. Files you confirmed to overwrite are checked as above.
 
 ## Open the deployed application
 

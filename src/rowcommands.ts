@@ -1,8 +1,8 @@
 // The commands of a row in Changes to Deploy: compare with SAP, open the
 // local file, pull from SAP, keep local version. Headless: the editor is reached through Ui.
 import { readFile } from "node:fs/promises";
-import { digest, ensure, preload, snapshot } from "./build";
-import { Base, Index, Simulator } from "./core";
+import { digest, digests, ensure, preload, snapshot } from "./build";
+import { Base, Index, Simulator, approvals, approvedNow } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import { appName, planRows, plural, Row } from "./flow";
 import { printable } from "./names";
@@ -16,10 +16,10 @@ import {
   toolConflicts,
   write,
 } from "./pull";
-import { Ctx, forgetPreview, Preview } from "./deployment";
+import { Ctx, forgetPreview, history, Preview } from "./deployment";
 import { APP_DIRS } from "./filestore";
 import { localTarget } from "./local";
-import { setEvidence, setLocal, withOpen } from "./status";
+import { openRun, setEvidence, setLocal, withOpen } from "./status";
 import type { ByteReader } from "./filestore";
 import { confirm } from "./ui";
 
@@ -420,6 +420,26 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     );
 }
 /**
+ * An unfinished run keeps what the user confirmed to overwrite. Keeping the
+ * local version of such a file confirms it anew, for the versions compared
+ * now; otherwise Continue Deployment would stop at it again.
+ */
+async function reapprove(c: Ctx, pv: Preview, names: string[]) {
+  const open = openRun(c, pv.root, await c.canonical(pv.root))?.entry;
+  if (!open) return;
+  const old = approvals(open);
+  const again = names.filter((n) => Object.hasOwn(old, n));
+  if (!again.length) return;
+  const approved = {
+    ...old,
+    ...approvedNow(again, pv.index, digests(pv.files)),
+  };
+  await c.state.update(
+    "history",
+    history(c).map((h) => (h.id === open.id ? { ...h, approved } : h)),
+  );
+}
+/**
  * Mark one conflicting file, or all conflicting source files, as resolved in
  * favour of the local version: records SAP's current digest in the baseline
  * so the next deployment uploads the local version (still behind confirmation
@@ -467,6 +487,7 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
         : { ...base, index },
     );
   }
+  await reapprove(c, pv, resolvedPreload ? [...names, preload] : names);
   const done = new Set(names);
   pv.conflicts = pv.conflicts.filter(
     (x) => !done.has(x) && !(resolvedPreload && x === preload),

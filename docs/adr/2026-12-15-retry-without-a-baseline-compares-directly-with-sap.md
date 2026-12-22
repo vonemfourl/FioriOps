@@ -18,3 +18,5 @@
 
 - **Keep the empty baseline.** Continue Deployment would not work for a Full run on an existing BSP without a baseline.
 - **Store the remote index the unfinished run saw in the history entry and use it as the baseline.** It would detect changes made on SAP between the cancel and the retry, but it puts an index of every remote file into the workspace history. It can be added later if the direct comparison proves too permissive.
+
+Amended by `2026-12-17-retry-consent-per-file.md`: files the user confirmed to overwrite are checked against that approval, also without a baseline.

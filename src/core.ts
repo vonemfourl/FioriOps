@@ -59,6 +59,8 @@ export function plan(
   remote: Index,
   base?: Base,
   full = false,
+  /** Files confirmed to overwrite: an approved preload is never replaced. */
+  approved: readonly string[] = [],
 ) {
   const index = digests(files),
     old = new Map(Object.entries(base?.index ?? {})),
@@ -100,6 +102,7 @@ export function plan(
   const replaced: string[] = [];
   if (
     !full &&
+    !approved.includes(preload) &&
     conflicts.length === 1 &&
     conflicts[0] === preload &&
     ((base?.preload && current.get(preload) === base.preload) ||
@@ -142,21 +145,74 @@ export function plan(
 }
 /** SAP's digests of files confirmed to be overwritten; null: not on SAP. */
 export type Overwrites = Record<string, string | null>;
-/** Those of `asked` that SAP still holds as they were confirmed. */
-export const unchangedSince = (asked: Overwrites, remote: Index) =>
+/**
+ * Per file the user confirmed to overwrite: SAP's digest then (null: absent)
+ * and the one to write (null: not in the project).
+ */
+export type Approved = Record<
+  string,
+  { before: string | null; intended: string | null }
+>;
+/** The approvals of a history entry; up to 0.3.6 it held SAP's digests only. */
+export function approvals(e: {
+  approved?: Approved;
+  overwrites?: Overwrites;
+}): Approved {
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return Object.fromEntries(
+    e.approved
+      ? Object.entries(e.approved).map(([n, x]) => [
+          n,
+          { before: text(x?.before), intended: text(x?.intended) },
+        ])
+      : Object.entries(e.overwrites ?? {}).map(([n, h]) => [
+          n,
+          { before: text(h), intended: null },
+        ]),
+  );
+}
+const held = (index: Index, n: string) =>
+  Object.hasOwn(index, n) ? index[n] : null;
+/** The approval to overwrite `names` as SAP and the project hold them now. */
+export const approvedNow = (
+  names: readonly string[],
+  remote: Index,
+  local: Index,
+): Approved =>
   Object.fromEntries(
-    Object.entries(asked).filter(
-      ([n, h]) => (Object.hasOwn(remote, n) ? remote[n] : null) === h,
-    ),
+    names.map((n) => [
+      n,
+      { before: held(remote, n), intended: held(local, n) },
+    ]),
+  );
+/**
+ * What a retry plans each approved file against: SAP's version at the
+ * approval, or the project's file once that changed. Any other version on
+ * SAP is then a conflict.
+ */
+export const consent = (approved: Approved, local: Index): Overwrites =>
+  Object.fromEntries(
+    Object.entries(approved).map(([n, x]) => {
+      const l = held(local, n);
+      return [n, l !== null && l !== x.intended ? l : x.before];
+    }),
+  );
+/** The approved files this plan uploads over the version approved then. */
+export const approvedUploads = (
+  p: { upload: readonly string[]; remote: Index },
+  approved: Approved,
+) =>
+  Object.keys(approved).filter(
+    (n) => p.upload.includes(n) && held(p.remote, n) === approved[n].before,
   );
 /**
  * The baseline for continuing a deployment whose overwriting was confirmed:
- * a file SAP still holds as it was then is no conflict. One changed again
- * since is.
+ * every confirmed file is compared with the value given for it, so any
+ * change since is a conflict.
  */
-export function confirmed(base: Base, asked: Overwrites, remote: Index): Base {
+export function confirmed(base: Base, asked: Overwrites): Base {
   const index = new Map(Object.entries(base.index));
-  for (const [n, h] of Object.entries(unchangedSince(asked, remote)))
+  for (const [n, h] of Object.entries(asked))
     if (h === null) index.delete(n);
     else index.set(n, h);
   return { ...base, index: Object.fromEntries(index) };
