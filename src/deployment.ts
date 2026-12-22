@@ -1282,9 +1282,9 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   if (blocked) {
     ui.notify(
       "warn",
-      whyNot(evidenceOf(y))
-        ? blockedText(p, Object.keys(y.approved), bsp) + unbundledNote(p)
-        : ONLY_PRELOAD,
+      blockedText(p, Object.keys(y.approved), bsp) +
+        unbundledNote(p) +
+        (whyNot(evidenceOf(y)) ? "" : ONLY_PRELOAD),
     );
     return;
   }
