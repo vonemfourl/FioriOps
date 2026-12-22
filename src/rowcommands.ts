@@ -1,7 +1,16 @@
 // The commands of a row in Changes to Deploy: compare with SAP, open the
 // local file, pull from SAP, keep local version. Headless: the editor is reached through Ui.
 import { readFile } from "node:fs/promises";
-import { digest, digests, ensure, preload, snapshot } from "./build";
+import { join } from "node:path";
+import {
+  type Files,
+  Shown,
+  digest,
+  digests,
+  ensure,
+  preload,
+  snapshot,
+} from "./build";
 import { Base, Index, Simulator, approvals, approvedNow } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import { appName, keepable, planRows, plural, Row } from "./flow";
@@ -19,15 +28,8 @@ import {
 } from "./pull";
 import { Ctx, forgetPreview, history, Preview } from "./deployment";
 import { APP_DIRS } from "./filestore";
-import { localTarget } from "./local";
-import {
-  baseAt,
-  folderSeen,
-  openRun,
-  setEvidence,
-  setLocal,
-  withOpen,
-} from "./status";
+import { adoptFiles, localTarget, noteEvidence, planOf } from "./local";
+import { baseAt, folderSeen, openRun, setLocal, withOpen } from "./status";
 import type { ByteReader } from "./filestore";
 import { confirm } from "./ui";
 
@@ -207,7 +209,7 @@ export async function openLocal(c: Ctx, r?: Row) {
  * Whether an editor holds unsaved changes of a file, or edited it since
  * this call: its version then differs from the one seen here.
  */
-function editing(c: Ctx, items: Pulled[]) {
+function editing(c: Ctx, items: { file: string }[]) {
   const seen = new Map(
     items.map((i) => [i.file, c.ui.document(i.file)?.version]),
   );
@@ -278,32 +280,15 @@ async function advance(
 async function redraw(c: Ctx, pv: Preview, headline: string) {
   const p = pv.plan;
   p.bytes = p.upload.reduce((s, n) => s + (pv.files.get(n)?.length ?? 0), 0);
-  const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
-  const { rows } = planRows({
-    root: pv.root,
-    source: pv.source,
-    files: pv.files,
-    remote: pv.index,
-    plan: p,
-    mode: pv.mode,
-    where: pv.where,
-    fresh: pv.fresh,
-    blocked,
-    sim: Boolean(pv.sim),
-    stale: headline,
-    review: "",
-    open: (f) => c.ui.file(f),
-  });
+  const { rows } = planRows({ ...planOf(c, pv), stale: headline, review: "" });
   const canon = await c.canonical(pv.root);
   c.ui.changes(withOpen(c, pv.root, canon, rows));
   // SAP was not read again; other local edits stay marked as they are.
   const local = c.status.get(pv.status)?.local;
-  setEvidence(c.status, pv.status, {
-    pending: p.upload.length,
-    conflicts: p.full ? 0 : p.conflicts.length,
-  });
+  noteEvidence(c, pv);
   if (local) setLocal(c.status, pv.status, local);
-  c.planned = { root: pv.root, rows };
+  pv.drawn = new Map(pv.files);
+  c.planned = { root: pv.root, rows, local };
 }
 /** Updates the in-memory preview after files were pulled from SAP. */
 function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
@@ -461,6 +446,47 @@ async function reapprove(c: Ctx, pv: Preview, names: string[]) {
   );
 }
 /**
+ * The project's own versions of `names`: refused while an editor holds
+ * unsaved changes of one. The returned function reads them again after the
+ * question and refuses one that was edited or saved meanwhile.
+ */
+async function ownVersions(c: Ctx, pv: Preview, names: string[]) {
+  const read = () =>
+    snapshot(pv.root).then(
+      (x) => x.files,
+      () => {
+        throw new Shown(
+          "Your local files cannot be read. Preview to see why; nothing was settled.",
+        );
+      },
+    );
+  const items = names.map((name) => ({
+    name,
+    file: join(pv.root, "webapp", ...name.split("/")),
+  }));
+  const busy = editing(c, items);
+  const dirty = items.find((i) => busy(i.file) === "unsaved");
+  ensure(
+    !dirty,
+    "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
+  );
+  const before = await read();
+  return async () => {
+    const now = await read();
+    const raw = (f: Files, n: string) => f.get(n)?.toString("latin1");
+    const other = items.find(
+      (i) => busy(i.file) || raw(before, i.name) !== raw(now, i.name),
+    );
+    ensure(
+      !other,
+      "Local files changed since the confirmation: webapp/" +
+        printable(other?.name ?? "") +
+        ". Nothing was settled: review the file and try again.",
+    );
+    return now;
+  };
+}
+/**
  * Mark one conflicting file, or all conflicting source files, as resolved in
  * favour of the local version: records SAP's current digest in the baseline
  * so the next deployment uploads the local version (still behind confirmation
@@ -482,6 +508,9 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
     ui.notify("warn", "Run Preview again to resolve conflicts.");
     return;
   }
+  // Build files have no local version of their own to look at.
+  const kept =
+    pv.source === "dist" ? undefined : await ownVersions(c, pv, names);
   if (all)
     await confirm(
       ui,
@@ -494,6 +523,12 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
         (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
     );
   if (c.preview !== pv) return outdated(c);
+  if (kept) {
+    // The bytes on disk are what is kept, not those of the preview.
+    const files = await kept();
+    if (c.preview !== pv) return outdated(c);
+    adoptFiles(pv, files);
+  }
   const base = baseAt(c, pv.base, pv.folder ?? "");
   const open = pv.conflicts.filter((x) => !names.includes(x));
   const resolvedPreload = open.length === 1 && open[0] === preload;

@@ -30,9 +30,40 @@
   ],
   "tree": [
     {
-      "label": "The deployment plan changed",
-      "description": "preview again",
+      "label": "Deploy 2 files to Simulation",
+      "description": "nothing is sent to SAP · ZREVIEW on simulation · $TMP · source files",
+      "command": "fdm.deploy"
+    },
+    {
+      "label": "Preview on SAP",
+      "description": "this preview was a simulation · choose a system",
       "command": "fdm.preview"
+    },
+    {
+      "label": "Upload (2)",
+      "description": "603 B",
+      "children": [
+        {
+          "label": "Component.js",
+          "description": "changed",
+          "command": "fdm.diff"
+        },
+        {
+          "label": "Component-preload.js",
+          "description": "generated"
+        }
+      ]
+    },
+    {
+      "label": "Unchanged (1)",
+      "description": "",
+      "children": [
+        {
+          "label": "manifest.json",
+          "description": "",
+          "command": "vscode.open"
+        }
+      ]
     }
   ],
   "sap": []

@@ -70,7 +70,7 @@ Each application in **Applications** shows one status, the first of these that a
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 
 - After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
-- After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
+- After a preview, the first row says the preview is out of date and offers **Preview** again; its files are listed again for your edits, each once, and conflicts keep **Pull from SAP** and **Keep Local Version**. SAP is not read again until you click **Preview**, so there is no **Deploy** button until then. Undo your edits and the preview, with its **Deploy** button, comes back.
 - After a cancelled or interrupted deployment, **Continue Deployment** stays first; it continues with your current files.
 - For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.
 - Before the first deployment from this workspace, the row only says that local files changed: run a preview to compare with SAP.
@@ -200,10 +200,10 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 
 - **Pull File from SAP** is on the rows under **Conflicts** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application.
 - **Pull All Conflicting Files from SAP** is on the **Conflicts** group.
-- **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
+- **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment. Save the file first: what is on disk is kept, and a file edited or saved while the question is open is not settled.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 
-A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
+A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards the view is updated without a new preview; click **Preview Again** to build and compare again. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
 
 Good to know:
 

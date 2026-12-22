@@ -781,3 +781,140 @@ test("a baseline of another SAP folder says nothing after a reload", async (t) =
   a.match(ed.rows()[0].description, /preview to compare with SAP/);
   a.ok(!/\d local file/.test(ed.rows("fdm0")[0].description));
 });
+
+/** Component.js and manifest.json changed on SAP since the deployment. */
+function theirs(sap) {
+  for (const [n, text] of [
+    ["Component.js", "// their revision\r\n"],
+    ["manifest.json", '{"sap.app":{"id":"demo.app","title":"SAP"}}\r\n'],
+  ])
+    sap.files.set(n, {
+      ...sap.files.get(n),
+      bytes: Buffer.from(text),
+      etag: "20261218000061",
+    });
+}
+const leaves = (ed) => ed.rows().flatMap((r) => r.children ?? []);
+const rowOf = (ed, n) => leaves(ed).find((r) => r.file === n);
+
+test("a saved merge keeps every conflict actionable: one row each, Pull and Keep Local work on", async (t) => {
+  const { root, ed, api, sap, seen } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  seen.length = ed.progress.length = 0;
+  fs.appendFileSync(web("Component.js"), "\n// manual merge\n");
+  await saved(ed, api, web("Component.js"));
+  const listed = leaves(ed).filter((r) => r.file === "Component.js");
+  a.equal(listed.length, 1, JSON.stringify(ed.rows()));
+  a.match(listed[0].context, / conflict pull$/);
+  a.match(rowOf(ed, "manifest.json").context, / pull$/);
+  a.match(ed.rows()[0].description, /out of date/);
+  a.ok(!ed.rows().some((r) => r.command === "fdm.deploy"));
+  a.deepEqual(seen, []);
+  a.ok(!ed.progress.some((x) => /^Building /.test(x)));
+  // The other file is pulled without a new preview: one read.
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "manifest.json"));
+  await saved(ed, api, web("manifest.json"));
+  a.equal(seen.length, 1, seen.join("\n"));
+  a.match(fs.readFileSync(web("Component.js"), "utf8"), /manual merge/);
+  a.deepEqual(
+    leaves(ed)
+      .filter((r) => r.file === "Component.js")
+      .map((r) => / conflict/.test(r.context)),
+    [true],
+  );
+  a.ok(!/ pull$/.test(rowOf(ed, "manifest.json")?.context ?? ""));
+  // Edited once more, not yet seen by the watcher: the bytes on disk count.
+  fs.appendFileSync(web("Component.js"), "// last touch\n");
+  await ed.run("fdm.keepLocal", rowOf(ed, "Component.js"));
+  a.deepEqual(inGroup(ed, /^Conflicts/), []);
+  await saved(ed, api, web("Component.js"));
+  a.deepEqual(inGroup(ed, /^Conflicts/), [], "the watcher keeps it settled");
+  await ed.run("fdm.preview", { label: "", root });
+  const go = ed.rows().find((r) => r.command === "fdm.deploy");
+  a.ok(go, JSON.stringify(ed.rows()));
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run(go.command, ...go.args);
+  a.deepEqual(sap.log, ["PUT Component.js", "PUT Component-preload.js"]);
+  a.match(sap.files.get("Component.js").bytes.toString(), /last touch/);
+});
+
+test("a merge that equals SAP's version is no conflict any more; its undo brings the preview back", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const before = JSON.stringify(ed.rows()),
+    was = fs.readFileSync(file);
+  fs.writeFileSync(file, "// their revision\n");
+  await saved(ed, api, file);
+  a.ok(!inGroup(ed, /^Conflicts/).includes("Component.js"));
+  a.ok(inGroup(ed, /^Unchanged/).includes("Component.js"));
+  a.match(rowOf(ed, "manifest.json").context, / pull$/);
+  fs.writeFileSync(file, was);
+  await saved(ed, api, file);
+  a.equal(JSON.stringify(ed.rows()), before);
+});
+
+test("Keep Local Version refuses unsaved editors and a save during the question", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js");
+  theirs(sap);
+  fs.appendFileSync(file, "\n// mine\n");
+  fs.appendFileSync(path.join(root, "webapp", "manifest.json"), "\n\n");
+  await ed.run("fdm.preview", { label: "", root });
+  const st = ed.ctx.workspaceState;
+  const k = key(st.get("history")[0].target, root),
+    base = JSON.stringify(st.get(k));
+  const group = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  const doc = { uri: Uri.file(file), isDirty: true, version: 1 };
+  ed.vscode.workspace.textDocuments.push(doc);
+  await ed.run("fdm.keepAllLocal", group);
+  a.ok(ed.messages.some((m) => /^Save or revert your changes/.test(m.text)));
+  doc.isDirty = false;
+  ed.answers.push(() => {
+    fs.appendFileSync(file, "// during\n");
+    return "Continue";
+  });
+  await ed.run("fdm.keepAllLocal", group);
+  a.ok(
+    ed.messages.some((m) =>
+      /^Local files changed since the confirmation: webapp\/Component\.js/.test(
+        m.text,
+      ),
+    ),
+    JSON.stringify(ed.messages.map((m) => m.text)),
+  );
+  a.equal(JSON.stringify(st.get(k)), base, "nothing was settled");
+  a.ok(inGroup(ed, /^Conflicts/).includes("Component.js"));
+});
+
+test("a manifest that cannot be read keeps the comparison, without its actions", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "manifest.json");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  fs.writeFileSync(file, "{ half a merge");
+  await saved(ed, api, file);
+  a.match(ed.rows()[0].description, /^preview to see what can be deployed/);
+  a.deepEqual(inGroup(ed, /^Conflicts/).includes("Component.js"), true);
+  a.ok(!JSON.stringify(ed.rows()).match(/"context":"[^"]*(pull|conflict)/));
+});
+
+test("the Deploy button of an earlier preview's message leaves the comparison on screen", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// v2\n");
+  await ed.run("fdm.preview", { label: "", root });
+  const old = ed.messages.find((m) => /^Ready to deploy/.test(m.text));
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const rows = JSON.stringify(ed.rows());
+  sap.log.length = 0;
+  await ed.click(old, old.buttons[0]);
+  a.ok(ed.messages.some((m) => /^The deployment plan changed/.test(m.text)));
+  a.equal(JSON.stringify(ed.rows()), rows);
+  a.ok(!sap.log.some((l) => /^(PUT|POST)/.test(l)));
+});

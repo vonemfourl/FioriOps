@@ -269,6 +269,7 @@ function watchEdits(
   cx: Ctx,
   views: View[],
   busy: () => boolean,
+  runs: () => number,
 ) {
   const edited = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined,
@@ -285,10 +286,11 @@ function watchEdits(
     while (edited.size && !busy()) {
       const paths = [...edited];
       edited.clear();
+      const at = runs();
       for (const root of await projects())
         if (
           paths.some((f) => inside(root, f)) &&
-          !(await localEdit(cx, root, () => !busy()))
+          !(await localEdit(cx, root, () => !busy() && at === runs()))
         ) {
           // A command started: shown at its end.
           for (const f of paths) edited.add(f);
@@ -538,7 +540,9 @@ export function activate(ctx: v.ExtensionContext) {
     g = ctx.globalState;
   const profiles = () => g.get<Profile[]>("connections", []);
   const history = () => entries(cx);
-  let busy = false;
+  let busy = false,
+    /** Commands started: work that began before one yields to it. */
+    runs = 0;
   // Comparison documents live here only: never in state, history or the log.
   const cache = new Cache();
   // What each application's latest preview showed, by real path. In memory
@@ -577,7 +581,13 @@ export function activate(ctx: v.ExtensionContext) {
     apps: new Map(),
   };
   const refresh = () => cleaned.then(() => showRows(cx, views));
-  const edits = watchEdits(ctx, cx, views, () => busy);
+  const edits = watchEdits(
+    ctx,
+    cx,
+    views,
+    () => busy,
+    () => runs,
+  );
   const run = dispatch(cx, output, refresh);
   const fail = failure(output);
   const open = (r?: Row) => openLocal(cx, r);
@@ -606,7 +616,10 @@ export function activate(ctx: v.ExtensionContext) {
           return;
         }
         const lock = locking.includes(action);
-        if (lock) busy = true;
+        if (lock) {
+          busy = true;
+          runs++;
+        }
         try {
           await action(arg);
         } catch (e) {
@@ -638,6 +651,7 @@ export function activate(ctx: v.ExtensionContext) {
           return;
         }
         busy = true;
+        runs++;
         try {
           await run(command.slice(4), arg?.root ? arg : undefined);
         } catch (e) {

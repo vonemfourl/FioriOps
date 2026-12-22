@@ -24,6 +24,7 @@ import {
 } from "./retry";
 import {
   type Facts,
+  type Local,
   forgetEvidence,
   incompleteText,
   sawFolder,
@@ -168,7 +169,12 @@ export type Preview = {
   fresh: boolean;
   plan: Plan;
   index: Index;
+  /** The project's files as last looked at, never the built bundle's own map. */
   files: Files;
+  /** Those the rows in `planned` were drawn from. */
+  drawn: Files;
+  /** The plan for other files or a resolved conflict, against the same read of SAP. */
+  replan(files: Files, index: Index): Plan;
   /** Workspace state key of the baseline for this target and application. */
   base: string;
   /** statusKey() of the plan. */
@@ -220,7 +226,7 @@ export type Ctx = {
   /** Each connection's application list, for the import picker. */
   apps: Catalogue;
   /** The rows of the preview on screen, for a local edit undone. */
-  planned?: { root: string; rows: Row[] };
+  planned?: { root: string; rows: Row[]; local?: Local };
 };
 /**
  * One run: a transport request created during it, if any, and SAP's
@@ -704,6 +710,7 @@ type ShowIn = Pick<
   | "pkg"
   | "remote"
   | "remoteIndex"
+  | "replan"
   | "repo"
   | "root"
   | "sim"
@@ -944,26 +951,37 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   const review = arg?.review ? reviews.get(canon) : undefined;
   const pin = op === "retry" ? await pinRun(c, arg, root, canon) : undefined;
   if (op === "retry" && !pin) return;
+  // The button of a message about an earlier preview: what is on screen now
+  // is newer and stays.
+  const drawn = c.planned?.root === root ? c.planned.rows : [];
+  const newer =
+    arg?.review &&
+    review?.id !== arg.review &&
+    drawn.length > 0 &&
+    !drawn.some((r) =>
+      r.args?.some((a) => (a as Row | undefined)?.review === arg.review),
+    );
   // Whatever this run shows, the rows of an earlier preview no longer apply.
-  c.planned = undefined;
+  if (!newer) c.planned = undefined;
   // Any other run of the application makes its last preview's buttons void.
   if (!arg?.review) forgetPreview(c, canon);
   const refuse = (what: string) => {
-    forgetPreview(c, canon);
+    if (!newer) forgetPreview(c, canon);
     ui.log(
       "Deploy from the preview refused: the " +
         what +
         " is not what the preview showed. Nothing was sent.",
     );
-    ui.changes([
-      {
-        label: "The deployment plan changed",
-        description: "preview again",
-        icon: "warning",
-        command: "fdm.preview",
-        args: [{ label: "", root }],
-      },
-    ]);
+    if (!newer)
+      ui.changes([
+        {
+          label: "The deployment plan changed",
+          description: "preview again",
+          icon: "warning",
+          command: "fdm.preview",
+          args: [{ label: "", root }],
+        },
+      ]);
     ui.notify("warn", STALE_PLAN, {
       label: "Preview Again",
       command: "fdm.preview",
@@ -1555,24 +1573,46 @@ async function planStage(
   );
   const folder = "folder" in repo ? (repo.folder ?? "") : "";
   if (live && !fresh) await sawFolder(x.c, k, folder);
-  const { effective, movedFrom, direct, approved, ref } = planBaseline(
-    base,
-    fresh,
-    mode,
-    folder,
-    last,
-    remoteIndex,
-    digests(bundle.files),
-  );
-  const p = plan(
+  const make = (
+    files: Files,
+    index: Index,
+    from: Base | undefined,
+    run: Entry | undefined,
+  ) => {
+    const b = planBaseline(
+      from,
+      fresh,
+      mode,
+      folder,
+      run,
+      index,
+      digests(files),
+    );
+    const p = plan(
+      files,
+      bundle.build,
+      index,
+      b.ref,
+      mode === "Full" || (fresh && !b.effective),
+      Object.keys(b.approved),
+      bundleInput(source, config),
+    );
+    return { ...b, p };
+  };
+  const { effective, movedFrom, direct, approved, p } = make(
     bundle.files,
-    bundle.build,
     remoteIndex,
-    ref,
-    mode === "Full" || (fresh && !effective),
-    Object.keys(approved),
-    bundleInput(source, config),
+    base,
+    last,
   );
+  // Baseline and approvals as they are then: Pull and Keep Local change them.
+  const replan = (files: Files, index: Index) =>
+    make(
+      files,
+      index,
+      state.get<Base>(k),
+      last && (history(x.c).find((h) => h.id === last.id) ?? last),
+    ).p;
   const now = reviewOf({
     root: canon,
     conn: live ? live.p.id : SIMULATION,
@@ -1602,6 +1642,7 @@ async function planStage(
     mode,
     switched,
     now,
+    replan,
   };
 }
 /** The mode of this run, and whether a changed source makes it a preview. */
@@ -1725,7 +1766,9 @@ function showPlan(x: ShowIn) {
     where,
     fresh,
     plan: p,
-    files: bundle.files,
+    files: new Map(bundle.files),
+    drawn: bundle.files,
+    replan: x.replan,
     base: k,
     status: x.sk,
     sim: sim ? { index: remote, bodies } : undefined,
