@@ -47,6 +47,23 @@ async function dropKeys(c: Ctx, conn: string) {
   await g.update("pkgs" + conn, undefined);
   if (g.get("active") === conn) await g.update("active", undefined);
 }
+/**
+ * Takes a connection off the list and sees that it stays off: in CI a deleted
+ * one was back a moment later, as if the editor's late notice of an earlier
+ * save had replaced the list.
+ */
+async function removed(c: Ctx, conn: string) {
+  for (let quiet = 0, i = 0; quiet < 3 && i < 20; i++) {
+    if (c.profiles().some((x) => x.id === conn)) {
+      quiet = 0;
+      await c.g.update(
+        "connections",
+        c.profiles().filter((x) => x.id !== conn),
+      );
+    } else quiet++;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 export async function manage(c: Ctx, op: string) {
   const { ui, g, secrets } = c;
   const p = op === "add" ? undefined : await choose(c);
@@ -66,10 +83,7 @@ export async function manage(c: Ctx, op: string) {
       await forget(c, p.id);
       await dropKeys(c, p.id);
       await secrets.delete(p.id);
-      return g.update(
-        "connections",
-        c.profiles().filter((x) => x.id !== p.id),
-      );
+      return removed(c, p.id);
     }
     if (action === "Reauthenticate") {
       const password = await input(ui, "SAP password", "", true);

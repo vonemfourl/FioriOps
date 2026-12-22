@@ -95,7 +95,7 @@ test("the sample is small, has stable bytes and fits the Simulator", () => {
 });
 
 test("a demo is known by its real path alone", (t) => {
-  const storage = fs.realpathSync(
+  const storage = fs.realpathSync.native(
     fs.mkdtempSync(path.join(os.tmpdir(), "fdm-place-")),
   );
   t.after(() => fs.rmSync(storage, { recursive: true, force: true }));

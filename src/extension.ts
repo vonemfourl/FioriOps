@@ -781,6 +781,10 @@ export function activate(ctx: v.ExtensionContext) {
       .then(() => showRows(cx, views))
       // Its rows also show History and the active connection.
       .then(() => transports.event.fire());
+  // A folder added to or taken from an open workspace.
+  ctx.subscriptions.push(
+    v.workspace.onDidChangeWorkspaceFolders(() => void refresh()),
+  );
   const edits = watchEdits(ctx, cx, views, () => busy.on);
   const run = dispatch(cx, output, refresh);
   const fail = failure(output);

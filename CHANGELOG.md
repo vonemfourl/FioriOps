@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A deleted connection stays deleted. Rarely it was listed again a moment later.
+- A folder added to an open workspace is listed under **Applications** at once.
 - Readiness says "not applicable" in words when no check applies, instead of a green icon alone.
 - Starting the editor no longer reads the secret storage when no common versions or recovery snapshots were ever kept.
 - **Try the Interactive Demo**: a small application with a tutorial, deployed to Simulation without an SAP system, UI5 tooling or network. **Demo: Simulate a Teammate's Change** and **Demo: Reset the Sample** belong to it.

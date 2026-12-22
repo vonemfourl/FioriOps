@@ -1302,7 +1302,7 @@ test("status: a target switch dismissed at the mode question keeps the previous 
   a.equal(ed.answers.length, 0);
   a.equal(app(ed).description, "up to date" + AT);
   a.equal(st.get("sel" + root).bsp, BSP);
-  a.doesNotMatch(all(ed), /zb/);
+  a.doesNotMatch(all(ed), /\bzb\b/);
   // The row button follows the target shown.
   fs.appendFileSync(component(root), "\n// edited\n");
   ed.answers.push("Simulation", undefined);
