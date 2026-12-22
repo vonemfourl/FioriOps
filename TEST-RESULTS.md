@@ -16,14 +16,43 @@ Apart from those reports, everything that talks to SAP (preview, deployment to `
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
 
-## Unreleased, branches 0.3.7 and 0.3.8 • 2026-12-22
+## Unreleased, branches 0.3.7 to 0.4.0 • 2026-12-22
 
-Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`) and 030 to 033 (`0.3.8`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
+Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`) and 034 to 036 (`0.4.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
 
-| Command                  | Observed                                                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------- |
-| `bash factory/checks.sh` | `0.3.7`: exit 0, 437 tests, 436 passed, 0 failed, 1 skipped (Windows-only junction test) |
-| `bash factory/checks.sh` | `0.3.8`: exit 0, 466 tests, 465 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| Command                                  | Observed                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `bash factory/checks.sh`                 | `0.3.7`: exit 0, 437 tests, 436 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `0.3.8`: exit 0, 466 tests, 465 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `0.4.0`: exit 0, 502 tests, 501 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
+
+## 0.4.0 benchmark (loopback mock) • 2026-12-22
+
+`node test/bench.cjs --delays 0,20 --files 10,100 --trials 3` at `b57fef0` and `--delays 20 --files 500 --trials 1 --no-binary` at `6f61b7a`. Linux (cloud container), Intel Xeon 2.10 GHz, Node 22.23.5, seed 1. A compiler ran at times beside the first command. **Not measured on SAP:** the mock answers after a fixed 20 ms, so the times show the number of requests and how many run at once, nothing more. Milliseconds are medians, a new session each time. The full default matrix takes hours and was not run.
+
+| Step        | Files | Reads at once | Preview | Inventory | Upload | Verification | Requests | Writes | Total |
+| ----------- | ----: | ------------: | ------: | --------: | -----: | -----------: | -------: | -----: | ----: |
+| Full        |    10 |             1 |      71 |        24 |    821 |          316 |       61 |     12 |  1294 |
+| Incremental |    10 |             1 |     357 |       315 |    126 |          315 |       56 |      2 |  1173 |
+| Unchanged   |    10 |             1 |     356 |       314 |      0 |            0 |       17 |      0 |   356 |
+| Full        |    10 |             6 |      67 |        21 |    817 |           94 |       61 |     12 |  1063 |
+| Incremental |    10 |             6 |     128 |        86 |    126 |           86 |       56 |      2 |   487 |
+| Unchanged   |    10 |             6 |     129 |        87 |      0 |            0 |       17 |      0 |   129 |
+| Full        |   100 |             1 |      69 |        21 |   6914 |         2466 |      455 |    106 |  9533 |
+| Incremental |   100 |             1 |    2512 |      2470 |    126 |         2467 |      365 |      2 |  7642 |
+| Unchanged   |   100 |             1 |    2513 |      2471 |      0 |            0 |      120 |      0 |  2513 |
+| Full        |   100 |             6 |      68 |        21 |   6916 |          464 |      455 |    106 |  7530 |
+| Incremental |   100 |             6 |     496 |       454 |    125 |          458 |      365 |      2 |  1595 |
+| Unchanged   |   100 |             6 |     500 |       457 |      0 |            0 |      120 |      0 |   500 |
+| Full        |   500 |             1 |      71 |        21 |  32950 |        11613 |     2113 |    501 | 44720 |
+| Incremental |   500 |             1 |   11622 |     11578 |    125 |        11563 |     1667 |      2 | 34948 |
+| Unchanged   |   500 |             1 |   11705 |     11661 |      0 |            0 |      554 |      0 | 11705 |
+| Full        |   500 |             6 |      73 |        21 |  32594 |         2014 |     2113 |    501 | 34764 |
+| Incremental |   500 |             6 |    2079 |      2037 |    125 |         2008 |     1667 |      2 |  6278 |
+| Unchanged   |   500 |             6 |    2081 |      2039 |      0 |            0 |      554 |      0 |  2081 |
+
+"Total" is the whole step; an Incremental step previews, deploys one changed file with its preload and verifies. Six reads at once shorten reading about 5.5 times; writes stay one at a time.
 
 ## 0.3.6 • 2026-12-18
 
