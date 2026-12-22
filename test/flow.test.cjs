@@ -397,3 +397,13 @@ test("planLog: no empty line without uploads", () => {
   const p = { conflicts: ["a"], deleted: [] };
   a.equal(f.planLog("t", "s", [], p, []), "\nt  s\n  conflict  a");
 });
+
+test("unfitReport: an application too large gets its own warning", () => {
+  const why = "application larger than FioriOps can read: x";
+  a.equal(
+    f.unfitReport([{ name: "", why }], "/w/app", "ZAPP", "x").warning,
+    "Cannot deploy: app (" +
+      why +
+      "). After a deployment FioriOps reads the whole application back, files kept on SAP included. Nothing was sent.",
+  );
+});

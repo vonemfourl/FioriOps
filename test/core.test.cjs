@@ -1008,3 +1008,96 @@ test("confirmed(): every confirmed file is planned against the value given for i
     a.equal(f.upload.length, small.size);
   });
 }
+
+// Spec 031: the application as SAP holds it after the run must be readable.
+{
+  const { unfit, storedSize, Simulator } = require("../out/core");
+  const { MAX_TOTAL_BYTES } = require("../out/filestore");
+  const MiB = 1048576;
+  const h = "a".repeat(64);
+  const ten = Buffer.alloc(10 * MiB, 0x89);
+  const bundle = Buffer.from("bundle");
+  const files = new Map([
+    ["n1.bin", ten],
+    ["n2.bin", ten],
+    [preload, bundle],
+  ]);
+  const names = [...files.keys()];
+  const remote = { "kept.bin": h, "same.bin": h, [preload]: h };
+  const at = (kept) => ({
+    sizes: { "kept.bin": kept, "same.bin": 100 * MiB, [preload]: 6 },
+    folders: [],
+  });
+  const LARGER = "application larger than FioriOps can read: ";
+
+  test("unfit: files kept on SAP count with their size", () => {
+    a.deepEqual(unfit(files, names, remote, at(400 * MiB)), [
+      {
+        name: "",
+        why:
+          LARGER +
+          "520.0 MiB on SAP after this deployment, more than 512.0 MiB; 20.0 MiB of local files to upload, 20.0 MiB as stored on SAP, 500.0 MiB already on SAP",
+      },
+    ]);
+  });
+  test("unfit: exactly 512 MiB fits, one byte more does not", () => {
+    const kept =
+      MAX_TOTAL_BYTES -
+      100 * MiB -
+      2 * ten.length -
+      storedSize(preload, bundle);
+    a.deepEqual(unfit(files, names, remote, at(kept)), []);
+    a.equal(unfit(files, names, remote, at(kept + 1)).length, 1);
+  });
+  test("unfit: empty folders, and what the BSP has beside the application, count towards 5,000", () => {
+    const one = new Map([[preload, bundle]]);
+    const many = {};
+    for (let i = 0; i < 4995; i++) many["f" + i + ".js"] = h;
+    const at = (n, beyond) =>
+      unfit(one, [preload], many, {
+        sizes: {},
+        folders: Array.from({ length: n }, (_, i) => "e" + i),
+        beyond,
+      });
+    a.deepEqual(at(4), []);
+    a.deepEqual(at(3, 1), []);
+    for (const x of [at(5), at(0, 5)])
+      a.deepEqual(x, [
+        {
+          name: "",
+          why:
+            LARGER +
+            "5001 files and folders on SAP after this deployment, more than 5000",
+        },
+      ]);
+  });
+  test("unfit: a replaced file counts once, at its new size; a kept one at SAP's", () => {
+    const f = new Map([
+      ["big.js", Buffer.from("small")],
+      [preload, bundle],
+    ]);
+    const layout = { sizes: { "big.js": MAX_TOTAL_BYTES }, folders: [] };
+    a.deepEqual(unfit(f, [...f.keys()], { "big.js": h }, layout), []);
+    a.equal(unfit(f, [preload], { "big.js": h }, layout).length, 1);
+  });
+  test("unfit: without a recorded size the local file's stored size counts", () => {
+    const f = new Map([
+      ["a.txt", Buffer.from("x\n")],
+      [preload, bundle],
+    ]);
+    const at = (size) =>
+      unfit(
+        f,
+        [preload],
+        { "a.txt": h, "k.bin": h },
+        { sizes: { "k.bin": size }, folders: [] },
+      );
+    a.deepEqual(at(MAX_TOTAL_BYTES - 9), []);
+    a.equal(at(MAX_TOTAL_BYTES - 8).length, 1);
+  });
+  test("Simulator records the stored size of each upload", async () => {
+    const s = new Simulator("$TMP", "T", []);
+    await s.put("a.txt", Buffer.from("a\nb\n"), undefined);
+    a.deepEqual(s.layout(), { sizes: { "a.txt": 6 }, folders: [] });
+  });
+}

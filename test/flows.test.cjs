@@ -714,3 +714,18 @@ test("a pull and Keep Local Version keep the unfinished deployment first", async
   await ed.run("fdm.keepLocal", conflict("manifest.json"));
   first();
 });
+
+test("a BSP folder: files and folders beside the application count towards the limit", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  asProject(sap, "WebContent");
+  const { FilestoreRepository } = require("../out/sap");
+  const repo = new FilestoreRepository(sap, "ZAPP", { pkg: "$TMP" }, "", true);
+  await repo.inventory();
+  const all = [...sap.files.keys()].filter((n) => !n.startsWith("WebContent/"));
+  a.equal(repo.folder, "WebContent/");
+  a.ok(all.length, "the project has files beside WebContent/");
+  a.ok(repo.layout().beyond > all.length, "those files, WebContent itself");
+  a.ok(Object.keys(repo.layout().sizes).includes("Component.js"));
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(!ed.messages.some((m) => /Cannot deploy/.test(m.text)));
+});

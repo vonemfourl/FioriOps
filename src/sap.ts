@@ -5,9 +5,9 @@
 // Every put re-reads the remote file and compares its digest with the
 // planned expectation before writing, and the write carries the ETag of
 // that same read, so a concurrent change fails instead of being lost.
-import { ensure, digest } from "./build";
+import { check, ensure, digest } from "./build";
 import type { IsCancelled } from "./build";
-import type { Index, RepositoryAdapter, Target } from "./core";
+import type { Layout, Index, RepositoryAdapter, Target } from "./core";
 import * as fsx from "./filestore";
 import {
   REQUEST_RE,
@@ -31,6 +31,7 @@ export type Lookups = {
 export class FilestoreRepository implements RepositoryAdapter {
   private folders?: Set<string>;
   private exists?: boolean;
+  private read?: Layout;
   /** Where the application is in the BSP (fsx.appFolder), from inventory(). */
   folder = "";
   constructor(
@@ -127,7 +128,13 @@ export class FilestoreRepository implements RepositoryAdapter {
     this.exists = inv.exists;
     this.folder = inv.dir;
     this.folders = new Set(inv.folders);
+    const { sizes, folders, beyond } = inv;
+    this.read = { sizes, folders, beyond };
     return inv.index;
+  }
+  layout() {
+    check(this.read, "Inventory not read");
+    return this.read!;
   }
   async digest(name: string) {
     const r = await this.s.read(

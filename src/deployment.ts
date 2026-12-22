@@ -682,7 +682,17 @@ type ModeIn = Pick<
 /** What the size check reads. */
 type FitIn = Pick<
   Planned,
-  "bsp" | "bundle" | "c" | "mode" | "p" | "remoteIndex" | "root" | "sk"
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "mode"
+  | "p"
+  | "remoteIndex"
+  | "repo"
+  | "root"
+  | "sim"
+  | "sizes"
+  | "sk"
 >;
 /** What showing the plan reads. */
 type ShowIn = Pick<
@@ -775,6 +785,7 @@ type UploadIn = Pick<
   | "reuse"
   | "root"
   | "sim"
+  | "sizes"
   | "sk"
   | "source"
   | "summary"
@@ -838,6 +849,7 @@ type RecordIn = Pick<
   | "remoteIndex"
   | "root"
   | "sim"
+  | "sizes"
   | "sk"
   | "source"
   | "target"
@@ -1393,7 +1405,8 @@ async function targetKeys(
   const { bsp } = target;
   const k = key(target, root),
     remote = "remote" + key(target),
-    bodies = "bodies" + key(target);
+    bodies = "bodies" + key(target),
+    sizes = "sizes" + key(target);
   // A baseline that an import in another window or workspace recorded for
   // this folder and target. An existing baseline is never replaced.
   const hk = "handoff" + hash(canon),
@@ -1425,7 +1438,7 @@ async function targetKeys(
         "). Its baseline applies only to that application on that system, so this run compares directly with SAP.",
     );
   }
-  return { k, remote, bodies, sk: statusKey(canon, target, source) };
+  return { k, remote, bodies, sizes, sk: statusKey(canon, target, source) };
 }
 /**
  * Resolves the effective baseline for planning: when the app on SAP moved
@@ -1651,11 +1664,15 @@ async function modeOf(
 }
 /** Files that cannot be uploaded stop the run before anything is sent. */
 function cannotUpload(x: FitIn) {
-  const { ui } = x.c;
-  const { mode, bundle, p, remoteIndex, root, bsp } = x;
+  const { ui, state } = x.c;
+  const { mode, bundle, p, remoteIndex, root, bsp, repo, sim, sizes } = x;
+  // Simulated sizes are kept in the workspace; the simulated upload adds its own.
+  if (sim) sim.sizes = { ...state.get<Record<string, number>>(sizes, {}) };
   // Every planned file must fit before anything is created or written.
   const bad =
-    mode === "Reconcile" ? [] : unfit(bundle.files, p.upload, remoteIndex);
+    mode === "Reconcile"
+      ? []
+      : unfit(bundle.files, p.upload, remoteIndex, repo.layout());
   if (bad.length) {
     setEvidence(x.c.status, x.sk, { pending: p.upload.length, conflicts: 0 });
     const r = unfitReport(bad, root, bsp, CONFIG_FILE);
@@ -2069,6 +2086,7 @@ async function record(
     sim,
     remote,
     bodies,
+    sizes,
     fresh,
     bsp,
     description,
@@ -2084,6 +2102,7 @@ async function record(
       await state.update(remote, await sim.inventory());
       // Simulated data, not SAP source: kept so it can be compared later.
       await state.update(bodies, sim.bodies);
+      await state.update(sizes, sim.sizes);
     }
     await state.update(
       "history",

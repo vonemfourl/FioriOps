@@ -768,3 +768,23 @@ test("a namespaced BSP: created, written and read back under its own name", asyn
   for (const [n, b] of f) a.equal(hash(sap.files.get(n).bytes), hash(b));
   a.deepEqual(Object.keys(await repo.inventory()).sort(), [...f.keys()].sort());
 });
+
+test("FilestoreRepository: layout() has the sizes and folders of the last inventory, and what is beside the application", async () => {
+  const fsx = require("../out/filestore");
+  const sap = fakeSap();
+  const at = { pkg: "$TMP" };
+  const repo = new FilestoreRepository(sap, "ZAPP", at, "Test app");
+  const f = files({ ...app, "manifest.json": "{}" });
+  const p = plan(f, "b", await repo.inventory(), undefined, true);
+  await deploy(repo, target, f, p, j(), async () => {});
+  await fsx.createFolder(sap, "ZAPP", "empty", at);
+  const read = new FilestoreRepository(sap, "ZAPP", at, "", true);
+  a.throws(() => read.layout(), /Inventory not read/);
+  await read.inventory();
+  const l = read.layout();
+  a.deepEqual([...l.folders].sort(), ["controller", "empty", "img", "view"]);
+  a.equal(l.beyond, 0);
+  a.deepEqual(Object.keys(l.sizes).sort(), [...f.keys()].sort());
+  for (const n of f.keys())
+    a.equal(l.sizes[n], sap.files.get(n).bytes.length, n);
+});

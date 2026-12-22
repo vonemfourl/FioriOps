@@ -154,7 +154,7 @@ In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**
 - **Transports:** FioriOps does not release requests. Release them in SE09 or SE10, and check there that the request holds your objects.
 - **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
 - **Import and pull** skip files that local tools would run or read as configuration, such as `package.json` and `*.config.js`: they stay on SAP and the log lists them. Pulling one such file from its row is refused. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).
-- **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. FioriOps checks every file before the first upload and names the ones it cannot deploy.
+- **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. After a deployment the whole application, files and folders kept on SAP included, must stay within 5,000 files and folders and 512 MiB as stored on SAP. FioriOps checks this before the first upload and names what it cannot deploy.
 - **Command-line pipelines** and ZIP upload through the OData repository service are not supported.
 
 ## Help

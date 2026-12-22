@@ -189,13 +189,16 @@ export function unfitReport(
       },
     ] as Row[],
     log: "Cannot deploy " + bsp + ":\n" + named.map((n) => "  " + n).join("\n"),
-    warning:
-      "Some files cannot be uploaded: " +
-      named.slice(0, 5).join(", ") +
-      (named.length > 5 ? " and " + (named.length - 5) + " more" : "") +
-      ". Give empty files content or remove them; leave files over 16 MiB out with exclude in " +
-      configFile +
-      ". Nothing was sent.",
+    warning: bad.every((b) => !b.name)
+      ? "Cannot deploy: " +
+        named.join(", ") +
+        ". After a deployment FioriOps reads the whole application back, files kept on SAP included. Nothing was sent."
+      : "Some files cannot be uploaded: " +
+        named.slice(0, 5).join(", ") +
+        (named.length > 5 ? " and " + (named.length - 5) + " more" : "") +
+        ". Give empty files content or remove them; leave files over 16 MiB out with exclude in " +
+        configFile +
+        ". Nothing was sent.",
   };
 }
 

@@ -215,6 +215,8 @@ test("loopback inventory: recursive listing, raw binary bytes, absence and hosti
   a.equal(inv.exists, true);
   a.deepEqual(Object.keys(inv.index).sort(), Object.keys(remote).sort());
   a.equal(inv.index["img/logo.png"], hash(BIN));
+  a.equal(inv.sizes["img/logo.png"], BIN.length);
+  a.equal(inv.beyond, 0);
   a.deepEqual(inv.folders, ["controller", "img"]);
   a.ok(seen.some((x) => x.includes("objects/ZAPP%2Fcontroller/content")));
   a.equal(inv.dir, "", "the application at the root");
@@ -222,9 +224,11 @@ test("loopback inventory: recursive listing, raw binary bytes, absence and hosti
   a.deepEqual(await fsx.inventory(session, "ZNONE", true), {
     exists: false,
     index: {},
+    sizes: {},
     folders: [],
     dir: "",
     outside: [],
+    beyond: 0,
   });
   await a.rejects(fsx.inventory(session, "ZNONE", false), /not advertised/);
   await a.rejects(

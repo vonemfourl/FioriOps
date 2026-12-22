@@ -59,13 +59,13 @@ Each application in **Applications** shows one status, the first of these that a
 
 **Changes to Deploy** groups the files of the last preview:
 
-| Group         | Meaning                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| Upload        | New or different files that will be uploaded                                                            |
-| Conflicts     | Files that were changed on SAP since your last deployment. They are not uploaded unless you deploy Full |
-| Kept on SAP   | Files that exist only on SAP. They are never deleted                                                    |
-| Unchanged     | Files that are the same on both sides now, including files you changed that SAP already has             |
-| Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed     |
+| Group         | Meaning                                                                                                                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upload        | New or different files that will be uploaded                                                                                                                                                                                           |
+| Conflicts     | Files that were changed on SAP since your last deployment. They are not uploaded unless you deploy Full                                                                                                                                |
+| Kept on SAP   | Files that exist only on SAP. They are never deleted                                                                                                                                                                                   |
+| Unchanged     | Files that are the same on both sides now, including files you changed that SAP already has                                                                                                                                            |
+| Cannot deploy | Empty files, files too large for FioriOps to read back, or an application that would hold more than 5,000 files and folders or 512 MiB on SAP after the deployment, files kept there included. Nothing is uploaded until this is fixed |
 
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 

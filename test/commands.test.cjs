@@ -453,6 +453,7 @@ test("Start Fresh forgets the remembered choices, and with Simulation its BSPs, 
       if (all) {
         a.equal(st.get("catalog"), undefined);
         a.equal(st.get(remoteKey), undefined);
+        a.equal(st.get("sizes" + key(target)), undefined);
         a.equal(st.get(key(target, root)), undefined, "simulated baseline");
         a.deepEqual(st.get("history"), []);
       } else {
@@ -1786,4 +1787,45 @@ test("the source folder named by ui5.yaml is watched and follows ui5.yaml", asyn
   fs.copyFileSync("test/dist-app/ui5.yaml", yaml);
   ed.touch("change", yaml);
   await poll(() => !live().length);
+});
+
+// Spec 031: the size SAP would hold is checked before a request is chosen.
+test("a simulated BSP that would be too large after the deployment stops before a request or a write", async () => {
+  const { ed, root, st } = await setup();
+  const big = key({ system: "SIM", client: "000", bsp: "ZBIG" });
+  await st.update("catalog", [
+    { label: "ZBIG", description: "Big app", pkg: "ZFIORI" },
+  ]);
+  const remote = { "kept/big.bin": "b".repeat(64) };
+  for (const [n, b] of (await prepare(root, "webapp")).files)
+    remote[n] = digest(b);
+  await st.update("remote" + big, remote);
+  await st.update("sizes" + big, { "kept/big.bin": 520 * 1048576 });
+  ed.answers.push("Simulation", 0, "ZFIORI", "ZBIG");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.ok(!ed.asked.some((q) => /transport|simulated deployment/i.test(q.title)));
+  a.deepEqual(st.get("requests", []), []);
+  a.deepEqual(st.get("history", []), []);
+  a.deepEqual(st.get("remote" + big), remote);
+  a.equal(ed.rows()[0].label, "Cannot deploy");
+  a.ok(
+    ed.messages.some((m) =>
+      /^Cannot deploy: freestyle \(application larger than FioriOps can read: 520\.0 MiB on SAP after this deployment/.test(
+        m.text,
+      ),
+    ),
+    JSON.stringify(ed.messages),
+  );
+});
+
+test("a simulated deployment records the stored size of each upload", async () => {
+  const { storedSize } = require("../out/core");
+  const { ed, root, st } = await setup();
+  await verified(ed, root);
+  const js = fs.readFileSync(component(root));
+  a.equal(
+    st.get("sizes" + key(target))["Component.js"],
+    storedSize("Component.js", js),
+  );
 });

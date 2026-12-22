@@ -72,7 +72,7 @@ export function forgettable(state: Store, roots: readonly string[]) {
   const sim = state.get<{ label: string }[]>("catalog", []);
   for (const { label: bsp } of sim) {
     const t = { ...SIM, bsp, user: "", pkg: "", request: "" };
-    out.push("remote" + key(t), "bodies" + key(t));
+    out.push("remote" + key(t), "bodies" + key(t), "sizes" + key(t));
     for (const r of roots) out.push(key(t, r));
   }
   out.push("catalog", "requests");

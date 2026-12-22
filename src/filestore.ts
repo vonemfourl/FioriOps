@@ -29,11 +29,15 @@ export type Inventory = {
   exists: boolean;
   /** Files and folders inside `dir`, named without it. */
   index: Record<string, string>;
+  /** Bytes of each file as SAP returned it. */
+  sizes: Record<string, number>;
   folders: string[];
   /** The folder that holds the application: see appFolder(). */
   dir: string;
   /** Files of the BSP outside `dir`: never read, compared or written. */
   outside: string[];
+  /** Files and folders of the BSP outside `dir`, `dir` itself included. */
+  beyond: number;
 };
 /**
  * Folders that hold a whole application inside a BSP: webapp/ when a project
@@ -274,32 +278,46 @@ export async function inventory(
 ): Promise<Inventory> {
   const listing = await list(s, bsp, advertised, isCancelled, limit);
   if (!listing)
-    return { exists: false, index: {}, folders: [], dir: "", outside: [] };
+    return {
+      exists: false,
+      index: {},
+      sizes: {},
+      folders: [],
+      dir: "",
+      outside: [],
+      beyond: 0,
+    };
   twoCopies(bsp, listing.files);
   const dir = appFolder(listing.files);
   const files = listing.files.filter((f) => f.startsWith(dir));
   let total = 0;
-  const digests = await mapLimit(
+  const read = await mapLimit(
     files,
     limit,
     async (f) => {
       const body = (await readFile(s, bsp, f)).body;
       total += body.length;
       check(total <= MAX_TOTAL_BYTES, "Response too large");
-      return digest(body);
+      return { digest: digest(body), size: body.length };
     },
     isCancelled,
   );
-  const index: Record<string, string> = Object.create(null);
-  files.forEach((f, i) => (index[f.slice(dir.length)] = digests[i]));
+  const index: Record<string, string> = Object.create(null),
+    sizes: Record<string, number> = Object.create(null);
+  files.forEach((f, i) => {
+    index[f.slice(dir.length)] = read[i].digest;
+    sizes[f.slice(dir.length)] = read[i].size;
+  });
+  const folders = listing.folders.filter((f) => f.startsWith(dir)),
+    outside = listing.files.filter((f) => !f.startsWith(dir));
   return {
     exists: true,
     index,
-    folders: listing.folders
-      .filter((f) => f.startsWith(dir))
-      .map((f) => f.slice(dir.length)),
+    sizes,
+    folders: folders.map((f) => f.slice(dir.length)),
     dir,
-    outside: listing.files.filter((f) => !f.startsWith(dir)),
+    outside,
+    beyond: outside.length + listing.folders.length - folders.length,
   };
 }
 

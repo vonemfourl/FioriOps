@@ -38,6 +38,16 @@ export type Target = {
 };
 export const key = (t: Target, root = "") =>
   hash(JSON.stringify([t.system, t.client, t.bsp, root]));
+/**
+ * What an inventory found besides the digests: bytes per file as read, every
+ * folder of the application, and how many files and folders the BSP has
+ * outside it.
+ */
+export type Layout = {
+  sizes: Record<string, number>;
+  folders: string[];
+  beyond?: number;
+};
 export interface RepositoryAdapter {
   /**
    * Where the application is in the BSP after inventory(): "" or "webapp/"
@@ -51,6 +61,8 @@ export interface RepositoryAdapter {
    * With isCancelled, a cancel between two reads rejects with Cancelled.
    */
   inventory(isCancelled?: IsCancelled): Promise<Index>;
+  /** Sizes and folders of the last complete inventory(). */
+  layout(): Layout;
   /** SHA-256 of one remote file, undefined when absent. */
   digest(name: string): Promise<string | undefined>;
   /** One conditional write; expected undefined means "must be absent". */
@@ -388,6 +400,8 @@ export const SIM_BODY_CHARS = 4 * 1024 * 1024;
 export const NO_SIM_BODY =
   "No simulated content for this file. Deploy it again in Simulation.";
 export class Simulator implements RepositoryAdapter {
+  /** Stored size of each simulated upload, kept with the index. */
+  sizes: Record<string, number> = {};
   constructor(
     public pkg: string,
     public description: string,
@@ -428,6 +442,9 @@ export class Simulator implements RepositoryAdapter {
   async inventory() {
     return { ...this.index };
   }
+  layout() {
+    return { sizes: this.sizes, folders: [] };
+  }
   async digest(n: string) {
     return Object.hasOwn(this.index, n) ? this.index[n] : undefined;
   }
@@ -439,6 +456,7 @@ export class Simulator implements RepositoryAdapter {
     if (this.pace) await new Promise((done) => setTimeout(done, this.pace));
     ensure(this.index[n] === expected, "Remote conflict");
     this.index[n] = digest(b);
+    this.sizes[n] = storedSize(n, b);
     delete this.bodies[n];
     const body = b.toString("base64");
     if (
@@ -530,33 +548,75 @@ export function storedSize(name: string, b: Buffer) {
 }
 /** Largest file, as stored, that can be read back to verify it. */
 export const MAX_STORED_BYTES = MAX_BYTES;
+const mib = (n: number) => (n / 1048576).toFixed(1) + " MiB";
 /**
  * Planned files that cannot be uploaded and verified, found before anything
  * is written: empty files, files too large to read back (`names`, the
- * uploads), and an application that the final inventory could not read
- * (every local file and every file kept on SAP, with their folders). The
- * size of a file kept on SAP is not known here, so the byte total counts the
- * local files only and is a lower bound. Text counts one CR per LF, as SAP
- * stores page fragments; a file SAP keeps as binary is overestimated.
+ * uploads), and an application that the final inventory could not read. That
+ * inventory reads what SAP holds after the run: every file kept there, at the
+ * size read while planning, every upload as SAP stores it, every folder, the
+ * empty ones included, and lists what the BSP has beside the application.
  */
-export function unfit(files: Files, names: string[], remote: Index = {}) {
+export function unfit(
+  files: Files,
+  names: string[],
+  remote: Index = {},
+  layout: Layout = { sizes: {}, folders: [] },
+) {
   const bad: { name: string; why: string }[] = [];
-  for (const n of names) {
-    const b = files.get(n)!;
+  const up = new Set(names),
+    after = new Set([...Object.keys(remote), ...names]),
+    folders = new Set(layout.folders);
+  let local = 0,
+    stored = 0,
+    kept = 0;
+  for (const n of up) {
+    const b = files.get(n)!,
+      size = storedSize(n, b);
     if (!b.length) bad.push({ name: n, why: "empty" });
-    else if (storedSize(n, b) > MAX_STORED_BYTES)
+    else if (size > MAX_STORED_BYTES)
       bad.push({ name: n, why: "larger than 16 MiB on SAP" });
+    local += b.length;
+    stored += size;
   }
-  let total = 0;
-  for (const [n, b] of files) total += storedSize(n, b);
-  const all = new Set([...files.keys(), ...Object.keys(remote)]),
-    folders = new Set<string>();
-  for (const n of all) {
+  for (const n of after) {
+    const b = files.get(n);
+    if (!up.has(n))
+      kept += Object.hasOwn(layout.sizes, n)
+        ? layout.sizes[n]
+        : b
+          ? storedSize(n, b)
+          : 0;
     const parts = n.split("/");
     for (let i = 1; i < parts.length; i++)
       folders.add(parts.slice(0, i).join("/"));
   }
-  if (total > MAX_TOTAL_BYTES || all.size + folders.size > MAX_NODES)
-    bad.push({ name: "", why: "application larger than FioriOps can read" });
+  const nodes = after.size + folders.size + (layout.beyond ?? 0);
+  const larger = "application larger than FioriOps can read: ";
+  if (stored + kept > MAX_TOTAL_BYTES)
+    bad.push({
+      name: "",
+      why:
+        larger +
+        mib(stored + kept) +
+        " on SAP after this deployment, more than " +
+        mib(MAX_TOTAL_BYTES) +
+        "; " +
+        mib(local) +
+        " of local files to upload, " +
+        mib(stored) +
+        " as stored on SAP, " +
+        mib(kept) +
+        " already on SAP",
+    });
+  if (nodes > MAX_NODES)
+    bad.push({
+      name: "",
+      why:
+        larger +
+        nodes +
+        " files and folders on SAP after this deployment, more than " +
+        MAX_NODES,
+    });
   return bad;
 }
