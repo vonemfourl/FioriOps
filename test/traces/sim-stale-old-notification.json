@@ -18,6 +18,7 @@
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (changed)",
+    "Built files of the last preview used: no input changed.",
     "",
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
