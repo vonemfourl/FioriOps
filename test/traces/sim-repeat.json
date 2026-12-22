@@ -1,0 +1,33 @@
+{
+  "asked": [
+    "modal: Deploy to Simulation?"
+  ],
+  "messages": [
+    "warning: Deploy to Simulation?\nZAPP · $TMP · source files\n2 files (1 changed + Component-preload.js) · 629 B · 0 conflicts\nNothing is sent to SAP [Deploy | Compare]",
+    "info: Deployed and verified 2 files on ZAPP on simulation · $TMP in <ms>."
+  ],
+  "log": [
+    "",
+    "<time>  Incremental deployment · ZAPP on simulation · $TMP",
+    "Source: Source files (webapp/)",
+    "2 files to upload (629 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (changed)",
+    "  upload  Component-preload.js  (generated)",
+    "Readiness",
+    "  Pass            Connection and target · Package and every file of the BSP were read",
+    "  Not applicable  Request and lock · Local package, no transport request",
+    "  Pass            Build and identity · Application demo.freestyle",
+    "  Pass            Concurrency · Nothing to upload was changed on SAP since your deployment",
+    "  Not applicable  Write permission · Simulation",
+    "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
+    "  Not applicable  Recovery · Recovery snapshots are not available in this version",
+    "Result: Verified"
+  ],
+  "tree": [
+    {
+      "label": "Deployed 2 files",
+      "description": "verified on ZAPP on simulation · $TMP"
+    }
+  ],
+  "sap": []
+}

@@ -77,6 +77,8 @@ export interface Ui {
   log(line: string): void;
   /** What a row opens for a local path. */
   file(path: string): unknown;
+  /** The local file in the active editor, if any. */
+  activeFile(): string | undefined;
   /** Opens a local file in an editor. */
   open(path: string): PromiseLike<unknown>;
   /**

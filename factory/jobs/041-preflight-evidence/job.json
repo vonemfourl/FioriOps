@@ -1,0 +1,11 @@
+{
+  "id": "041-preflight-evidence",
+  "spec": "specs/041-preflight-evidence/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "high",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.6.0",
+  "base": "0.6.0"
+}

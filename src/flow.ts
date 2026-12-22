@@ -30,6 +30,8 @@ export type Row = {
   review?: string;
   /** Continue Deployment: the history entry (Entry.id) it continues. */
   journal?: string;
+  /** Started by the short way to deploy again (src/repeat.ts). */
+  repeat?: boolean;
   children?: Row[];
   expanded?: boolean;
   /** Conflicts and Remote changes: which of them "all" means. */

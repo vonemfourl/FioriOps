@@ -2,6 +2,17 @@
 // it reaches the editor only through the Ui of src/ui.ts.
 import { prepareSelected } from "./selection";
 import {
+  type Verified,
+  configDigest,
+  repeatQuestion,
+  repeatRoot,
+  repeatable,
+  reviewText,
+  unfinishedText,
+  verifiedKey,
+} from "./repeat";
+import {
+  type Check,
   type Phase,
   concurrencyBlocked,
   evaluate,
@@ -40,6 +51,8 @@ import {
   sameApp,
 } from "./retry";
 import {
+  asTarget,
+  committed,
   type Facts,
   forgetEvidence,
   incompleteText,
@@ -805,6 +818,7 @@ type ShowIn = Pick<
   | "target"
   | "base"
   | "tx"
+  | "repeat"
 >;
 /** What the end of a preview reads. */
 type PreviewIn = Pick<
@@ -893,6 +907,12 @@ type UploadIn = Pick<
   | "where"
   | "base"
   | "direct"
+  | "repeat"
+  | "id"
+  | "now"
+  | "configured"
+  | "selection"
+  | "checks"
 >;
 /** What choosing the request and writer reads. */
 type WriterIn = Pick<
@@ -920,6 +940,10 @@ type WriterIn = Pick<
   | "base"
   | "direct"
   | "remoteIndex"
+  | "repeat"
+  | "id"
+  | "now"
+  | "source"
 >;
 /** What the journal of a deployment reads. */
 type JournalIn = Pick<
@@ -959,6 +983,10 @@ type RecordIn = Pick<
   | "sk"
   | "source"
   | "target"
+  | "repeat"
+  | "configured"
+  | "selection"
+  | "checks"
 >;
 /** What the end of a deployment reads. */
 type DoneIn = Pick<
@@ -976,6 +1004,10 @@ type DoneIn = Pick<
   | "sk"
   | "source"
   | "target"
+  | "repeat"
+  | "configured"
+  | "selection"
+  | "checks"
 >;
 /** What a stopped deployment reads. */
 type StoppedIn = Pick<
@@ -1058,10 +1090,10 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     ui.notify("warn", arg.review ? STALE_PLAN : NOT_OPEN);
     return;
   }
-  const root =
-    arg?.root && roots.includes(arg.root)
-      ? arg.root
-      : await pick(ui, "Choose the application", roots);
+  const start = await startOf(c, op, arg, roots);
+  if (!start) return;
+  const { root, because } = start;
+  ({ op, arg } = start);
   // A transport request created during this run, if any.
   const tx: Tx = { made: "", seen: {} };
   const canon = await c.canonical(root);
@@ -1122,7 +1154,11 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   if (cannotUpload(x)) return;
   const y: Displayed = { ...x, ...(await showPlan(x)) };
   const { mode, p, blocked, bsp, remoteIndex } = y;
-  if (mode === "Preview") return previewEnd(y);
+  if (mode === "Preview") return previewEnd(y, because);
+  if (y.repeat && (p.upload.length || blocked)) {
+    const why = needsReview(y);
+    if (why) return previewEnd(y, why);
+  }
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
     return adopt(y);
   if (blocked) {
@@ -1135,6 +1171,96 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   if (!p.upload.length) return upToDateRun(y);
   return upload(y);
 }
+/**
+ * The application and the run. Deploy Changed Files without a row repeats the
+ * last verified deployment while its target is unchanged; what changed since
+ * decides how much is asked.
+ */
+async function startOf(
+  c: Ctx,
+  op: DeployOp,
+  arg: Row | undefined,
+  roots: string[],
+): Promise<
+  | { root: string; op: DeployOp; arg: Row | undefined; because?: string }
+  | undefined
+> {
+  const { ui, state } = c;
+  const choose = () => pick(ui, "Choose the application", roots);
+  if (arg?.root && roots.includes(arg.root)) return { root: arg.root, op, arg };
+  if (op !== "incremental" || arg) return { root: await choose(), op, arg };
+  const real = await Promise.all(
+    roots.map(async (root) => ({ root, real: await c.canonical(root) })),
+  );
+  const active = ui.activeFile();
+  const root =
+    repeatRoot(real, active && (await c.canonical(active))) ?? (await choose());
+  const canon = await c.canonical(root);
+  const verified = state.get<Verified>(verifiedKey(root));
+  const config = await loadConfig(root);
+  const target = committed(verified, c.profiles()).target;
+  const open = target && openFor(history(c), root, canon, asTarget(target));
+  const answer = repeatable({
+    verified,
+    profiles: c.profiles(),
+    changed: verified ? staleFor(config, verified, verified.client) : [],
+    source: config.source,
+    config: await configDigest(root),
+    open: Boolean(open),
+  });
+  if (answer === "unfinished") {
+    ui.notify(
+      "warn",
+      unfinishedText(open!.target.bsp),
+      {
+        label: "Continue Deployment",
+        command: "fdm.retry",
+        arg: { label: "", root, journal: open!.id },
+      },
+      {
+        label: "Preview Deployment",
+        command: "fdm.preview",
+        arg: { label: "", root },
+      },
+    );
+    return undefined;
+  }
+  if (answer === "target") return { root, op, arg };
+  const again = { label: "", root, repeat: true };
+  return answer === "ok"
+    ? { root, op, arg: again }
+    : {
+        root,
+        op: "preview",
+        arg: again,
+        because: CONFIG_FILE + " changed since the last verified deployment",
+      };
+}
+/** Why a repeated deployment ends as a preview; undefined: it need not. */
+function needsReview(x: Pick<Displayed, "checks" | "base">) {
+  const c = x.checks.find(
+    (c) =>
+      ["connection", "build", "concurrency"].includes(c.id) &&
+      c.status !== "Pass",
+  );
+  return c && c.label + ": " + c.explanation;
+}
+/** What fdm.config.json has come to name differently since `known`. */
+const staleFor = (
+  config: Awaited<ReturnType<typeof loadConfig>>,
+  known: Selection,
+  client: string | undefined,
+) =>
+  stale(
+    config,
+    {
+      bsp: known.bsp,
+      package: known.pkg,
+      description: known.description,
+      client,
+    },
+    known.seen,
+  );
 /**
  * Remembers the choices of a run for the row buttons once it has a plan, so
  * a switch to another target that is dismissed before leaves the previous
@@ -1224,9 +1350,11 @@ async function remembered(
         source: pin.entry.source ?? "webapp",
         seen: same ? sel?.seen : undefined,
       }
-    : arg?.root
-      ? sel
-      : undefined;
+    : arg?.repeat
+      ? state.get<Verified>(verifiedKey(root))
+      : arg?.root
+        ? sel
+        : undefined;
   // Not when fdm.config.json has since been changed to name another target:
   // then the dialog asks again and the prompts show both values. A retry
   // keeps the target of the run it continues; the summary names the file's.
@@ -1236,15 +1364,10 @@ async function remembered(
       ? saved
       : undefined;
   const changed = known
-    ? stale(
+    ? staleFor(
         config,
-        {
-          bsp: known.bsp,
-          package: known.pkg,
-          description: known.description,
-          client: systems.find((x) => x.id === known.profile)?.client,
-        },
-        known.seen,
+        known,
+        systems.find((x) => x.id === known.profile)?.client,
       )
     : [];
   const reuse = reuses(op === "retry", changed) ? known : undefined;
@@ -1253,8 +1376,15 @@ async function remembered(
   // preview, keeps it without asking for the system again. So do files
   // selected in a simulated preview.
   const ask =
-    reuse?.profile === "" && op !== "retry" && !arg?.review && !arg?.selection;
+    reuse?.profile === "" &&
+    op !== "retry" &&
+    !arg?.review &&
+    !arg?.selection &&
+    !arg?.repeat;
   return {
+    /** Started by the short way to deploy again. */
+    repeat: Boolean(arg?.repeat),
+    configured: await configDigest(root),
     pin,
     ask,
     config,
@@ -1915,6 +2045,12 @@ function readiness(
     new Date(),
   );
 }
+/** The Readiness row: below what to do next, above the files. */
+function addReadiness(rows: Row[], checks: Check[], root: string, id: string) {
+  const files = rows.findIndex((r) => r.children);
+  const row = stamp([readinessRow(checks, root)], id);
+  rows.splice(files < 0 ? rows.length : files, 0, ...row);
+}
 async function showPlan(x: ShowIn) {
   const { ui } = x.c;
   const {
@@ -1968,7 +2104,8 @@ async function showPlan(x: ShowIn) {
     files: bundle.files,
     remote: remoteIndex,
     plan: p,
-    mode,
+    // A repeated deployment that is not confirmed leaves its review.
+    mode: x.repeat ? "Preview" : mode,
     where,
     fresh,
     blocked,
@@ -2009,14 +2146,8 @@ async function showPlan(x: ShowIn) {
     selected: bundle.selected,
     selectable,
   });
-  // Below what to do next, above the files.
   const checks = readiness(x, "preview");
-  const files = rows.findIndex((r) => r.children);
-  rows.splice(
-    files < 0 ? rows.length : files,
-    0,
-    ...stamp([readinessRow(checks, root)], id),
-  );
+  addReadiness(rows, checks, root, id);
   ui.changes(withOpen(x.c, root, x.canon, rows));
   showHeading(x.c);
   const summary = planSummary({
@@ -2054,47 +2185,14 @@ async function showPlan(x: ShowIn) {
       plural(p.remoteChanged.length, "file") +
       " changed on SAP, listed under Remote changes."
     : bsp + " is up to date with your " + local + ".";
-  return { where, summary, blocked, id, upToDate };
+  return { where, summary, blocked, id, upToDate, checks };
 }
-/** A preview ends here; its Deploy buttons carry its review. */
-async function previewEnd(x: PreviewIn) {
-  const { ui, state, reviews } = x.c;
-  const {
-    root,
-    canon,
-    source,
-    k,
-    p,
-    bsp,
-    blocked,
-    upToDate,
-    id,
-    now,
-    switched,
-    where,
-    bundle,
-  } = x;
-  await state.update("src" + k, source);
-  // Conflicts first: a plan that only has conflicts is not up to date.
-  if (blocked) {
-    ui.notify(
-      "warn",
-      p.conflicts.length && !p.needsFull
-        ? plural(p.conflicts.length, "file") +
-            (onlyRemote(p)
-              ? " changed on SAP, not here. Compare or pull them in Changes to Deploy."
-              : " changed on SAP since your last deployment. Review them in Changes to Deploy.")
-        : bsp +
-            " already exists on SAP but has no deployment record here. Deploy Full to upload every file, or use SAP's files as the baseline if they match yours.",
-      { label: "Deploy…", command: "fdm.deploy" },
-      { label: "Use SAP Version as Baseline", command: "fdm.reconcile" },
-    );
-    return;
-  }
-  if (!p.upload.length) {
-    ui.notify("info", upToDate);
-    return;
-  }
+/** The review a Deploy button of this plan refers to. */
+function keepReview(
+  x: Pick<Displayed, "c" | "canon" | "id" | "bundle" | "now">,
+) {
+  const { ui, reviews } = x.c;
+  const { canon, id, bundle, now } = x;
   if (!bundle.rebuild) x.c.built?.set(canon, { id, bundle });
   else
     ui.log(
@@ -2114,13 +2212,43 @@ async function previewEnd(x: PreviewIn) {
       sizes: Object.freeze({ ...now.sizes }),
     }),
   );
+}
+/** A preview ends here; its Deploy buttons carry its review. */
+async function previewEnd(x: PreviewIn, because?: string) {
+  const { ui, state } = x.c;
+  const why = because ? reviewText(because) : "";
+  const { root, source, k, p, bsp, blocked, upToDate, id, switched, where } = x;
+  await state.update("src" + k, source);
+  // Conflicts first: a plan that only has conflicts is not up to date.
+  if (blocked) {
+    ui.notify(
+      "warn",
+      why +
+        (p.conflicts.length && !p.needsFull
+          ? plural(p.conflicts.length, "file") +
+            (onlyRemote(p)
+              ? " changed on SAP, not here. Compare or pull them in Changes to Deploy."
+              : " changed on SAP since your last deployment. Review them in Changes to Deploy.")
+          : bsp +
+            " already exists on SAP but has no deployment record here. Deploy Full to upload every file, or use SAP's files as the baseline if they match yours."),
+      { label: "Deploy…", command: "fdm.deploy" },
+      { label: "Use SAP Version as Baseline", command: "fdm.reconcile" },
+    );
+    return;
+  }
+  if (!p.upload.length) {
+    ui.notify("info", upToDate);
+    return;
+  }
+  keepReview(x);
   ui.notify(
-    "info",
-    (switched
-      ? "The deployment source changed to " +
-        SOURCES[source].short +
-        ", so this is a preview. "
-      : "") +
+    why ? "warn" : "info",
+    why +
+      (switched
+        ? "The deployment source changed to " +
+          SOURCES[source].short +
+          ", so this is a preview. "
+        : "") +
       "Ready to deploy " +
       plural(p.upload.length, "file") +
       " (" +
@@ -2208,11 +2336,11 @@ async function upload(x: UploadIn) {
   const { ui } = x.c;
   let journal: Journal | undefined;
   try {
-    const { writer, where } = await chooseWriter(x);
+    const { writer, where, checks } = await chooseWriter(x);
     await remember(x);
     const j = await newJournal(x);
     journal = j;
-    await record(x, writer, where, j);
+    await record({ ...x, checks }, writer, where, j);
   } finally {
     // Whatever ended the run: a request made for it and never written to.
     // A failed file may still have created the BSP in the request.
@@ -2330,7 +2458,8 @@ async function chooseWriter(x: WriterIn) {
         : "") +
       (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "") +
       readinessDetail(checks);
-  if (p.conflicts.length) {
+  if (x.repeat) await confirmRepeat(x, checks);
+  else if (p.conflicts.length) {
     const c = await ui.modal(question, detail, "Continue", "Review Conflicts");
     // Nothing has been written yet: the rows are there to compare.
     if (c === "Review Conflicts") ui.focus();
@@ -2339,7 +2468,56 @@ async function chooseWriter(x: WriterIn) {
   await bundle.verify();
   // Deployed from its preview: that review is used up.
   forgetPreview(x.c, canon);
-  return { writer, where };
+  return { writer, where, checks };
+}
+const warned = (checks: Check[]) =>
+  checks.filter((c) => c.status === "Warning");
+/** The only question of a repeated deployment. */
+async function confirmRepeat(
+  x: Pick<
+    Displayed,
+    | "bsp"
+    | "bundle"
+    | "c"
+    | "canon"
+    | "config"
+    | "id"
+    | "live"
+    | "now"
+    | "p"
+    | "pkg"
+    | "source"
+    | "target"
+  >,
+  checks: Check[],
+) {
+  const { ui } = x.c;
+  const { live, bundle, p } = x;
+  const { title, detail } = repeatQuestion({
+    system: live ? live.p.name + " " + live.p.client : "Simulation",
+    bsp: x.bsp,
+    pkg: x.pkg,
+    request: x.target.request,
+    source: x.source,
+    upload: p.upload,
+    preload: preloadName,
+    bytes: p.upload.reduce((n, f) => n + (bundle.files.get(f)?.length ?? 0), 0),
+    index: !live
+      ? "simulation"
+      : x.config.appIndex === false
+        ? "off"
+        : "requested",
+  });
+  // Not confirmed: the plan is on screen and its Deploy button works.
+  keepReview(x);
+  const answer = await ui.modal(
+    title,
+    detail + readinessDetail(warned(checks)),
+    "Deploy",
+    "Compare",
+  );
+  if (answer === "Compare") ui.focus();
+  if (answer !== "Deploy") throw cancel;
 }
 /** The history entry of this deployment, before its first write. */
 async function newJournal(x: JournalIn) {
@@ -2493,12 +2671,7 @@ async function record(
     // Practice runs are paced so that progress and Cancel can be seen.
     if (sim) sim.pace = simPace(p.upload.length);
     const verified = await uploadAndCheck(x, writer, j, save);
-    await deployed(
-      x,
-      where,
-      { ...verified, folder: writer.folder ?? "" },
-      j.drift,
-    );
+    await deployed(x, where, { ...verified, folder: writer.folder ?? "" }, j);
   } catch (e) {
     if (e instanceof Unverified) unverified(x, j);
     else if (e instanceof Cancelled) stopped(x, j);
@@ -2546,18 +2719,21 @@ const agreed = (
     },
     index,
   );
-async function deployed(
-  x: DoneIn,
-  where: string,
-  verified: Base,
-  drift: string[] = [],
-) {
+async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
   const { ui, state } = x.c;
+  const drift = j.drift ?? [];
   const { k, source, live, bsp, p, bundle, config } = x;
   const left = bundle.selected?.rest.length ?? 0;
   setEvidence(x.c.status, x.sk, { pending: left, conflicts: 0 });
   await state.update(k, verified);
   await state.update("src" + k, source);
+  await state.update(verifiedKey(x.root), {
+    ...x.selection,
+    request: x.target.request || undefined,
+    url: live?.p.url ?? "",
+    client: live?.p.client ?? "000",
+    config: x.configured,
+  } satisfies Verified);
   replace(x.c, undefined);
   ui.changes([
     {
@@ -2585,10 +2761,20 @@ async function deployed(
       plural(p.upload.length, "file") +
       " on " +
       where +
+      (x.repeat
+        ? " in " + ((Date.now() - Date.parse(j.start)) / 1000).toFixed(1) + " s"
+        : "") +
       "." +
       (others && " " + others + " Preview to review it."),
     ...links,
   );
+  const open = warned(x.checks);
+  if (x.repeat && open.length)
+    ui.notify(
+      "warn",
+      "Deployed with warnings: " + open.map((c) => c.label).join(", ") + ".",
+      { label: "View Log", command: "fdm.logs" },
+    );
   await agreed(x, verified.index);
   // The deployment is verified and recorded, and the user was told:
   // whatever SAP answers here goes to the log and changes nothing.

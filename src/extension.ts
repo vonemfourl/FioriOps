@@ -145,6 +145,10 @@ function editorUi(o: {
     focus: () => void v.commands.executeCommand("fdm2.focus"),
     log: (line) => output.appendLine(line),
     file: (f) => v.Uri.file(f),
+    activeFile: () => {
+      const uri = w.activeTextEditor?.document.uri;
+      return uri?.scheme === "file" ? uri.fsPath : undefined;
+    },
     explain: (title, detail) =>
       void w.showInformationMessage(title, { modal: true, detail }),
     open: (f) => v.commands.executeCommand("vscode.open", v.Uri.file(f)),

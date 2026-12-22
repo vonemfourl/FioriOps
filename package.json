@@ -242,6 +242,14 @@
         }
       ]
     },
+    "keybindings": [
+      {
+        "command": "fdm.incremental",
+        "key": "ctrl+alt+shift+d",
+        "mac": "cmd+alt+shift+d",
+        "when": "workspaceTrusted"
+      }
+    ],
     "menus": {
       "view/title": [
         {

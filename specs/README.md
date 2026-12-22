@@ -51,6 +51,8 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 038 | [The view says what it compared, and old rows do nothing](038-live-review-surface/spec.md)    | Roadmap 0.5.0 (050-B)           | v0.5.0                                                 | B     | 026, 037                                                                     |
 | 039 | [Merge a file changed on both sides](039-three-way-merge/spec.md)                             | Roadmap 0.5.0 (050-C)           | v0.5.0                                                 | B     | 037, 038                                                                     |
 | 040 | [Deploy selected files with a preload of only them](040-coherent-selection/spec.md)           | Roadmap 0.5.0 (050-D)           | v0.5.0                                                 | B     | 037, 038, 039                                                                |
+| 041 | [See what was checked, and what was not, before deploying](041-preflight-evidence/spec.md)    | Roadmap 0.6.0 (060-A)           | v0.6.0                                                 | B     | 026, 037                                                                     |
+| 042 | [Deploy again with one question](042-two-step-repeat-deploy/spec.md)                          | Roadmap 0.6.0 (060-B)           | v0.6.0                                                 | B     | 041                                                                          |
 
 ## Groups
 

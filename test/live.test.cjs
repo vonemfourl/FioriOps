@@ -1619,3 +1619,105 @@ test("live: a merge reads one file and sends no change; an edited connection sto
   a.equal(history(ed)[0].result, "Verified");
   a.equal(String(sap.files.get("Component.js").bytes), "// mine\n" + theirs);
 });
+
+// The short way to deploy again (src/repeat.ts; test/repeat.test.cjs).
+test("live repeat: the request is reused silently, asked again once released, and drift writes nothing (mock)", async (t) => {
+  const { ed, root, sap, seen } = await setup(t, "ZDEMO");
+  const [one, two] = sap.requests;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    one,
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  editCode(root);
+  ed.asked.length = ed.messages.length = sap.params.length = 0;
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  a.deepEqual(
+    ed.asked.map((q) => q.title),
+    ["Deploy to DEV 100?"],
+  );
+  a.match(ed.messages[0].detail, new RegExp("^ZAPP · ZDEMO · " + one + " · "));
+  a.ok(sap.params.length > 0);
+  a.ok(sap.params.every((p) => p.corrNr === one));
+  a.deepEqual(
+    history(ed).map((h) => h.result),
+    ["Verified", "Verified"],
+  );
+
+  // Somebody saves the file on SAP while the question is open.
+  const f = path.join(root, "webapp", "Component.js");
+  fs.writeFileSync(
+    f,
+    fs.readFileSync(f, "utf8").replace("edited: true", "edited: 2"),
+  );
+  sap.log.length = seen.length = 0;
+  ed.answers.push(() => {
+    sap.files.set("Component.js", {
+      ...sap.files.get("Component.js"),
+      bytes: Buffer.from("// teammate"),
+      etag: "20261217999999",
+    });
+    return "Deploy";
+  });
+  await ed.run("fdm.incremental").catch(() => {});
+  a.ok(!sap.log.some((x) => /^(PUT|POST|DELETE)/.test(x)), sap.log.join());
+  a.ok(!seen.some((x) => /^(PUT|POST) .*filestore/.test(x)));
+  a.ok(ed.messages.some((m) => /Remote changed/.test(m.text)));
+});
+test("live repeat: a released request is asked for again, before the question (mock)", async (t) => {
+  const { ed, root, sap } = await setup(t, "ZDEMO");
+  const [one, two] = sap.requests;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    one,
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  editCode(root);
+  sap.requests = [two];
+  ed.asked.length = 0;
+  ed.answers.push(two, "Deploy");
+  await ed.run("fdm.incremental");
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(ed.asked.length, 2, JSON.stringify(ed.asked));
+  a.equal(ed.asked[1].title, "Deploy to DEV 100?");
+  a.equal(history(ed)[0].result, "Verified");
+  a.equal(history(ed)[0].target.request, two);
+});
+test("live repeat: an edited or deleted connection asks for the system (mock)", async (t) => {
+  const { ed, root, profile } = await setup(t);
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  editCode(root);
+  for (const list of [[{ ...profile, client: "200" }], []]) {
+    await ed.ctx.globalState.update("connections", list);
+    ed.asked.length = 0;
+    ed.answers.push(undefined);
+    await ed.run("fdm.incremental");
+    a.match(ed.asked[0].title, /^Deploy to which system/);
+    a.equal(history(ed).length, 1);
+  }
+});

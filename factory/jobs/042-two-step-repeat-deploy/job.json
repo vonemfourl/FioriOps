@@ -1,0 +1,11 @@
+{
+  "id": "042-two-step-repeat-deploy",
+  "spec": "specs/042-two-step-repeat-deploy/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "high",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.6.0",
+  "base": "0.6.0"
+}

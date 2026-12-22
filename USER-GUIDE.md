@@ -114,6 +114,23 @@ An application imported with **Import BSP Application from SAP** keeps the state
 
 If your files already match SAP, **Use SAP Version as Baseline (No Upload)** records that state as your last deployment without uploading anything.
 
+### Deploy again with one question
+
+After a verified deployment, change your files and press **Ctrl+Alt+Shift+D** (macOS **Cmd+Alt+Shift+D**), or run **Deploy Changed Files (Incremental)** from the Command Palette. FioriOps builds, compares with SAP and asks one question with the system, the files, their size and the transport request:
+
+- **Deploy** uploads and verifies the files.
+- **Compare** or Escape sends nothing. The plan stays in **Changes to Deploy** with its **Deploy** button.
+
+You are asked more only when something changed:
+
+- another target in `fdm.config.json`, an edited or deleted connection, or no verified deployment yet: the usual questions;
+- a transport request that SAP no longer offers: only the request;
+- a conflict or a change of `manifest.json` against SAP, or other settings in `fdm.config.json`: nothing is uploaded; the run ends as a preview that says what to review;
+- an unfinished deployment: continue it, or preview;
+- several applications in the workspace: the one of the file in the active editor is used, otherwise you choose it.
+
+The key can be changed in VS Code's Keyboard Shortcuts.
+
 ### What happens during a deployment
 
 1. FioriOps builds `Component-preload.js` with your project's UI5 tooling.

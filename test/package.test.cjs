@@ -274,6 +274,21 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
   ]);
 });
 
+test("Deploy Changed Files has a key, in trusted workspaces only", () => {
+  const { keybindings } = require("../package.json").contributes;
+  a.deepEqual(
+    keybindings.map((k) => [k.command, k.key, k.mac, k.when]),
+    [
+      [
+        "fdm.incremental",
+        "ctrl+alt+shift+d",
+        "cmd+alt+shift+d",
+        "workspaceTrusted",
+      ],
+    ],
+  );
+});
+
 test("src/preflight.ts judges only: it imports no SAP, file or process module", () => {
   const src = read("src/preflight.ts");
   a.deepEqual(

@@ -110,7 +110,7 @@ Your SAP Basis team can give you the address, the client and the authorizations.
 5. Review the files under **Changes to Deploy**, then select the **Deploy … files** button in the message.
 6. For a transportable package, choose or create a transport request. Check the summary and confirm.
 
-After your next change, run **FioriOps: Deploy Changed Files (Incremental)**.
+After your next change, run **FioriOps: Deploy Changed Files (Incremental)** or press Ctrl+Alt+Shift+D (macOS Cmd+Alt+Shift+D). While the target is unchanged, it asks only for the final confirmation.
 
 Start on a development system. After your first deployment with a transport request, check the request in SE09 or SE10. For more detail, see [Deploy to SAP](USER-GUIDE.md#deploy-to-sap).
 
