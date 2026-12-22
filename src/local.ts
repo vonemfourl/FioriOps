@@ -182,6 +182,8 @@ export const planOf = (c: Ctx, pv: Preview) => ({
   sim: Boolean(pv.sim),
   preview: pv.id,
   mergeable: pv.mergeable,
+  // An edit takes the ground away until the next preview, or until undone.
+  replaceable: pv.replaceable && sameFiles(pv.files, pv.drawn, preloadName),
   selected: pv.selected,
   open: (f: string) => c.ui.file(f),
 });

@@ -2159,3 +2159,29 @@ test("pull of more than 20 selected rows is refused; nothing is written", async 
   for (const n of names)
     a.equal(fs.readFileSync(path.join(c.root, "webapp", n), "utf8"), "here\n");
 });
+
+test("the preload alone is replaced in Simulation without choosing the system again", async () => {
+  const { ed, root, st } = await setup();
+  await st.update("catalog", [
+    { label: "ZALONE", description: "Demo", pkg: "$TMP" },
+  ]);
+  const k = "remote" + key({ system: "SIM", client: "000", bsp: "ZALONE" });
+  ed.answers.push("Simulation", 0, "$TMP", "ZALONE", "Full", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(st.get("history")[0].result, "Verified");
+  const index = { ...st.get(k) };
+  await onSap(st, { "Component-preload.js": "teammate" }, k);
+  ed.answers.push("Simulation");
+  await ed.run("fdm.preview", { label: "", root });
+  const row = ed
+    .rows()
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.context === "file preload");
+  ed.messages.length = ed.asked.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.replacePreload", row);
+  a.equal(ed.asked.length, 1);
+  a.match(ed.asked[0].title, /Replace Component-preload\.js on simulated SAP/);
+  a.deepEqual(st.get("history")[0].planned, ["Component-preload.js"]);
+  a.deepEqual(st.get(k), index);
+});

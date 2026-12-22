@@ -1,5 +1,12 @@
 // The deploy flow: target, plan, then the preview or the deployment. Headless:
 // it reaches the editor only through the Ui of src/ui.ts.
+import {
+  type Evidence,
+  type Reviewed,
+  afterPreload,
+  onlyPreload,
+  whyNot,
+} from "./artifact";
 import { prepareSelected } from "./selection";
 import { mergeable, remember as keepCommon } from "./common";
 import type { ContentStore, Scope } from "./content";
@@ -16,6 +23,7 @@ import {
   Files,
   Cancelled,
   Shown,
+  preload,
   snapshot,
 } from "./build";
 import {
@@ -33,6 +41,7 @@ import {
   type Local,
   forgetEvidence,
   incompleteText,
+  openRun,
   sawFolder,
   setEvidence,
   statusKey,
@@ -85,6 +94,7 @@ import {
 } from "./cts";
 import { Cache, SIMULATION } from "./diff";
 import {
+  ONLY_PRELOAD,
   Plan,
   Row,
   SOURCES,
@@ -215,6 +225,8 @@ export type Preview = {
   /** Whose stored common versions these files use. */
   scope: Scope;
   /** Conflicts whose common version was stored when this was made. */
+  /** SAP's preload may be replaced on its own: see artifact.ts. */
+  replaceable: boolean;
   mergeable: ReadonlySet<string>;
   /** Built from these local changes only; `rest` was left out. */
   selected?: { names: string[]; rest: string[] };
@@ -779,6 +791,7 @@ type FitIn = Pick<
 /** What showing the plan reads. */
 type ShowIn = Pick<
   Planned,
+  | "base"
   | "bodies"
   | "bsp"
   | "bundle"
@@ -861,6 +874,8 @@ type UpToDateIn = Pick<
 /** What a deployment reads. */
 type UploadIn = Pick<
   Displayed,
+  | "alone"
+  | "base"
   | "bodies"
   | "bsp"
   | "bundle"
@@ -893,6 +908,7 @@ type UploadIn = Pick<
 /** What choosing the request and writer reads. */
 type WriterIn = Pick<
   Displayed,
+  | "alone"
   | "bsp"
   | "bundle"
   | "c"
@@ -931,6 +947,8 @@ type JournalIn = Pick<
 /** What running and recording a deployment reads. */
 type RecordIn = Pick<
   Displayed,
+  | "alone"
+  | "base"
   | "bodies"
   | "bsp"
   | "bundle"
@@ -1123,16 +1141,31 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     const differs = x.switched ? "source" : reviewMismatch(review, x.now);
     if (differs) return refuse(differs);
   }
+  // Only the generated file, on the evidence of this run's own reads.
+  const kept =
+    arg?.replace && x.mode === "Incremental"
+      ? refusedPreload(x, arg.replace)
+      : undefined;
+  if (arg?.replace && x.mode === "Incremental" && !kept) {
+    x.p = onlyPreload(x.p, x.bundle.files);
+    x.alone = true;
+  }
   if (cannotUpload(x)) return;
   const y: Displayed = { ...x, ...(await showPlan(x)) };
   const { mode, p, blocked, bsp, remoteIndex } = y;
   if (mode === "Preview") return previewEnd(y);
+  if (kept && (p.conflicts.length || p.upload.length)) {
+    ui.notify("warn", preload + " was not replaced. " + kept);
+    return;
+  }
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
     return adopt(y);
   if (blocked) {
     ui.notify(
       "warn",
-      blockedText(p, Object.keys(y.approved), bsp) + unbundledNote(p),
+      whyNot(evidenceOf(y))
+        ? blockedText(p, Object.keys(y.approved), bsp) + unbundledNote(p)
+        : ONLY_PRELOAD,
     );
     return;
   }
@@ -1257,7 +1290,11 @@ async function remembered(
   // preview, keeps it without asking for the system again. So do files
   // selected in a simulated preview.
   const ask =
-    reuse?.profile === "" && op !== "retry" && !arg?.review && !arg?.selection;
+    reuse?.profile === "" &&
+    op !== "retry" &&
+    !arg?.review &&
+    !arg?.replace &&
+    !arg?.selection;
   return {
     pin,
     ask,
@@ -1751,6 +1788,37 @@ const planner =
     );
     return { ...b, p };
   };
+/** Why the reviewed preload may not be replaced on its own, if so. */
+function refusedPreload(x: Planned, reviewed: Reviewed) {
+  if (x.k !== reviewed.base)
+    return "The target is not the one of that comparison. Preview again.";
+  if (x.p.conflicts.length && x.remoteIndex[preload] !== reviewed.sap)
+    return "It changed on SAP since that comparison. Preview again.";
+  return whyNot(evidenceOf(x));
+}
+const evidenceOf = (
+  x: Pick<
+    Planned,
+    | "base"
+    | "bundle"
+    | "c"
+    | "canon"
+    | "direct"
+    | "p"
+    | "remoteIndex"
+    | "root"
+    | "source"
+  >,
+): Evidence => ({
+  plan: x.p,
+  files: x.bundle.files,
+  remote: x.remoteIndex,
+  base: x.direct ? undefined : x.base,
+  source: x.source,
+  rebuild: x.bundle.rebuild,
+  partial: Boolean(x.bundle.selected),
+  unfinished: Boolean(openRun(x.c, x.root, x.canon)),
+});
 /** Mode, build, SAP's files and the plan: reads only. */
 async function planStage(
   x: PlanIn,
@@ -1884,6 +1952,8 @@ async function planStage(
     switched,
     now,
     replan,
+    /** Writes the preload and nothing else. */
+    alone: false,
   };
 }
 /** The mode of this run, and whether a changed source makes it a preview. */
@@ -2006,6 +2076,7 @@ async function showPlan(x: ShowIn) {
     !bundle.rebuild &&
     Boolean(x.c.state.get<Base>(k)) &&
     movedFrom === undefined;
+  const replaceable = !whyNot(evidenceOf(x));
   // The Deploy buttons of this preview carry its review.
   const id = randomUUID();
   const { rows, uploads, pulls } = planRows({
@@ -2022,6 +2093,7 @@ async function showPlan(x: ShowIn) {
     review: id,
     preview: id,
     mergeable: can,
+    replaceable,
     selected: bundle.selected,
     selectable,
     open: (f) => ui.file(f),
@@ -2054,6 +2126,7 @@ async function showPlan(x: ShowIn) {
     folder,
     scope,
     mergeable: can,
+    replaceable,
     selected: bundle.selected,
     selectable,
   });
@@ -2339,14 +2412,27 @@ async function chooseWriter(x: WriterIn) {
     ...p.replaced,
     ...approvedUploads(p, x.approved),
   ]).size;
-  const question = over
-      ? "Overwrite " +
-        plural(over, "file") +
-        (live ? " that changed on SAP?" : " that changed on simulated SAP?")
-      : live
-        ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
-        : "Run the simulated deployment?",
+  const question = x.alone
+      ? "Replace " + preload + (live ? " on SAP?" : " on simulated SAP?")
+      : over
+        ? "Overwrite " +
+          plural(over, "file") +
+          (live ? " that changed on SAP?" : " that changed on simulated SAP?")
+        : live
+          ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
+          : "Run the simulated deployment?",
     detail =
+      (x.alone
+        ? "Only this generated file is written. Every other file is the same here and on SAP.\n\nSystem: " +
+          (live ? live.p.name + " · client " + live.p.client : "Simulation") +
+          "\nBSP application: " +
+          bsp +
+          "\nPackage: " +
+          pkg +
+          "\nFile: " +
+          preload +
+          "\n\n"
+        : "") +
       summary +
       "\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept." +
       (target.request
@@ -2420,6 +2506,10 @@ async function uploadAndCheck(
   );
   let running!: Promise<Base>;
   let stopCheck = false;
+  ensure(
+    !x.alone || (p.upload.length === 1 && p.upload[0] === preload),
+    "Only Component-preload.js may be written by this run. Nothing was sent.",
+  );
   const settled = await ui.progress(
     {
       title: live ? "Deploying to " + bsp : "Simulating deployment",
@@ -2521,7 +2611,12 @@ async function record(
     await deployed(
       x,
       where,
-      { ...verified, folder: writer.folder ?? "" },
+      {
+        ...(x.alone && x.base
+          ? afterPreload(x.base, verified.index[preload])
+          : verified),
+        folder: writer.folder ?? "",
+      },
       j.drift,
     );
   } catch (e) {

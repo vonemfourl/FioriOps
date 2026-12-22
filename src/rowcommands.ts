@@ -270,6 +270,22 @@ export async function selectFiles(c: Ctx, r?: Row, rows: Row[] = []) {
     selection: chosen.map((x) => x.label),
   });
 }
+/**
+ * Builds Component-preload.js again and writes it, and nothing else, over the
+ * one of this comparison. The run reads SAP itself and refuses when anything
+ * but that file differs.
+ */
+export async function replacePreload(c: Ctx, r?: Row) {
+  if (refuseStale(c, [r])) return;
+  const pv = c.preview,
+    sap = pv?.plan.remote[preload];
+  if (!pv || !sap || !planOf(c, pv).replaceable) return outdated(c);
+  await run(c, "incremental", {
+    label: "",
+    root: pv.root,
+    replace: { sap, base: pv.base },
+  });
+}
 /** The text of the pull's confirmation: every path, and what is left out. */
 function detail(from: string, items: Pulled[], left: number, many: boolean) {
   const changed = items.filter((i) => i.changed).map((i) => i.name);

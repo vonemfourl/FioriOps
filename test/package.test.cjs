@@ -233,6 +233,7 @@ test("README: non-affiliation note and current command names", () => {
     "fdm.pullConflicts",
     "fdm.pullFile",
     "fdm.refreshChanges",
+    "fdm.replacePreload",
   ]);
 });
 

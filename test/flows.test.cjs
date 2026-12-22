@@ -1177,3 +1177,112 @@ test("a preview of selected files follows edits of those files only", async (t) 
   a.equal(leaves(ed).filter((r) => r.file === "Component.js").length, 1);
   a.ok(!sap.log.some((l) => /^DELETE/.test(l)));
 });
+
+/** SAP's preload changed and nothing else did. */
+const theirPreload = (sap, text = "// their bundle\n") =>
+  sap.files.set("Component-preload.js", {
+    ...sap.files.get("Component-preload.js"),
+    bytes: Buffer.from(text),
+    etag: "2026121800007" + text.length,
+  });
+const writes = (sap) => sap.log.filter((l) => /^(PUT|POST|DELETE)/.test(l));
+
+test("only SAP's preload differs: the row command writes that file and no other", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const row = () => rowOf(ed, "Component-preload.js");
+  const built = Buffer.from(sap.files.get("Component-preload.js").bytes);
+  const state = ed.ctx.workspaceState;
+  const record = () =>
+    state
+      .keys()
+      .map((k) => state.get(k))
+      .find((v) => v?.index?.["Component-preload.js"]);
+  const before = record();
+  theirPreload(sap);
+  sap.log.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(writes(sap).length, 0, "Incremental still stops at the conflict");
+  a.match(ed.messages.at(-1).text, /can regenerate and replace it/);
+  a.match(ed.rows()[0].description, /only the generated file/);
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(row().context, "file preload");
+  // Dismissed: nothing is written.
+  ed.answers.push(undefined);
+  await ed.run("fdm.replacePreload", row());
+  a.equal(writes(sap).length, 0);
+  await ed.run("fdm.preview", { label: "", root });
+  ed.messages.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.replacePreload", row());
+  a.equal(ed.answers.length, 0, "it asked once");
+  const asked = JSON.stringify(ed.messages.find((m) => m.detail));
+  for (const part of [
+    /Replace Component-preload\.js on SAP\?/,
+    /System: DEV · client 100/,
+    /BSP application: ZAPP/,
+    /Package: \$TMP/,
+    /File: Component-preload\.js/,
+  ])
+    a.match(asked, part);
+  a.equal(writes(sap).length, 1, writes(sap).join());
+  a.match(writes(sap)[0], /^PUT .*Component-preload\.js/);
+  a.deepEqual(sap.files.get("Component-preload.js").bytes, built);
+  const [run] = state.get("history");
+  a.equal(run.result, "Verified");
+  a.deepEqual(run.planned, ["Component-preload.js"]);
+  a.deepEqual(record().index, before.index);
+  sap.log.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.rows()[0].label, "Up to date");
+});
+
+test("the preload alone is not replaced when the proof is gone since the preview", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    original = fs.readFileSync(file);
+  const row = () => rowOf(ed, "Component-preload.js");
+  const preview = () => ed.run("fdm.preview", { label: "", root });
+  const ours = { ...sap.files.get("Component-preload.js") };
+  const refused = async (why) => {
+    ed.messages.length = 0;
+    await ed.run("fdm.replacePreload", row());
+    a.match(JSON.stringify(ed.messages), why);
+    a.equal(writes(sap).length, 0, String(why));
+  };
+  theirPreload(sap);
+  sap.log.length = 0;
+  await preview();
+  // Another revision than the one compared.
+  theirPreload(sap, "// their second bundle\n");
+  await refused(/changed on SAP since that comparison/);
+  // A module only SAP has, added after the preview.
+  await preview();
+  const extra = { ...sap.files.get("Component.js") };
+  sap.files.set("theirs.js", extra);
+  await refused(/modules your project does not have.*theirs\.js/);
+  await preview();
+  a.notEqual(row().context, "file preload", "not offered");
+  sap.files.delete("theirs.js");
+  // A local edit takes it away until undone.
+  await preview();
+  a.equal(row().context, "file preload");
+  fs.appendFileSync(file, "\n// mine\n");
+  await saved(ed, api, file);
+  a.notEqual(row()?.context, "file preload");
+  fs.writeFileSync(file, original);
+  await saved(ed, api, file);
+  a.equal(row().context, "file preload");
+  // An edit the editor has not reported yet.
+  fs.appendFileSync(file, "\n// mine\n");
+  await refused(/not the same: Component\.js/);
+  fs.writeFileSync(file, original);
+  // SAP holds the built file again: nothing to write, nothing asked.
+  await preview();
+  const last = row();
+  a.equal(last.context, "file preload");
+  sap.files.set("Component-preload.js", ours);
+  ed.messages.length = 0;
+  await ed.run("fdm.replacePreload", last);
+  a.match(ed.messages[0].text, /up to date/);
+  a.equal(writes(sap).length, 0);
+});

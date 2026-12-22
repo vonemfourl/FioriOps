@@ -31,6 +31,7 @@ import {
   keepLocal,
   openLocal,
   pull,
+  replacePreload,
   selectFiles,
 } from "./rowcommands";
 import { importApp } from "./importflow";
@@ -655,6 +656,7 @@ function registerRowCommands(o: {
     "fdm.keepLocal": (r) => keepLocal(cx, false, r),
     "fdm.keepAllLocal": (r) => keepLocal(cx, true, r),
     "fdm.merge": (r) => merge(cx, r),
+    "fdm.replacePreload": (r) => replacePreload(cx, r),
     "fdm.previewSelected": (r, selected) => selectFiles(cx, r, selected),
     // From a button, the draft's editor or the Command Palette.
     "fdm.acceptMerge": (r) => acceptMerge(cx, r),
