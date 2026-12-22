@@ -397,7 +397,7 @@ export async function health(c: Ctx, row?: Row) {
   await notInDemo(c, row?.root);
   const roots = await c.roots();
   const chosen =
-    row?.root ??
+    (row?.root && roots.includes(row.root) ? row.root : undefined) ??
     (roots.length
       ? required(
           await ui.quickPick(
