@@ -2229,3 +2229,48 @@ test("live transports: the lock check sends one check and nothing that writes (m
   a.match(await check("ZAPP"), new RegExp("\nLocked in " + one));
   a.match(await check("ZNONE"), /^ZNONE was not found on DEV 100\./);
 });
+
+test("live transport: the preload alone goes into the request; interrupted, Continue Deployment writes that file only", async (t) => {
+  const { ed, root, sap, created } = await setup(t, "ZDEMO");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    "$(add) Create new transport request…",
+    "ZAPP: test",
+    "Continue",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified", JSON.stringify(ed.messages));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  await ed.run("fdm.preview", { label: "", root });
+  sap.log.length = sap.params.length = ed.messages.length = 0;
+  const { write } = sap;
+  sap.write = async () => ({
+    status: 500,
+    headers: {},
+    body: Buffer.from("<message>Not today</message>"),
+  });
+  ed.answers.push("Continue");
+  await ed.run("fdm.replacePreload", conflictRow(ed, "Component-preload.js"));
+  sap.write = write;
+  a.equal(history(ed)[0].result, "Interrupted");
+  a.deepEqual(history(ed)[0].planned, ["Component-preload.js"]);
+  a.ok(ed.messages.some((m) => /D01K900100/.test(m.detail)));
+  // The command is not offered while the run is open; continuing it is.
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(sap.log, ["PUT Component-preload.js"]);
+  a.deepEqual(
+    sap.params.map((p) => p.corrNr),
+    ["D01K900100"],
+  );
+  a.deepEqual(created, ["D01K900100"], "no second request");
+});
