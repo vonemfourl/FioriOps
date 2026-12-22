@@ -1,6 +1,6 @@
 {
   "name": "fioriops",
-  "version": "0.3.6",
+  "version": "0.9.0",
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/vscode": "1.96.0",
