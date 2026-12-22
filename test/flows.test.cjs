@@ -530,6 +530,7 @@ test("N2: Keep Local Version resolves a merged conflict so local changes deploy"
   a.match(row.context, /^file.* conflict/);
 
   // Resolve in favour of local version — zero SAP requests!
+  ed.answers.push("Continue");
   await ed.run("fdm.keepLocal", row);
   a.ok(
     !ed.rows().some((r) => /^Conflicts/.test(r.label)),
@@ -663,7 +664,7 @@ test("upgrade: root baseline, app moved to WebContent/, deploy, teammate's chang
   manifest["sap.app"].title = "Mine";
   fs.writeFileSync(web("manifest.json"), JSON.stringify(manifest, null, 2));
   await ed.run("fdm.preview", { label: "", root });
-  a.match(status(), /^1 conflict to review · ZAPP on DEV 100$/);
+  a.match(status(), /^1 file changed on SAP, not here · ZAPP on DEV 100$/);
   const row = ed
     .rows()
     .flatMap((r) => r.children ?? [])
@@ -715,6 +716,7 @@ test("a pull and Keep Local Version keep the unfinished deployment first", async
   ed.answers.push("Continue");
   await ed.run("fdm.pullFile", conflict("Component.js"));
   first();
+  ed.answers.push("Continue");
   await ed.run("fdm.keepLocal", conflict("manifest.json"));
   first();
 });

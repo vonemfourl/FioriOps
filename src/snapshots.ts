@@ -30,10 +30,9 @@ const POLICY = "snapshotPolicy",
 /** Kept in this editor's global state only: no project file can set it. */
 export const policyOf = (g: Store): Policy => {
   const p = g.get<Policy>(POLICY);
-  return p?.mode === "content" &&
-    QUOTAS.includes(p.quotaMiB) &&
-    DAYS.includes(p.days)
-    ? p
+  // Switched off, copies already stored keep the time they were promised.
+  return p && QUOTAS.includes(p.quotaMiB) && DAYS.includes(p.days)
+    ? { ...p, mode: p.mode === "content" ? "content" : "metadata" }
     : { mode: "metadata", quotaMiB: QUOTAS[0], days: DAYS[0] };
 };
 export const setPolicy = (g: Store, p: Policy) => g.update(POLICY, p);
@@ -106,6 +105,18 @@ export class SnapshotStore {
         ensure(await isFolder(d), STORE_FAILED);
     const store = new SnapshotStore(root, held.key);
     return { store, cleared: held.created ? await store.clear() : 0 };
+  }
+  /**
+   * Whether copies could be stored now. Asked before a confirmation, so it
+   * makes no key and removes nothing.
+   */
+  static async usable(storage: string, secrets: Secrets) {
+    await secrets.get(KEY);
+    const root = SnapshotStore.folder(storage);
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    return Boolean(
+      (await isFolder(join(root, ".."))) && (await isFolder(root)),
+    );
   }
   /** Removes every run; their number. Local files only. */
   static async clear(storage: string) {

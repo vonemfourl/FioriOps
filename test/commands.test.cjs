@@ -453,7 +453,10 @@ test("Start Fresh forgets the remembered choices, and with Simulation its BSPs, 
       await ed.run("fdm.fresh");
       a.equal(ed.answers.length, 0, "every scripted answer was asked");
       a.equal(st.get("sel" + root), undefined);
-      a.equal(st.keys().filter((k) => /^(sel|src|last|bsp)/.test(k)).length, 0);
+      a.equal(
+        st.keys().filter((k) => /^(sel|src|last|bsp|ver)/.test(k)).length,
+        0,
+      );
       if (all) {
         a.equal(st.get("catalog"), undefined);
         a.equal(st.get(remoteKey), undefined);
@@ -1072,8 +1075,9 @@ async function empty(bsps, second = false) {
 /** A Full to `bsp` cancelled after its first file; its notification. */
 async function cancelled(ed, bsp) {
   ed.cancel.after = 2;
-  ed.answers.push(0, "Simulation", 0, "$TMP", bsp, "Continue");
-  await ed.run("fdm.full");
+  // Deploy… asks for the target; the icon of a known one does not.
+  ed.answers.push(0, "Simulation", 0, "$TMP", bsp, "Full", "Continue");
+  await ed.run("fdm.deploy");
   ed.cancel.after = undefined;
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   a.equal(ed.ctx.workspaceState.get("history")[0].result, "Cancelled");
@@ -1472,8 +1476,8 @@ test("status: a build-files edit after a verified deployment needs a comparison,
 test("status: another unfinished target is named beside the current one", async () => {
   const { ed, root, st } = await empty(["ZA", "ZB"]);
   await cancelled(ed, "ZA");
-  ed.answers.push(0, "Simulation", 0, "$TMP", "ZB", "Continue");
-  await ed.run("fdm.full");
+  ed.answers.push(0, "Simulation", 0, "$TMP", "ZB", "Full", "Continue");
+  await ed.run("fdm.deploy");
   a.equal(st.get("history")[0].result, "Verified");
   a.equal(
     app(ed).description,
@@ -1906,8 +1910,8 @@ test("a row of an earlier preview cannot compare, open, pull or keep, also not f
     await c.st.update("remote" + key({ ...target, bsp: "ZOTHER" }), {
       "Component.js": "x",
     });
-    c.ed.answers.push(0, "Simulation", 0, "$TMP", "ZOTHER");
-    await c.ed.run("fdm.preview");
+    c.ed.answers.push(0, "Simulation", 0, "$TMP", "ZOTHER", "Preview");
+    await c.ed.run("fdm.deploy");
     a.equal(c.ed.answers.length, 0);
     a.match(c.ed.treeViews.fdm2.description, /ZOTHER/);
     await refusedRow(c, row);

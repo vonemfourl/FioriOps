@@ -152,7 +152,8 @@ test("planRows: Deploy row carries the review; rows by kind", () => {
     blocked: true,
   });
   a.equal(blocked.rows[0].label, "First deployment to an existing BSP");
-  a.deepEqual(blocked.rows[0].args, []);
+  a.equal(blocked.rows[0].command, "fdm.full");
+  a.deepEqual(blocked.rows[0].args, [{ label: "", root: base.root }]);
   // Build files are never opened from disk.
   const dist = f.planRows({ ...base, source: "dist", mode: "Preview" });
   const d = dist.uploads.find((r) => r.label === "a.js");

@@ -365,3 +365,24 @@ test("new folders are those that held nothing", () => {
     ["a/b", "view"],
   );
 });
+test("switched off, stored copies keep the time and size chosen for them (review S3)", () => {
+  const m = new Map();
+  const g = { get: (k) => m.get(k), update: (k, v) => void m.set(k, v) };
+  for (const days of [7, 90]) {
+    setPolicy(g, { mode: "content", quotaMiB: 1024, days });
+    setPolicy(g, { ...policyOf(g), mode: "metadata" });
+    a.deepEqual(policyOf(g), { mode: "metadata", quotaMiB: 1024, days });
+  }
+  m.set("snapshotPolicy", { mode: "odd", quotaMiB: 64, days: 30 });
+  a.equal(policyOf(g).mode, "metadata");
+});
+test("asking whether copies can be stored removes none and makes no key (review S6)", async (t) => {
+  const x = box(t);
+  a.equal((await x.take()).state, "complete");
+  x.held.clear();
+  const root = SnapshotStore.folder(x.storage);
+  const before = fs.readdirSync(root);
+  a.equal(await SnapshotStore.usable(x.storage, x.secrets), true);
+  a.deepEqual(fs.readdirSync(root), before);
+  a.equal(x.held.size, 0);
+});

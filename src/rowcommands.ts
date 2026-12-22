@@ -4,7 +4,15 @@ import { readFile } from "node:fs/promises";
 import { digest, digests, ensure, preload, snapshot } from "./build";
 import { Base, Index, Simulator, approvals, approvedNow } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
-import { appName, choices, keepable, planRows, plural, Row } from "./flow";
+import {
+  openCounts,
+  appName,
+  choices,
+  keepable,
+  planRows,
+  plural,
+  Row,
+} from "./flow";
 import { printable } from "./names";
 import {
   collect,
@@ -356,8 +364,7 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
   const local = c.status.get(pv.status)?.local;
   setEvidence(c.status, pv.status, {
     pending: p.upload.length,
-    conflicts: p.full ? 0 : p.conflicts.length,
-    remote: p.remoteChanged.length,
+    ...openCounts(p),
   });
   if (local) setLocal(c.status, pv.status, local);
   c.planned = { root: pv.root, rows };
@@ -547,22 +554,22 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
     ui.notify("warn", "Run Preview again to resolve conflicts.");
     return;
   }
-  if (all)
-    await confirm(
-      ui,
-      "Keep local version of " + plural(names.length, "file") + "?",
-      "Nothing is sent to SAP yet. On the next deployment, your local version of these files will overwrite SAP:\n\n" +
-        names
-          .slice(0, 20)
-          .map((n) => printable(n))
-          .join("\n") +
-        (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
-    );
+  await confirm(
+    ui,
+    "Keep local version of " + plural(names.length, "file") + "?",
+    "Nothing is sent to SAP yet. On the next deployment, your local version of these files will overwrite SAP:\n\n" +
+      names
+        .slice(0, 20)
+        .map((n) => printable(n))
+        .join("\n") +
+      (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
+  );
   await resolved(
     c,
     pv,
     names,
     "Kept local version of " + plural(names.length, "file"),
+    true,
   );
   ui.log(
     "Kept local version (will overwrite SAP on next deploy) · " +
@@ -590,6 +597,8 @@ export async function resolved(
   pv: Preview,
   names: string[],
   headline: string,
+  /** The local version replaces SAP's: the next confirmation says so. */
+  yours = false,
 ) {
   const base = c.state.get<Base>(pv.base);
   const open = pv.conflicts.filter((x) => !names.includes(x));
@@ -599,12 +608,23 @@ export async function resolved(
     for (const n of names)
       if (Object.hasOwn(pv.index, n)) index[n] = pv.index[n];
       else delete index[n];
-    await c.state.update(
-      pv.base,
-      settles(pv, names)
-        ? { ...base, index, preload: pv.index[preload] }
-        : { ...base, index },
-    );
+    await c.state.update(pv.base, {
+      ...base,
+      index,
+      ...(settles(pv, names) ? { preload: pv.index[preload] } : {}),
+      ...(yours
+        ? {
+            yours: {
+              ...base.yours,
+              ...Object.fromEntries(
+                names
+                  .filter((n) => Object.hasOwn(pv.index, n))
+                  .map((n) => [n, pv.index[n]]),
+              ),
+            },
+          }
+        : {}),
+    });
   }
   await reapprove(c, pv, resolvedPreload ? [...names, preload] : names);
   const done = new Set(names);

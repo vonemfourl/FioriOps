@@ -1,13 +1,18 @@
 # FioriOps user guide
 
+- [Installing FioriOps](#installing-fioriops)
 - [Try it in Simulation](#try-it-in-simulation)
 - [Deploy to SAP](#deploy-to-sap)
+- [Check application health](#check-application-health)
+- [Transports view](#transports-view)
 - [Source files or build files](#source-files-or-build-files)
 - [TypeScript applications](#typescript-applications)
 - [Cancel and continue a deployment](#cancel-and-continue-a-deployment)
+- [Recover from a failed or wrong deployment](#recover-from-a-failed-or-wrong-deployment)
 - [Open the deployed application](#open-the-deployed-application)
 - [Compare a file with SAP](#compare-a-file-with-sap)
 - [Pull files from SAP](#pull-files-from-sap)
+- [Merge a file changed here and on SAP](#merge-a-file-changed-here-and-on-sap)
 - [Import an application from SAP](#import-an-application-from-sap)
 - [Project settings: fdm.config.json](#project-settings-fdmconfigjson)
 - [Settings from ui5-deploy.yaml](#settings-from-ui5-deployyaml)
@@ -47,6 +52,8 @@ To start over, run **FioriOps: Start Fresh (Forget Remembered Choices)…**. **R
 Add a connection with **Add SAP Connection** and check it with **Test SAP Connection**. If your system's certificate is issued by your company, give the full path of a PEM file as the CA certificate: its certificates replace the default ones for this connection, so the file must hold the root and every intermediate certificate your server's chain needs. The file must be a regular file of at most 1 MiB; otherwise the connection reports "Cannot read the CA certificate file." Then run **Preview Deployment**, or select the eye icon on the application row.
 
 ### Choose the target
+
+FioriOps remembers the target of each application. **Preview Deployment** and **Deploy All Files (Full)** use it without asking when one application is open; the confirmation always names it. To choose another system or BSP, run **Deploy…**.
 
 1. **System.** Select the connection.
 2. **BSP application.** Choose **Existing BSP application** and enter its name, or **New BSP application** to create one; a new application also needs a description. An existing name is refused for New and an unknown name for Existing. If the BSP keeps the application in a `webapp/` or `WebContent/` folder (a whole project, or an Eclipse project), FioriOps deploys into that folder, and the confirmation names it. A BSP that holds the application more than once, in more than one of its root, `webapp/` and `WebContent/`, is refused until you delete the extra copies on SAP.
@@ -164,7 +171,7 @@ If the Launchpad still shows the previous version, ask your administrator to run
 
 ### History
 
-The **History** view lists every deployment with its result. **Show Deployment History as JSON** prints the details, including the target, the transport request, the Git commit and the files.
+The **History** view lists every deployment with its result. **Show History as JSON** prints the details, including the target, the transport request, the Git commit and the files.
 
 Right-click a run for more:
 
@@ -192,11 +199,11 @@ Right-click a run in **History** that has stored copies and choose **Restore Pre
 - Files that the run created stay on SAP. Decide about them in SE80.
 - **Show Differences** compares SAP's version now with the one to restore. Nothing is written.
 
-It is a new deployment with its own transport request question, readback and History row. Your project is not changed: its newer files show up as local changes again. A restore that was stopped is continued with **Restore Previous Version**, not with **Continue Deployment**.
+It is a new deployment with its own transport request question, readback and History row. Your project is not changed: its newer files show up as local changes again at the next preview or edit. A restore that was stopped is continued with **Restore Previous Version**, not with **Continue Deployment**.
 
 ## Check application health
 
-"I deployed, but I still see the old version." Right-click the application and choose **Check Application Health (Read-Only)**. FioriOps only reads, and writes a report with five answers:
+"I deployed, but I still see the old version." Right-click the application and choose **Check Application Health (Read-Only)**. The whole check was tested with SAP service mocks only. FioriOps only reads, and writes a report with five answers:
 
 1. **Repository content**: does SAP hold the files of the last verified state? Missing and different files are listed. Choose **SAP only** to list what is there without comparing.
 2. **Served content**: does SAP's web address of the application return the same `manifest.json` and `Component-preload.js`? A difference points to a cache or a routing problem. (Tested with SAP service mocks only.)
@@ -278,15 +285,15 @@ Select **Cancel** in the progress notification.
 
 Files that were already uploaded stay on SAP. Because `Component-preload.js` is uploaded last, the application can keep running the previous version until you finish.
 
-To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment**. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files. If you had confirmed to overwrite files that changed on SAP, it continues with them only while SAP still holds the version you saw and your file is still the one you confirmed. If either changed (even back to the version it had before) and SAP does not already hold your file, nothing is uploaded: choose **Keep Local Version (Overwrite SAP)** on the file and continue, or run **Full** to confirm again.
+To finish, choose **Continue Deployment** or run the command of the same name. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files. If you had confirmed to overwrite files that changed on SAP, it continues with them only while SAP still holds the version you saw and your file is still the one you confirmed. If either changed (even back to the version it had before) and SAP does not already hold your file, nothing is uploaded: choose **Keep Local Version (Overwrite SAP)** on the file and continue, or run **Full** to confirm again.
 
-Each **Continue Deployment** button continues the run it belongs to. If a later deployment of the same application and target finished or replaced that run, the button says so and sends nothing. **Retry Interrupted Deployment** asks which run to continue when there is more than one. While a deployment is unfinished, a preview or deployment plan of its target starts with its **Continue Deployment** row. **Use SAP Version as Baseline** also ends it, when SAP holds the same files as your project.
+Each **Continue Deployment** button continues the run it belongs to. If a later deployment of the same application and target finished or replaced that run, the button says so and sends nothing. **Continue Deployment** asks which run to continue when there is more than one. While a deployment is unfinished, a preview or deployment plan of its target starts with its **Continue Deployment** row. **Use SAP Version as Baseline** also ends it, when SAP holds the same files as your project.
 
 If no deployment to this application has finished before, continuing overwrites every file that differs on SAP. Review the files under **Upload** first. Files you confirmed to overwrite are checked as above.
 
 ## Recover from a failed or wrong deployment
 
-First look at the result under **Deployment History**. It decides what to do.
+First look at the result under **History**. It decides what to do.
 
 | Result                                 | What it means                                           | What to do                                                                                                  |
 | -------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -336,7 +343,7 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 
 - **Pull File from SAP** is on the rows under **Conflicts**, **Remote changes** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application. To pull several files, select them with Ctrl or Shift and choose it once: one confirmation lists them all, at most 20.
 - **Pull All Conflicting Files from SAP** is on the **Conflicts** and **Remote changes** groups, each for its own files.
-- **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
+- **Keep Local Version (Overwrite SAP)** asks first and is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
 - **Merge with SAP…** is on a conflicting text file whose common version is stored; see below.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 

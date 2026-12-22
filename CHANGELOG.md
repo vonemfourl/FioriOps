@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- History names the system and marks restores. **Start Fresh** also forgets the target of **Deploy Changed Files**. Looking up a BSP can be cancelled.
+- **Test SAP Connection** says whether it worked. Sign-in and certificate errors say what to do and open the connections.
+- **Preview Deployment** and **Deploy All Files (Full)** from a title or the Command Palette use the remembered target when one application is open. **Deploy…** is the way to another one.
+- Messages about conflicts lead to the changes or to Full for this application. When only `Component-preload.js` changed on SAP, they say that Full is the way.
+- A deployment that stops before its first upload because SAP changed names the file and leaves nothing to continue.
+- After an interrupted deployment, Changes to Deploy lists what is on SAP and what is left, and the message has a **Continue Deployment** button. The command **Retry Interrupted Deployment** has that name now, too.
+- Every question that overwrites a file changed on SAP names or counts it, also after **Keep Local Version** and when a run is continued. Its first button is **Review Conflicts** or **Compare**. **Keep Local Version** asks for one file too.
+- Recovery snapshots switched off keep stored copies for the time you had chosen. A deployment that is not confirmed never removes copies.
+- **Merge with SAP** no longer loses an empty line that a teammate added or removed.
 - An update from 0.2.0, 0.3.3 or 0.3.4 keeps connections, history, targets and unfinished deployments; tested with the state those releases store.
 - User guide: installing FioriOps, and how to recover from a failed or wrong deployment. The README names what was not tested on a live SAP system yet.
 - [SAP requests and access](OPERATIONS.md): every request to SAP, what starts it, what it changes and what access it needs, for SAP administrators.

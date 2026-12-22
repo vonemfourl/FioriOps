@@ -167,7 +167,7 @@ export async function exportReport(c: Ctx, row?: Row) {
   const SAVE = "Save";
   const answer = await ui.modal(
     "Export this report?",
-    "Included: mode, source, result, times, file names and digests.\nReplaced: system, client, user, project folder, BSP, package, transport request, branch.\nLeft out: file contents.\n\n" +
+    "Included: mode, source, result, times, Git commit, file names and digests.\nReplaced: system, client, user, project folder, BSP, package, transport request, branch.\nLeft out: file contents.\n\n" +
       text.split("\n").slice(0, 12).join("\n") +
       "\n…",
     SAVE,

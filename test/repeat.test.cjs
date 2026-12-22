@@ -188,8 +188,8 @@ test("a wizard that was dismissed does not redirect the repeat", async (t) => {
   // Another BSP is chosen and planned, but its deployment never confirmed.
   x.ed.answers.push(x.root);
   x.ed.answers.push("Simulation", 0, "$TMP", "New BSP", "ZOTHER", "B");
-  x.ed.answers.push(undefined);
-  await x.ed.run("fdm.full");
+  x.ed.answers.push("Full", undefined);
+  await x.ed.run("fdm.deploy");
   unanswered(x);
   a.equal(x.st.get("sel" + x.root).bsp, "ZOTHER");
   fs.writeFileSync(
@@ -249,6 +249,7 @@ test("warnings come apart from the success", async (t) => {
   unanswered(x);
   a.equal(x.runs(), 2);
   a.ok(x.said(/^Deployed and verified/));
-  a.ok(x.said(/^Deployed with warnings: Retained files and index\.$/));
+  // Files kept on SAP are the rule, not a warning.
+  a.ok(!x.said(/^Deployed with warnings/));
 });
 const keyOf = () => require("../out/core").key(target);

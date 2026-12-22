@@ -6,6 +6,7 @@ import { hash } from "./build";
 import { CONFIG_FILE, type Source } from "./config";
 import type { Selection } from "./deployment";
 import { SOURCES, kb, plural } from "./flow";
+import { printable } from "./names";
 import type { Profile } from "./session";
 
 /** A target after a Verified deployment. Holds no secret. */
@@ -73,16 +74,26 @@ export function repeatQuestion(o: {
   upload: readonly string[];
   preload: string;
   bytes: number;
+  /** Files that someone else changed on SAP and this replaces. */
+  over?: readonly string[];
+  /** Folder of the BSP that holds the application. */
+  folder?: string;
   index: "requested" | "off" | "simulation";
   /** Files copied before they are overwritten; undefined: not kept. */
   copies?: number;
 }) {
   const n = o.upload.length;
+  const { over = [] } = o;
   const built = o.upload.includes(o.preload);
   return {
     title: "Deploy to " + o.system + "?",
     detail: [
-      [o.bsp, o.pkg, o.request, SOURCES[o.source].short]
+      [
+        o.bsp + (o.folder ? "/" + o.folder : ""),
+        o.pkg,
+        o.request,
+        SOURCES[o.source].short,
+      ]
         .filter(Boolean)
         .join(" · "),
       plural(n, "file") +
@@ -91,7 +102,19 @@ export function repeatQuestion(o: {
           : "") +
         " · " +
         kb(o.bytes) +
-        " · 0 conflicts",
+        (over.length ? "" : " · 0 conflicts"),
+      ...(over.length
+        ? [
+            "Overwrites " +
+              plural(over.length, "file") +
+              " changed on SAP: " +
+              over
+                .slice(0, 5)
+                .map((n) => printable(n))
+                .join(", ") +
+              (over.length > 5 ? " and " + (over.length - 5) + " more" : ""),
+          ]
+        : []),
       (o.index === "simulation"
         ? "Nothing is sent to SAP"
         : "Application index refresh " +

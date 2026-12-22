@@ -128,7 +128,7 @@ Run these from the Command Palette under **FioriOps**.
 | Preview Deployment                       | Shows what would be uploaded; changes nothing                                                      |
 | Deploy All Files (Full)                  | Uploads every file after confirmation, overwriting the copies on SAP, conflicts included           |
 | Deploy Changed Files (Incremental)       | Uploads only the files that differ, after confirmation                                             |
-| Retry Interrupted Deployment             | Continues an interrupted or cancelled deployment                                                   |
+| Continue Deployment                      | Continues an interrupted or cancelled deployment                                                   |
 | Use SAP Version as Baseline (No Upload)  | Records the state on SAP as the last deployed state when every file matches yours; uploads nothing |
 | Import BSP Application from SAP          | Downloads an application into a new folder                                                         |
 | Add SAP Connection                       | Stores a new connection                                                                            |
@@ -174,7 +174,7 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 - **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
 - **Import and pull** skip files that local tools would run or read as configuration, such as `package.json` and `*.config.js`: they stay on SAP and the log lists them. Pulling one such file from its row is refused. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).
 - **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. After a deployment the whole application, files and folders kept on SAP included, must stay within 5,000 files and folders and 512 MiB as stored on SAP. FioriOps checks this before the first upload and names what it cannot deploy.
-- **Tested with SAP service mocks only, not yet on a live SAP system:** creating a transport request, **Restore Previous Version** with recovery snapshots, the **Transports** view, and **Check Application Health**. Try them on a development system first. [The evidence for every feature](https://github.com/vonemfourl/FioriOps/blob/main/TEST-RESULTS.md) is public.
+- **Tested with SAP service mocks only, not yet on a live SAP system:** creating a transport request, **Restore Previous Version** with recovery snapshots, the **Transports** view, **Check Application Health**, **Preview Selected Files…**, merging with SAP, the Readiness checks, and the one-question repeat of **Deploy Changed Files**. Opening the deployed application has no live report of its own. Try them on a development system first. [The evidence for every feature](https://github.com/vonemfourl/FioriOps/blob/main/TEST-RESULTS.md) is public.
 - **Command-line pipelines** and ZIP upload through the OData repository service are not supported.
 
 ## Help

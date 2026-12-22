@@ -6,14 +6,14 @@
     "pick: Simulation • BSP"
   ],
   "messages": [
-    "warning: 1 file changed on SAP since your last deployment. Review them in Changes to Deploy. [Deploy… | Use SAP Version as Baseline]"
+    "warning: 1 file changed on SAP since your last deployment. Review it in Changes to Deploy. [Show Changes | Deploy All Files (Full)…]"
   ],
   "log": [
     "Baseline from the import of ZREVIEW used.",
     "",
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
-    "0 files to upload (0 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
+    "0 files to upload (0 B) · 1 unchanged · 1 conflict · 0 kept on SAP",
     "  conflict  Component.js",
     "Readiness",
     "  Pass            Connection and target · Package and every file of the BSP were read",

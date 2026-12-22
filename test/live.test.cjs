@@ -114,8 +114,9 @@ test("after a Simulation preview, the row Deploy asks for the system and deploys
   a.equal(history(ed)[0].result, "Verified");
   // A practice run: the simulated ZAPP is empty, so every file is new there.
   ed.answers.push(0, "Simulation", 0, "$TMP", "New BSP", "ZAPP", "Sim app");
-  // From the Command Palette: every choice is asked.
-  await ed.run("fdm.preview");
+  // Deploy…: every choice is asked.
+  ed.answers.push("Preview");
+  await ed.run("fdm.deploy");
   a.equal(
     ed.answers.length,
     0,
@@ -620,7 +621,8 @@ test("live: choices survive a plan that fails, for example by a timeout", async 
   await first(ed, root);
   // The last choice is Simulation; the next run switches back to SAP.
   ed.answers.push(0, "Simulation", 0, "$TMP", "New BSP", "ZSIM", "Sim app");
-  await ed.run("fdm.preview");
+  ed.answers.push("Preview");
+  await ed.run("fdm.deploy");
   a.equal(st.get("sel" + root).profile, "");
   const read = sap.read;
   let down = false;
@@ -1077,6 +1079,7 @@ test("live: a missing module can be compared; keeping another file leaves their 
   const [d] = ed.executed;
   a.equal(d?.name, "vscode.diff", JSON.stringify(ed.messages));
   a.match(d.args[2], /New\.controller\.js \(SAP ↔ Not in project\)$/);
+  ed.answers.push("Continue");
   await ed.run("fdm.keepLocal", conflictRow(ed, "Component.js"));
   a.ok(conflictRow(ed, "Component-preload.js"));
   a.ok(conflictRow(ed, NEW));
@@ -1141,6 +1144,7 @@ test("live: Pull All brings a missing module in one go; the next deployment is n
 test("live: keeping the last conflicting file does not wave a missing module through", async (t) => {
   const { ed, root, sap } = await teammate(t, { [NEW]: MODULE });
   await ed.run("fdm.preview", { label: "", root });
+  ed.answers.push("Continue");
   await ed.run("fdm.keepLocal", conflictRow(ed, "Component.js"));
   sap.log.length = ed.messages.length = 0;
   await ed.run("fdm.incremental", { label: "", root });
@@ -1453,7 +1457,7 @@ test("live: a teammate added only a module: after pulling it the view still show
   sap.log.length = ed.messages.length = 0;
   await ed.run("fdm.incremental", { label: "", root });
   a.deepEqual(puts(sap), []);
-  a.ok(says(ed, /choose Full to overwrite/), JSON.stringify(ed.messages));
+  a.ok(says(ed, /deploy Full to replace it/), JSON.stringify(ed.messages));
 });
 
 test("live: a teammate's file that arrives during the upload is reported; the run stays Verified", async (t) => {
@@ -1488,9 +1492,11 @@ test("live: a teammate's file that arrives during the upload is reported; the ru
 });
 
 /** A first Full whose final check was cancelled. */
-async function unverified(t) {
+async function unverified(t, more = {}) {
   const x = await setup(t, "$TMP", { delay: 15 });
   const { ed, root } = x;
+  for (const [n, text] of Object.entries(more))
+    fs.writeFileSync(webapp(root, n), text);
   ed.answers.push(
     "DEV 100",
     0,
@@ -1544,7 +1550,7 @@ test("live: Cancel during the final check gives Unverified; Continue Deployment 
   a.ok(says(ed, /already completed/));
   a.deepEqual([ed.asked.length, sap.log.length], [0, 0]);
 });
-test("live: after an unverified run, a file changed on SAP since is not overwritten and nothing is called verified", async (t) => {
+test("live: after an unverified run, a file changed on SAP since is not overwritten without an answer, and nothing is called verified", async (t) => {
   const { ed, root, sap } = await unverified(t);
   sap.external("Component.js", Buffer.from("// theirs\n"));
   sap.log.length = ed.messages.length = 0;
@@ -1563,7 +1569,8 @@ test("live: a row of client 100 does nothing after a preview of client 200; dele
   await ed.run("fdm.preview", { label: "", root });
   const row = conflictRow(ed, "Component.js");
   ed.answers.push(0, "QAS 200", 0, "Existing BSP application", "ZAPP");
-  await ed.run("fdm.preview");
+  ed.answers.push("Preview");
+  await ed.run("fdm.deploy");
   a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
   a.match(ed.treeViews.fdm2.description, /^QAS · client 200 · ZAPP/);
   const before = fs.readFileSync(webapp(root, "Component.js"), "utf8");
@@ -2228,4 +2235,192 @@ test("live transports: the lock check sends one check and nothing that writes (m
   sap.lockedIn = one;
   a.match(await check("ZAPP"), new RegExp("\nLocked in " + one));
   a.match(await check("ZNONE"), /^ZNONE was not found on DEV 100\./);
+});
+
+// Findings of the 1.0 reviews (docs/reviews/1.0-ux.md, 1.0-security.md).
+test("review U1, S2: the one question names what it overwrites, and Enter does not", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.external(P, Buffer.from("// their preload\n"));
+  editCode(root);
+  await ed.run("fdm.preview", { label: "", root });
+  // One file is asked for too.
+  ed.answers.push(undefined);
+  await ed.run("fdm.keepLocal", conflictRow(ed, "Component.js"));
+  a.ok(conflictRow(ed, "Component.js"), "not confirmed: still a conflict");
+  ed.answers.push("Continue");
+  await ed.run("fdm.keepLocal", conflictRow(ed, "Component.js"));
+  ed.messages.length = sap.log.length = 0;
+  ed.answers.push(undefined);
+  await ed.run("fdm.incremental");
+  const q = ed.messages.find((m) => /^Deploy to DEV 100\?/.test(m.text));
+  a.match(
+    q.detail,
+    /Overwrites 2 files changed on SAP: .*Component-preload\.js/,
+  );
+  a.match(q.detail, /Component\.js/);
+  a.doesNotMatch(q.detail, /0 conflicts/);
+  a.deepEqual(q.buttons, ["Compare", "Deploy"]);
+  a.deepEqual(puts(sap), []);
+  // The Deploy button of the plan counts them the same way.
+  ed.messages.length = 0;
+  ed.answers.push("Continue");
+  const deploy = ed.rows().find((r) => r.command === "fdm.deploy");
+  await ed.run(deploy.command, ...deploy.args);
+  a.ok(says(ed, /^Overwrite 2 files that changed on SAP\?/));
+  a.equal(history(ed)[0].result, "Verified");
+  // Deployed: the next one overwrites nothing of others.
+  editAgain(root);
+  ed.messages.length = 0;
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  a.match(ed.messages[0].detail, /0 conflicts/);
+  a.equal(history(ed)[0].result, "Verified");
+});
+/** A clicked button runs its command on its own: waits for what it does. */
+async function until(done) {
+  for (let i = 0; i < 400 && !done(); i++)
+    await new Promise((r) => setTimeout(r, 25));
+  a.ok(done(), String(done));
+}
+const editAgain = (root) =>
+  fs.appendFileSync(webapp(root, "Component.js"), "// again\n");
+test("review U2: an interrupted run shows what is left and the button to continue", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  editCode(root);
+  const write = sap.write;
+  let n = 0;
+  sap.write = async function (...x) {
+    return n++
+      ? { status: 500, headers: {}, body: Buffer.alloc(0) }
+      : write.apply(this, x);
+  };
+  ed.messages.length = 0;
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  sap.write = write;
+  const [h] = history(ed);
+  a.equal(h.result, "Interrupted");
+  const rows = ed.rows();
+  a.equal(rows[0].label, "Continue Deployment");
+  a.deepEqual(rows[0].args[0].journal, h.id);
+  a.ok(rows.some((r) => r.label === "Uploaded (1)"));
+  a.deepEqual(
+    rows.find((r) => r.label === "Not uploaded (1)").children[0].description,
+    "not uploaded",
+  );
+  const m = ed.messages.at(-1);
+  a.match(m.text, /^Upload interrupted\. .*Run Continue Deployment/);
+  a.deepEqual(m.buttons, ["Continue Deployment"]);
+  ed.answers.push("Continue");
+  await m.click("Continue Deployment");
+  await until(() => says(ed, /^Deployed and verified/));
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(history(ed)[0].result, "Verified");
+});
+test("review U3, U5: conflict buttons lead to the changes; leaving Full keeps the conflicts", async (t) => {
+  const { ed, root, sap } = await teammate(t, {}, "// mine\n");
+  ed.messages.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  const m = ed.messages.at(-1);
+  a.deepEqual(m.buttons, ["Show Changes", "Deploy All Files (Full)…"]);
+  const status = app(ed);
+  a.match(status, /conflicts? to review/);
+  ed.asked.length = 0;
+  ed.answers.push("Review Conflicts");
+  await m.click("Deploy All Files (Full)…");
+  await until(() => !ed.answers.length);
+  await new Promise((r) => setTimeout(r, 200));
+  a.equal(ed.answers.length, 0);
+  a.equal(ed.asked.length, 1, JSON.stringify(ed.asked));
+  a.equal(app(ed), status);
+  a.deepEqual(puts(sap), []);
+});
+test("review U6: a conflict only in the preload says that Full is the way", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external(P, Buffer.from("// their preload\n"));
+  ed.messages.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  a.match(ed.messages.at(-1).text, /Component-preload\.js.*deploy Full/);
+  const [row] = ed.rows();
+  a.match(row.label, /^Component-preload\.js changed on SAP/);
+  a.equal(row.command, "fdm.full");
+  ed.answers.push("Continue");
+  await ed.run(row.command, ...row.args);
+  a.equal(ed.answers.length, 0);
+  a.equal(history(ed)[0].result, "Verified");
+});
+test("review U12: a run stopped before its first write leaves nothing to continue", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  editCode(root);
+  ed.messages.length = sap.log.length = 0;
+  ed.answers.push(() => {
+    sap.external("Component.js", Buffer.from("// theirs\n"));
+    return "Deploy";
+  });
+  await ed.run("fdm.incremental");
+  const m = ed.messages.at(-1);
+  a.match(m.text, /^Remote changed: Component\.js\. Nothing was uploaded\./);
+  a.deepEqual(m.buttons, ["Preview Again"]);
+  a.deepEqual(puts(sap), []);
+  a.doesNotMatch(app(ed), /incomplete/);
+  await m.click("Preview Again");
+  await until(() => /changed on SAP|conflict/.test(app(ed)));
+});
+test("review U9: Preview in the title asks nothing when the target is known", async (t) => {
+  const { ed, root } = await setup(t);
+  await first(ed, root);
+  editCode(root);
+  ed.asked.length = 0;
+  await ed.run("fdm.preview");
+  a.deepEqual(ed.asked, []);
+  a.match(ed.rows()[0].label, /^Deploy 2 files/);
+});
+test("review U10, U11: a connection test and a refused sign-in say what to do", async (t) => {
+  const { ed, root, profile } = await setup(t);
+  await ed.ctx.secrets.store(profile.id, "wrong");
+  ed.answers.push("DEV 100");
+  await ed.run("fdm.test");
+  a.match(ed.messages.at(-1).text, /^Not connected to DEV 100: Authentication/);
+  a.ok(ed.messages.at(-1).buttons.includes("Manage SAP Connections"));
+  ed.answers.push("DEV 100", 0, "Existing BSP application", "ZAPP");
+  await ed.run("fdm.preview", { label: "", root });
+  a.match(ed.messages.at(-1).text, /^Authentication failed.*Reauthenticate/);
+  a.deepEqual(ed.messages.at(-1).buttons, ["Manage SAP Connections"]);
+  await ed.ctx.secrets.delete(profile.id);
+  ed.answers.length = 0;
+  ed.answers.push("DEV 100");
+  await ed.run("fdm.test");
+  a.match(ed.messages.at(-1).text, /^No password is stored/);
+});
+test("review S4: a run is not called verified when SAP no longer holds one of its files", async (t) => {
+  const name = "notes.txt";
+  const { ed, root, sap } = await unverified(t, { [name]: "mine\n" });
+  const [h] = history(ed);
+  a.equal(h.result, "Unverified");
+  sap.external(name, Buffer.from("theirs = 1\n"));
+  fs.rmSync(webapp(root, name));
+  const arg = { label: "", root, journal: h.id };
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", arg);
+  a.equal(ed.answers.length, 0);
+  const was = history(ed).find((x) => x.id === h.id);
+  a.equal(was.result, "Unverified");
+  a.ok(was.settled, "over, but not verified");
+});
+test("review S8: continuing a run says when a file changed on SAP since", async (t) => {
+  const { ed, root, sap } = await unverified(t);
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  ed.messages.length = sap.log.length = 0;
+  ed.answers.push(undefined);
+  await ed.run("fdm.retry", ed.rows()[0].args[0]);
+  a.ok(
+    says(ed, /^Overwrite 1 file that changed on SAP\?/),
+    JSON.stringify(ed.messages),
+  );
+  a.deepEqual(puts(sap), []);
 });

@@ -89,7 +89,9 @@ export function merge3(base: string, local: string, sap: string) {
     }
     out.push(...b.slice(at, start));
     const [x, y] = group.map((g) => applied(b, start, end, g));
-    if (!group[1].length || x.join("\n") === y.join("\n")) out.push(...x);
+    // By count too: no line and one empty line are the same text joined.
+    const same = x.length === y.length && x.every((l, i) => l === y[i]);
+    if (!group[1].length || same) out.push(...x);
     else if (!group[0].length) out.push(...y);
     else {
       conflicts++;

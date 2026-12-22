@@ -40,7 +40,8 @@
   "tree": [
     {
       "label": "Full",
-      "description": "ZAPP on DEV 100 · ZDEMO · source files"
+      "description": "ZAPP on DEV 100 · ZDEMO · source files",
+      "command": "fdm.preview"
     },
     {
       "label": "Readiness",

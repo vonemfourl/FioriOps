@@ -67,7 +67,7 @@ In your own project, **Merge with SAP** can do this for you.
 
 ## 7. Look back
 
-1. In **History**, right-click the newest run and choose **Compare Versions**. It shows what the run changed.
+1. In **History**, right-click the newest run and choose **Compare Versions**. It lists the files of the run with their checksums before and after. The content itself is kept only when recovery snapshots are on.
 2. Point at the run: it says "No recovery content". In your own project, **Configure Recovery Snapshots** keeps SAP's previous files, and **Restore Previous Version** can write them back.
 
 ## What next?

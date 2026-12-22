@@ -24,6 +24,11 @@ export type Base = {
   build: string;
   /** SAP's preload digest when the last conflicting source was pulled. */
   preload?: string;
+  /**
+   * SAP's digests of the conflicts settled with Keep Local since the last
+   * deployment: uploading them replaces what someone else wrote.
+   */
+  yours?: Index;
   /** SAP's digests, then, of its files that were not in the project. */
   kept?: Index;
   /** Where the application lived in the BSP on SAP: "", "webapp/" or "WebContent/". */
@@ -349,6 +354,8 @@ export type Journal = {
   files?: Record<string, FileRecord>;
   /** Verified, but these files, not part of the run, changed on SAP meanwhile. */
   drift?: string[];
+  /** Stopped before the first write: nothing is left to continue. */
+  unsent?: true;
 };
 /** Every file is uploaded and read back, but the final check was cancelled. */
 export class Unverified extends Error {
@@ -360,6 +367,37 @@ export const unverifiedText = (bsp: string) =>
   "Uploaded, not verified: every file was read back after its upload, but the final check of " +
   bsp +
   " was cancelled. Run Continue Deployment to verify.";
+/** The files that two inventories do not hold alike. */
+const differing = (a: Index, b: Index) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((n) => held(a, n) !== held(b, n))
+    .sort();
+/** Files of this plan whose version on SAP is another's and is replaced. */
+export const overwritten = (
+  p: Pick<
+    ReturnType<typeof plan>,
+    "conflicts" | "replaced" | "upload" | "remote"
+  >,
+  approved: Approved,
+  yours: Index = {},
+  /** Files of the run being continued: SAP may hold neither version. */
+  run: Record<string, FileRecord> = {},
+) => [
+  ...new Set([
+    ...p.conflicts,
+    ...p.replaced,
+    ...approvedUploads(p, approved),
+    ...Object.keys(yours).filter(
+      (n) => p.upload.includes(n) && held(p.remote, n) === yours[n],
+    ),
+    ...Object.keys(run).filter(
+      (n) =>
+        p.upload.includes(n) &&
+        Object.hasOwn(p.remote, n) &&
+        ![run[n].before, run[n].intended].includes(p.remote[n]),
+    ),
+  ]),
+];
 export async function deploy(
   repo: RepositoryAdapter,
   t: Target,
@@ -394,7 +432,17 @@ export async function deploy(
   const before = await repo.inventory(isCancelled).catch(async (e) => {
     throw e instanceof Cancelled ? await stop() : e;
   });
-  ensure(sameIndex(before, p.remote), "Remote changed. Preview again.");
+  const moved = differing(before, p.remote);
+  if (moved.length) {
+    j.unsent = true;
+    await save();
+    throw new Shown(
+      "Remote changed: " +
+        printable(moved[0]) +
+        (moved.length > 1 ? " and " + (moved.length - 1) + " more" : "") +
+        ". Nothing was uploaded. Preview again.",
+    );
+  }
   await save();
   for (const n of p.upload) {
     if (isCancelled()) throw await stop();
@@ -427,7 +475,7 @@ export async function deploy(
       throw new Shown(
         "Upload interrupted. The run stopped at " +
           printable(n) +
-          ". Run Retry Interrupted Deployment to continue.",
+          ". Run Continue Deployment to upload the rest.",
         { cause },
       );
     }

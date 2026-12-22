@@ -10,7 +10,8 @@ export const NOT_OPEN =
 export const sameApp = (e: Entry, root: string, canon: string) =>
   e.canon !== undefined ? e.canon === canon : e.root === root;
 /** Neither verified nor resolved with Use SAP Version as Baseline. */
-export const isOpen = (e: Entry) => e.result !== "Verified" && !e.settled;
+export const isOpen = (e: Entry) =>
+  e.result !== "Verified" && !e.settled && !e.unsent;
 /** The newest entry of an application and target. */
 export const newestFor = (
   entries: readonly Entry[],
@@ -18,7 +19,10 @@ export const newestFor = (
   canon: string,
   target: Target,
 ) =>
-  entries.find((h) => sameApp(h, root, canon) && key(h.target) === key(target));
+  entries.find(
+    (h) =>
+      !h.unsent && sameApp(h, root, canon) && key(h.target) === key(target),
+  );
 /** The open run of an application and target, if there is one. */
 export function openFor(
   entries: readonly Entry[],
@@ -38,7 +42,8 @@ export function openRuns(
   const seen = new Set<string>();
   const open: Entry[] = [];
   for (const h of entries) {
-    if (!sameApp(h, root, canon) || seen.has(key(h.target))) continue;
+    if (h.unsent || !sameApp(h, root, canon) || seen.has(key(h.target)))
+      continue;
     seen.add(key(h.target));
     const e = openFor(entries, root, canon, h.target);
     if (e) open.push(e);

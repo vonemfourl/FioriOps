@@ -436,10 +436,7 @@ async function readiness(x: Restore): Promise<Check[]> {
   const check = live && (await tx.seen.check?.catch(() => undefined));
   const usable =
     !off &&
-    (await SnapshotStore.open(c.storage, c.secrets, true).then(
-      Boolean,
-      () => false,
-    ));
+    (await SnapshotStore.usable(c.storage, c.secrets).catch(() => false));
   return evaluate(
     {
       live: Boolean(live),

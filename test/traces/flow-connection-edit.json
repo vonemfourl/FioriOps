@@ -11,7 +11,9 @@
     "input: Optional: a PEM file with your company's root certificate, if the system's certificate is not trusted by default. Leave empty to skip.",
     "input: Password for DEVELOPER on <url>. Kept in VS Code secret storage, never in a file. Nothing is sent to SAP until you preview, deploy or import."
   ],
-  "messages": [],
+  "messages": [
+    "info: Saved QAS 100. [Test SAP Connection]"
+  ],
   "log": [],
   "tree": [],
   "sap": []

@@ -10,7 +10,10 @@
     "input: Password for DEVELOPER on <url>. Kept in VS Code secret storage, never in a file. Nothing is sent to SAP until you preview, deploy or import.",
     "pick: Choose SAP connection"
   ],
-  "messages": [],
+  "messages": [
+    "info: Saved DEV 100. [Test SAP Connection]",
+    "info: Connected to DEV 100."
+  ],
   "log": [
     "/sap/bc/adt/discovery OK filestore-ui5-bsp",
     "/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/$metadata Unsupported service"

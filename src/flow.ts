@@ -308,15 +308,23 @@ function nextRow(
           label: "First deployment to an existing BSP",
           description: "choose Full, or Use SAP Version as Baseline",
           icon: "info",
-          command: "fdm.deploy",
-          args: [],
+          command: "fdm.full",
+          args: [{ label: "", root }],
         }
-      : p.conflicts.length && !p.full
-        ? {
-            label: plural(p.conflicts.length, "file") + " changed on SAP",
-            description: "Compare, Pull from SAP, or Keep Local below",
-            icon: "warning",
-          }
+      : p.conflicts.length
+        ? onlyPreload(p)
+          ? {
+              label: "Component-preload.js changed on SAP",
+              description: "pull new files first, then click to deploy Full",
+              icon: "warning",
+              command: "fdm.full",
+              args: [{ label: "", root }],
+            }
+          : {
+              label: plural(p.conflicts.length, "file") + " changed on SAP",
+              description: "Compare, Pull from SAP, or Keep Local below",
+              icon: "warning",
+            }
         : !p.upload.length && p.remoteChanged.length
           ? {
               label: plural(p.remoteChanged.length, "file") + " changed on SAP",
@@ -325,7 +333,13 @@ function nextRow(
             }
           : !p.upload.length && !x.blocked
             ? { label: "Up to date", description: where, icon: "pass" }
-            : { label: mode, description: where, icon: "info" };
+            : {
+                label: mode,
+                description: where,
+                icon: "info",
+                command: "fdm.preview",
+                args: [{ label: "", root }],
+              };
 }
 
 function rowContext(
@@ -437,6 +451,8 @@ export function planRows(x: {
   selected?: { names: string[]; rest: string[] };
   /** Whether files can be selected: a baseline, and source files. */
   selectable?: boolean;
+  /** The demo has no system to preview on. */
+  demo?: boolean;
   /** The editor's address of a local file, for "vscode.open". */
   open: (path: string) => unknown;
 }) {
@@ -492,7 +508,7 @@ export function planRows(x: {
   next.description += " · " + SOURCES[source].short;
   const rows = [
     next,
-    ...(x.sim && mode === "Preview"
+    ...(x.sim && !x.demo && mode === "Preview"
       ? [
           {
             label: "Preview on SAP",
@@ -547,6 +563,22 @@ export function onlyRemote(p: Pick<Plan, "conflicts" | "states">) {
     own.length > 0 && own.every((n) => p.states.get(n)?.state === "remote")
   );
 }
+/** The preload is the one conflict: nothing below it can settle that. */
+export const onlyPreload = (p: Pick<Plan, "conflicts">) =>
+  p.conflicts.length === 1 && p.conflicts[0] === preloadName;
+export const PRELOAD_ONLY =
+  " changed on SAP: Component-preload.js. Pull new files of others first, then deploy Full to replace it.";
+/** Conflicts and remote changes, counted as the rows group them. */
+export const openCounts = (p: Plan) => {
+  const remote = remoteNames(p).length;
+  const conflicts = p.conflicts.length + p.remoteChanged.length - remote;
+  return {
+    conflicts,
+    remote,
+    // Blocked by changes on SAP alone: nothing can be deployed yet.
+    ...(p.conflicts.length && !conflicts && !p.full ? { pending: 0 } : {}),
+  };
+};
 /** Listed under Remote changes, whether they block the deployment or not. */
 const remoteNames = (p: Plan) => [
   ...(p.full
@@ -663,8 +695,11 @@ export function planSummary(x: {
   /** Previous baseline folder when the application moved on SAP. */
   movedFrom?: string;
   bsp?: string;
+  /** Changed files that a selection leaves out. */
+  rest?: number;
   plan: Plan;
 }) {
+  const { rest = 0 } = x;
   const p = x.plan;
   const theirs = remoteNames(p).length;
   return (
@@ -726,10 +761,11 @@ export function planSummary(x: {
     " to upload (" +
     kb(p.bytes) +
     ") · " +
-    p.unchanged.length +
+    (p.unchanged.length - rest) +
     " unchanged · " +
-    (p.conflicts.length + p.remoteChanged.length - theirs) +
-    " conflicts · " +
+    (rest ? plural(rest, "changed file") + " not selected · " : "") +
+    plural(openCounts(p).conflicts, "conflict") +
+    " · " +
     (theirs ? theirs + " changed on SAP · " : "") +
     p.deleted.length +
     " kept on SAP"
@@ -775,6 +811,7 @@ export function cancelRows(
   left: string[],
   live: boolean,
   journal: string,
+  uncertain: readonly string[] = [],
 ): Row[] {
   return [
     continueRow(root, journal, head),
@@ -793,7 +830,13 @@ export function cancelRows(
     ...group(
       root,
       "Not uploaded",
-      left.map((n) => ({ label: n, icon: "circle-outline" })),
+      left.map((n) => ({
+        label: n,
+        description: uncertain.includes(n)
+          ? "not confirmed by SAP"
+          : "not uploaded",
+        icon: "circle-outline",
+      })),
       "circle-slash",
       true,
     ),
@@ -858,7 +901,9 @@ export function blockedText(
       (all === 1 ? "it." : "them.")
     );
   return all && !p.needsFull
-    ? plural(all, "file") + since + next + "them."
+    ? onlyPreload(p)
+      ? plural(all, "file") + PRELOAD_ONLY + " Nothing was uploaded."
+      : plural(all, "file") + since + next + (all === 1 ? "it." : "them.")
     : "Nothing was uploaded: " +
         bsp +
         " has no deployment record here. Choose Full, or Use SAP Version as Baseline.";

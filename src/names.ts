@@ -9,7 +9,10 @@ import * as path from "node:path";
  * A message written for the user: the only error text shown or logged as
  * it is (AGENTS rule 6). Anything else is shown through message().
  */
-export class Shown extends Error {}
+export class Shown extends Error {
+  /** The button that goes on from here. */
+  next?: { label: string; command: string; arg?: unknown };
+}
 
 /** One segment of a relative path that names nothing outside its folder. */
 export const safeSegment = (s: string) =>

@@ -37,7 +37,8 @@
   "tree": [
     {
       "label": "Full",
-      "description": "ZNEW on simulation · ZFIORI · source files"
+      "description": "ZNEW on simulation · ZFIORI · source files",
+      "command": "fdm.preview"
     },
     {
       "label": "Readiness",

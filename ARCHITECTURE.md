@@ -6,7 +6,7 @@ FioriOps is a VS Code extension with a headless engine. Only `src/extension.ts` 
 flowchart TD
   subgraph Editor["src/extension.ts (VS Code adapter)"]
     Cmd[Commands and buttons] --> Port["Ui port (ui.ts), on VS Code"]
-    Port --> Views[Applications · Connections · Changes to Deploy · History]
+    Port --> Views[Connections · Applications · Changes to Deploy · Transports · History]
     Cmd --> State[(Workspace and global state, SecretStorage)]
   end
   Cmd --> Run["deployment.ts run(): target, build, plan, confirm, deploy"]
@@ -27,6 +27,11 @@ flowchart TD
   Run --> Diff["diff.ts · pull.ts · importer.ts (compare, pull, import)"]
   Run --> After["appindex.ts · launch.ts (after a deployment)"]
   Run --> Diag["diagnostics.ts (read-only report)"]
+  Run --> Pre["preflight.ts · repeat.ts · sync.ts (readiness, one-question repeat, who changed what)"]
+  Cmd --> Merge["mergeflow.ts · merge.ts (three-way merge)"]
+  Cmd --> Restore["restore.ts (write an earlier version back)"]
+  Run --> Vault["vault.ts and the encrypted stores (snapshots, common versions)"]
+  Cmd --> Read["health.ts · transports.ts (read-only)"]
   Names["names.ts · xml.ts (name rules, plain(), tokenizer)"] -.-> Fs
   Names -.-> Diff
 ```
@@ -91,7 +96,7 @@ In `src/deployment.ts` the steps are the functions `remembered`, `chooseSystem`,
 | Where                 | What                                                                                                                                                                                                                                                                                                                                    |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Global state          | Connections (no secrets), recent packages and requests, import handoffs (baseline digests waiting for a folder opened in another window, 30 days).                                                                                                                                                                                      |
-| SecretStorage         | Passwords.                                                                                                                                                                                                                                                                                                                              |
+| SecretStorage         | Passwords, and the keys of the encrypted stores (`vault.ts`).                                                                                                                                                                                                                                                                           |
 | Global storage folder | Common versions (`content-v1/`, encrypted, only with `fdm.keepCommonVersions`), merge drafts (`merge/`), recovery snapshots (`snapshots/v1/<run>/`, encrypted, only on request), diagnostic and deployment reports.                                                                                                                     |
 | Workspace state       | Per application: remembered target, baseline (`key(target, root)`: system, client, BSP, folder) with SAP's digests of the files kept on SAP, source, history (100 entries), a transport request creation that SAP did not confirm (time, SAP user, description; per address, client, package and BSP), Simulation's files and requests. |
 | Memory only           | Review records of the latest preview per application; comparison documents.                                                                                                                                                                                                                                                             |

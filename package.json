@@ -105,7 +105,7 @@
       },
       {
         "command": "fdm.retry",
-        "title": "Retry Interrupted Deployment",
+        "title": "Continue Deployment",
         "category": "FioriOps",
         "icon": "$(debug-restart)"
       },

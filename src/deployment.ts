@@ -127,6 +127,9 @@ import {
   appName,
   DeployOp,
   blockedText,
+  onlyPreload,
+  PRELOAD_ONLY,
+  openCounts,
   onlyRemote,
   cancelRows,
   driftText,
@@ -169,7 +172,7 @@ import {
   type Approved,
   approvals,
   approvedNow,
-  approvedUploads,
+  overwritten,
   confirmed,
   consent,
 } from "./core";
@@ -463,7 +466,11 @@ async function chooseLiveBsp(
     .toUpperCase();
   bspName(name);
   const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
-  const listing = await list(s, name, advertised);
+  const listing = await ui.progress(
+    { title: "Looking for " + name + " on " + sys, cancellable: true },
+    (_, token) =>
+      list(s, name, advertised, () => token.isCancellationRequested),
+  );
   ensure(
     kind !== EXISTING_BSP || listing,
     "BSP application " +
@@ -863,6 +870,8 @@ type FitIn = Pick<
 /** What showing the plan reads. */
 type ShowIn = Pick<
   Planned,
+  | "pin"
+  | "approved"
   | "bodies"
   | "bsp"
   | "bundle"
@@ -947,6 +956,7 @@ type UpToDateIn = Pick<
 /** What a deployment reads. */
 type UploadIn = Pick<
   Displayed,
+  | "pin"
   | "bodies"
   | "bsp"
   | "bundle"
@@ -988,6 +998,7 @@ type UploadIn = Pick<
 /** What choosing the request and writer reads. */
 type WriterIn = Pick<
   Displayed,
+  | "pin"
   | "bsp"
   | "bundle"
   | "c"
@@ -1262,6 +1273,10 @@ async function startOf(
   const { ui, state } = c;
   const choose = () => pick(ui, "Choose the application", roots);
   if (arg?.root && roots.includes(arg.root)) return { root: arg.root, op, arg };
+  // One application: nothing to choose, and its target is remembered. Deploy…
+  // is the way to another target.
+  if (!arg && roots.length === 1 && (op === "preview" || op === "full"))
+    return { root: roots[0], op, arg: { label: "", root: roots[0] } };
   if (op !== "incremental" || arg) return { root: await choose(), op, arg };
   const real = await Promise.all(
     roots.map(async (root) => ({ root, real: await c.canonical(root) })),
@@ -1310,11 +1325,13 @@ async function startOf(
       };
 }
 /** Why a repeated deployment ends as a preview; undefined: it need not. */
-function needsReview(x: Pick<Displayed, "checks" | "base">) {
+function needsReview(x: Pick<Displayed, "checks" | "base" | "p">) {
   const c = x.checks.find(
     (c) =>
       ["connection", "build", "concurrency"].includes(c.id) &&
-      c.status !== "Pass",
+      c.status !== "Pass" &&
+      // Files that are overwritten knowingly are named in the question.
+      !(c.id === "concurrency" && x.base && !x.p.conflicts.length),
   );
   return c && c.label + ": " + c.explanation;
 }
@@ -2070,6 +2087,7 @@ const scopeOf = (x: { canon: string; target: Target }): Scope => ({
 function readiness(
   x: Pick<
     Planned,
+    | "approved"
     | "base"
     | "bundle"
     | "c"
@@ -2079,6 +2097,7 @@ function readiness(
     | "fresh"
     | "live"
     | "p"
+    | "pin"
     | "pkg"
     | "remoteIndex"
     | "target"
@@ -2094,6 +2113,8 @@ function readiness(
   return evaluate(
     {
       live: Boolean(live),
+      over: overwritten(p, x.approved, x.base?.yours, x.pin?.entry.files)
+        .length,
       pkg: x.pkg,
       lockedIn: check?.locked?.number,
       listed: check?.requests.map((r) => r.number),
@@ -2190,6 +2211,7 @@ async function showPlan(x: ShowIn) {
     fresh,
     blocked,
     sim: !live,
+    demo: isSample(bundle.build),
     review: id,
     preview: id,
     mergeable: can,
@@ -2245,6 +2267,7 @@ async function showPlan(x: ShowIn) {
     folder,
     movedFrom,
     bsp,
+    rest: bundle.selected?.rest.length,
   });
   ui.log(
     planLog(new Date().toLocaleTimeString(), summary, uploads, p, bundle.left) +
@@ -2253,9 +2276,8 @@ async function showPlan(x: ShowIn) {
   );
   // A conflict is work left too: never "up to date".
   setEvidence(x.c.status, x.sk, {
-    pending: p.upload.length + (bundle.selected?.rest.length ?? 0),
-    conflicts: p.full ? 0 : p.conflicts.length,
-    remote: p.remoteChanged.length,
+    pending: p.upload.length,
+    ...openCounts(p),
   });
   x.c.planned = { root, rows };
   ui.focus();
@@ -2307,13 +2329,38 @@ async function previewEnd(x: PreviewIn, because?: string) {
       why +
         (p.conflicts.length && !p.needsFull
           ? plural(p.conflicts.length, "file") +
-            (onlyRemote(p)
-              ? " changed on SAP, not here. Compare or pull them in Changes to Deploy."
-              : " changed on SAP since your last deployment. Review them in Changes to Deploy.")
+            (onlyPreload(p)
+              ? PRELOAD_ONLY
+              : onlyRemote(p)
+                ? " changed on SAP, not here. Compare or pull " +
+                  (p.conflicts.length === 1 ? "it" : "them") +
+                  " in Changes to Deploy."
+                : " changed on SAP since your last deployment. Review " +
+                  (p.conflicts.length === 1 ? "it" : "them") +
+                  " in Changes to Deploy.")
           : bsp +
             " already exists on SAP but has no deployment record here. Deploy Full to upload every file, or use SAP's files as the baseline if they match yours."),
-      { label: "Deploy…", command: "fdm.deploy" },
-      { label: "Use SAP Version as Baseline", command: "fdm.reconcile" },
+      ...(p.needsFull
+        ? [
+            {
+              label: "Deploy All Files (Full)…",
+              command: "fdm.full",
+              arg: { label: "", root },
+            },
+            {
+              label: "Use SAP Version as Baseline",
+              command: "fdm.reconcile",
+              arg: { label: "", root },
+            },
+          ]
+        : [
+            { label: "Show Changes", command: "fdm2.focus" },
+            {
+              label: "Deploy All Files (Full)…",
+              command: "fdm.full",
+              arg: { label: "", root },
+            },
+          ]),
     );
     return;
   }
@@ -2349,7 +2396,11 @@ async function previewEnd(x: PreviewIn, because?: string) {
 async function adopt(x: AdoptIn) {
   const { ui, state } = x.c;
   const { root, fresh, repo, p, bsp, summary, bundle, k, source } = x;
-  if (fresh || !matches(await repo.inventory(), p.next)) {
+  const now = await ui.progress(
+    { title: "Reading " + bsp + " again", cancellable: true },
+    (_, token) => repo.inventory(() => token.isCancellationRequested),
+  );
+  if (fresh || !matches(now, p.next)) {
     ui.notify(
       "warn",
       "SAP's files differ from yours, so they cannot be used as the baseline. See Changes to Deploy.",
@@ -2370,7 +2421,12 @@ async function adopt(x: AdoptIn) {
   // A run that only lacked its final check has it now.
   const last = openFor(history(x.c), root, x.canon, x.target);
   const checked =
-    x.op === "retry" && last?.result === "Unverified" ? last : undefined;
+    x.op === "retry" &&
+    last?.result === "Unverified" &&
+    // Of that run, not of the project as it is now.
+    Object.entries(last.files ?? {}).every(([n, f]) => now[n] === f.intended)
+      ? last
+      : undefined;
   await state.update(
     "history",
     history(x.c).map((h) =>
@@ -2566,10 +2622,7 @@ async function chooseWriter(x: WriterIn) {
     "execute",
     live && (await x.tx.seen.check?.catch(() => undefined)),
     captures(policyFor(x.c, x.canon), x.c.remote) === undefined &&
-      (await SnapshotStore.open(x.c.storage, x.c.secrets, true).then(
-        Boolean,
-        () => false,
-      )),
+      (await SnapshotStore.usable(x.c.storage, x.c.secrets).catch(() => false)),
   );
   const stop = firstBlocking(checks);
   // Before the question: nothing is confirmed that cannot be done. A full
@@ -2584,11 +2637,12 @@ async function chooseWriter(x: WriterIn) {
     if (sel)
       await state.update("sel" + root, { ...sel, request: target.request });
   }
-  const over = new Set([
-    ...p.conflicts,
-    ...p.replaced,
-    ...approvedUploads(p, x.approved),
-  ]).size;
+  const over = overwritten(
+    p,
+    x.approved,
+    x.base?.yours,
+    x.pin?.entry.files,
+  ).length;
   const question = over
       ? "Overwrite " +
         plural(over, "file") +
@@ -2609,7 +2663,8 @@ async function chooseWriter(x: WriterIn) {
       readinessDetail(checks);
   if (x.repeat) await confirmRepeat(x, checks);
   else if (p.conflicts.length) {
-    const c = await ui.modal(question, detail, "Continue", "Review Conflicts");
+    // The first button is the default one: Enter does not overwrite.
+    const c = await ui.modal(question, detail, "Review Conflicts", "Continue");
     // Nothing has been written yet: the rows are there to compare.
     if (c === "Review Conflicts") ui.focus();
     if (c !== "Continue") throw cancel;
@@ -2635,15 +2690,19 @@ const warned = (checks: Check[]) =>
 async function confirmRepeat(
   x: Pick<
     Displayed,
+    | "approved"
+    | "base"
     | "bsp"
     | "bundle"
     | "c"
     | "canon"
     | "config"
+    | "folder"
     | "id"
     | "live"
     | "now"
     | "p"
+    | "pin"
     | "pkg"
     | "source"
     | "target"
@@ -2653,7 +2712,9 @@ async function confirmRepeat(
 ) {
   const { ui } = x.c;
   const { live, bundle, p } = x;
+  const over = overwritten(p, x.approved, x.base?.yours, x.pin?.entry.files);
   const { title, detail } = repeatQuestion({
+    over,
     system: live ? live.p.name + " " + live.p.client : "Simulation",
     bsp: x.bsp,
     pkg: x.pkg,
@@ -2662,6 +2723,7 @@ async function confirmRepeat(
     upload: p.upload,
     preload: preloadName,
     bytes: p.upload.reduce((n, f) => n + (bundle.files.get(f)?.length ?? 0), 0),
+    folder: x.folder,
     copies: captures(policyFor(x.c, x.canon), x.c.remote)
       ? undefined
       : p.upload.filter((n) => Object.hasOwn(x.remoteIndex, n)).length,
@@ -2676,8 +2738,8 @@ async function confirmRepeat(
   const answer = await ui.modal(
     title,
     detail + readinessDetail(warned(checks)),
-    "Deploy",
-    "Compare",
+    // As in the other confirmation: Enter does not overwrite.
+    ...(over.length ? ["Compare", "Deploy"] : ["Deploy", "Compare"]),
   );
   if (answer === "Compare") ui.focus();
   if (answer !== "Deploy") throw cancel;
@@ -2860,7 +2922,7 @@ async function record(
   } catch (e) {
     if (e instanceof Unverified) unverified(x, j);
     else if (e instanceof Cancelled) stopped(x, j);
-    else throw e;
+    else throw broken(x, j, e);
   } finally {
     j.end = new Date().toISOString();
     if (j.result === "In progress") j.result = "Interrupted";
@@ -2909,7 +2971,11 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
   const drift = j.drift ?? [];
   const { k, source, live, bsp, p, bundle, config } = x;
   const left = bundle.selected?.rest.length ?? 0;
-  setEvidence(x.c.status, x.sk, { pending: left, conflicts: 0 });
+  // The next deployment builds the preload again, with the files left out.
+  setEvidence(x.c.status, x.sk, {
+    pending: left && left + Number(p.upload.includes(preloadName)),
+    conflicts: 0,
+  });
   await state.update(k, verified);
   await state.update("src" + k, source);
   await state.update(verifiedKey(x.root), {
@@ -2954,7 +3020,8 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
       (others && " " + others + " Preview to review it."),
     ...links,
   );
-  const open = warned(x.checks);
+  // Files kept on SAP are the rule, not a warning.
+  const open = warned(x.checks).filter((c) => c.id !== "retained");
   if (x.repeat && open.length)
     ui.notify(
       "warn",
@@ -3030,12 +3097,9 @@ function unverified(x: StoppedIn, j: Entry) {
     { label: "Show Changes", command: "fdm2.focus" },
   );
 }
-/** Cancelled between two files: what is on SAP and what is left. */
-function stopped(x: StoppedIn, j: Entry) {
-  const { ui } = x.c;
-  const { root, live, bsp, p, remoteIndex } = x;
-  // Stopped between two files: every file is either uploaded and read
-  // back or untouched. The baseline stays as it was.
+/** What is on SAP and what is left. The baseline stays as it was. */
+function unfinishedRows(x: StoppedIn, j: Entry) {
+  const { root, live, bsp, p } = x;
   const left = p.upload.filter((n) => !j.completed.includes(n));
   replace(x.c, undefined);
   const head =
@@ -3044,7 +3108,42 @@ function stopped(x: StoppedIn, j: Entry) {
     bsp +
     " on " +
     (live ? live.p.name + " " + live.p.client : "simulation");
-  ui.changes(cancelRows(root, head, j.completed, left, Boolean(live), j.id));
+  x.c.ui.changes(
+    cancelRows(root, head, j.completed, left, Boolean(live), j.id, j.uncertain),
+  );
+}
+/** A run that failed: the rows and the message lead on from there. */
+function broken(x: StoppedIn, j: Entry, e: unknown) {
+  const { root } = x;
+  if (j.unsent) {
+    const again = { command: "fdm.preview", arg: { label: "", root } };
+    replace(x.c, undefined);
+    x.c.ui.changes([
+      {
+        label: "SAP changed before the upload",
+        description: "nothing was uploaded · click to preview again",
+        icon: "warning",
+        command: again.command,
+        args: [again.arg],
+      },
+    ]);
+    if (e instanceof Shown) e.next = { label: "Preview Again", ...again };
+  } else {
+    unfinishedRows(x, j);
+    if (e instanceof Shown)
+      e.next = {
+        label: "Continue Deployment",
+        command: "fdm.retry",
+        arg: { label: "", root, journal: j.id },
+      };
+  }
+  return e;
+}
+/** Cancelled between two files. */
+function stopped(x: StoppedIn, j: Entry) {
+  const { ui } = x.c;
+  const { root, bsp, p, remoteIndex } = x;
+  unfinishedRows(x, j);
   const text = cancelText(
     j.completed.length,
     p.upload.length,

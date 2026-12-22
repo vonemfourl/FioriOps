@@ -2,10 +2,16 @@
 // read-only diagnostics. Passwords go to the editor's secret storage only.
 // Headless: the editor is reached through Ui.
 import { randomUUID } from "node:crypto";
-import { ensure, snapshot, Files } from "./build";
+import { Cancelled, ensure, snapshot, Files } from "./build";
 import { diagnose as report } from "./diagnostics";
 import { bspName } from "./filestore";
-import { Profile, SapSession, validate, fieldError } from "./session";
+import {
+  discovery,
+  Profile,
+  SapSession,
+  validate,
+  fieldError,
+} from "./session";
 import { Ctx, forgetPreview } from "./deployment";
 import { invalidate } from "./surface";
 import { confirm, input, pick, required } from "./ui";
@@ -79,7 +85,11 @@ export async function manage(c: Ctx, op: string) {
   if (p) {
     if (action === "Select active") return g.update("active", p.id);
     if (action === "Delete") {
-      await confirm(ui, "Remove profile?", p.name);
+      await confirm(
+        ui,
+        "Delete the connection " + p.name + "?",
+        "Its password is deleted from this computer. Nothing changes on SAP, and the history stays.",
+      );
       await forget(c, p.id);
       await dropKeys(c, p.id);
       await secrets.delete(p.id);
@@ -121,6 +131,10 @@ export async function manage(c: Ctx, op: string) {
     await dropKeys(c, p.id);
     await secrets.delete(p.id);
   }
+  ui.notify("info", "Saved " + next.name + " " + next.client + ".", {
+    label: "Test SAP Connection",
+    command: "fdm.test",
+  });
 }
 /** One box per field, numbered, with an example and a check while typing. */
 async function step(
@@ -226,12 +240,33 @@ async function profileOf(c: Ctx, p: Profile | undefined) {
 }
 export async function session(c: Ctx, p: Profile) {
   const secret = await c.secrets.get(p.id);
-  ensure(secret, "Reauthenticate");
+  ensure(secret, NO_PASSWORD);
   return new SapSession(p, secret);
 }
+export const NO_PASSWORD =
+  "No password is stored for this connection. Choose Reauthenticate to enter it.";
 export async function diagnose(c: Ctx, p: Profile) {
-  c.ui.reveal();
-  for (const line of await (await session(c, p)).probe()) c.ui.log(line);
+  const lines = await (await session(c, p)).probe();
+  for (const line of lines) c.ui.log(line);
+  // The first line is ADT itself; the others only describe the system.
+  const name = p.name + " " + p.client;
+  const adt = lines[0].slice(discovery.length + 1);
+  if (!adt.startsWith("OK"))
+    c.ui.notify(
+      "warn",
+      "Not connected to " + name + ": " + adt + ".",
+      { label: "Manage SAP Connections", command: "fdm.manage" },
+      { label: "View Log", command: "fdm.logs" },
+    );
+  else if (!adt.includes("filestore-ui5-bsp"))
+    c.ui.notify(
+      "warn",
+      "Connected to " +
+        name +
+        ", but the system does not list the service for UI5 files. Run SAP Diagnostics for details.",
+      { label: "View Log", command: "fdm.logs" },
+    );
+  else c.ui.notify("info", "Connected to " + name + ".");
 }
 export async function deepDiagnostics(c: Ctx, p: Profile) {
   const { ui } = c;
@@ -258,13 +293,26 @@ export async function deepDiagnostics(c: Ctx, p: Profile) {
     if (root !== "No local comparison") local = (await snapshot(root)).files;
   }
   const s = await session(c, p);
-  const result = await ui.progress({ title: "Read-only SAP diagnostics" }, () =>
-    report(s, {
-      bsp: bsp || undefined,
-      local,
-      secrets: [p.url, new URL(p.url).host, new URL(p.url).hostname, p.user],
-    }),
+  let stopped = false;
+  const go = () => {
+    if (stopped) throw new Cancelled();
+  };
+  const reader: Parameters<typeof report>[0] = {
+    get: async (path) => (go(), s.get(path)),
+    read: async (...a) => (go(), s.read(...a)),
+  };
+  const result = await ui.progress(
+    { title: "Read-only SAP diagnostics", cancellable: true },
+    (_, token) => {
+      token.onCancellationRequested(() => (stopped = true));
+      return report(reader, {
+        bsp: bsp || undefined,
+        local,
+        secrets: [p.url, new URL(p.url).host, new URL(p.url).hostname, p.user],
+      });
+    },
   );
+  go();
   const file = await ui.saveReport(
     "fdm-diagnostics-" + result.generated.replace(/[:.]/g, "-") + ".json",
     JSON.stringify({ client: p.client, sid: p.sid, ...result }, null, 2),

@@ -5,10 +5,10 @@
     "input: SAP password",
     "pick: Choose SAP connection",
     "pick: DEV",
-    "modal: Remove profile?"
+    "modal: Delete the connection DEV?"
   ],
   "messages": [
-    "warning: Remove profile?\nDEV [Continue]"
+    "warning: Delete the connection DEV?\nIts password is deleted from this computer. Nothing changes on SAP, and the history stays. [Continue]"
   ],
   "log": [],
   "tree": [],

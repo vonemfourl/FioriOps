@@ -8,7 +8,7 @@ import { Ctx, Entry, dropPreview, history } from "./deployment";
 import { confirm, required, Store } from "./ui";
 
 /** Remembered target, source, request and BSP: workspace state prefixes. */
-const CHOICES = ["sel", "src", "last", "bsp"];
+const CHOICES = ["sel", "src", "last", "bsp", "ver"];
 const SIM = { system: "SIM", client: "000" };
 
 export async function startFresh(c: Ctx) {

@@ -68,6 +68,7 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A preload is replaced only when the project holds every module SAP got since the last deployment: `docs/adr/2026-12-17-preload-replacement-needs-every-bundle-input.md`
 - An identical preload is not uploaded again; a run with nothing to upload moves the baseline: `docs/adr/2026-12-22-an-identical-preload-is-not-uploaded-again.md`
 - A cancelled final check is Unverified, never Verified; confirmed by the owner with the merge of 0.4.0: `docs/adr/2026-12-22-a-cancelled-final-check-is-unverified.md`
+- With one application open, Preview and Full use its remembered target; Deploy… asks: `docs/adr/2026-12-22-a-known-target-is-used-without-asking.md`
 - Every SAP request is in `OPERATIONS.md`, and every claim of 1.0 names its kind of evidence: `docs/adr/2026-12-22-requests-are-documented-and-claims-carry-their-evidence.md`
 - The demo is known by its place in the extension's folder, deploys to Simulation only and ships ready-made bundles: `docs/adr/2026-12-22-the-demo-is-known-by-its-place-and-uses-ready-made-bundles.md`
 - The Transports view is read-only; only SAP's own list confirms that an application is recorded: `docs/adr/2026-12-22-the-transports-view-reads-and-never-changes.md`

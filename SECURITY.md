@@ -4,7 +4,7 @@ Report a vulnerability through **Report a vulnerability** on the repository's Se
 
 Not tested beyond what `TEST-RESULTS.md` records. A trusted desktop workspace and trusted Node, Git and local UI5 tooling are prerequisites. Review ui5.yaml, tasks, plugins and dependency lockfiles. The CLI runs without shell interpolation but with user privileges and inherited environment. It may access files and network independently. Restrict build egress and use an isolated account for sensitive projects. No extension telemetry or source upload code is enabled.
 
-The code was audited on 2026-12-15 (`docs/SECURITY-AUDIT.md`: 1 high, 2 medium, 6 low findings, 7 notes). The table at the end of that report says what became of each finding. The fixes are covered by unit tests against local mocks and temporary folders. None of them was tried on a desktop editor, on Windows or against an SAP system, and the audit was made by one agent without an independent second review; `PUBLISHING.md` lists these points as open before a first public release.
+The code was audited on 2026-12-15 (`docs/SECURITY-AUDIT.md`: 1 high, 2 medium, 6 low findings, 7 notes). The table at the end of that report says what became of each finding. The fixes are covered by unit tests against local mocks and temporary folders. The suite also runs on Windows in CI. None of the fixes was tried by hand in a desktop editor, on Windows or against an SAP system, and the audit was made by one agent without an independent second review; `PUBLISHING.md` lists these points as open before the release of 1.0.0.
 
 ## Credentials and sessions
 

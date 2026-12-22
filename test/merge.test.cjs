@@ -98,3 +98,16 @@ test("merge3: random edits: one side only gives that side; no line of a side is 
 test("merge3: a side with too many lines is not merged", () => {
   a.equal(merge3("a", "a\n".repeat(MAX_LINES), "a"), undefined);
 });
+test("merge3: one empty line added or removed on one side is kept (review S1)", () => {
+  const base = "a\nb\nc\nd\ne";
+  for (const theirs of ["a\n\nb\nc\nd\ne", "a\nb\nc\nd\n\ne"]) {
+    a.equal(merge3(base, base, theirs).text, theirs);
+    a.equal(merge3(base, theirs, base).text, theirs);
+  }
+  const mine = "a\nb\nc\nd\nE";
+  a.deepEqual(merge3(base, mine, "a\n\nb\nc\nd\ne"), {
+    text: "a\n\nb\nc\nd\nE",
+    conflicts: 0,
+  });
+  a.equal(merge3("a\n\nb", "a\n\nb", "a\nb").text, "a\nb");
+});

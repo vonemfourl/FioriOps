@@ -3,7 +3,7 @@
     "modal: Pull Component.js from SAP?"
   ],
   "messages": [
-    "warning: 1 file changed on SAP since your last deployment. Review them in Changes to Deploy. [Deploy… | Use SAP Version as Baseline]",
+    "warning: 1 file changed on SAP since your last deployment. Review it in Changes to Deploy. [Show Changes | Deploy All Files (Full)…]",
     "warning: Pull Component.js from SAP?\nFrom ZAPP on DEV 100. Nothing on SAP is changed.\n\n1 file will be overwritten:\n<root>/webapp/Component.js\n\nEach file is written exactly as it is stored on SAP, line endings included. [Continue]",
     "info: Pulled 1 file from ZAPP on DEV 100 into freestyle. Nothing on SAP was changed. [Preview Again]"
   ],
@@ -11,7 +11,7 @@
     "",
     "<time>  Preview · ZAPP on DEV 100 · $TMP",
     "Source: Source files (webapp/)",
-    "0 files to upload (0 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
+    "0 files to upload (0 B) · 1 unchanged · 1 conflict · 0 kept on SAP",
     "  conflict  Component.js",
     "Readiness",
     "  Pass            Connection and target · Package and every file of the BSP were read",

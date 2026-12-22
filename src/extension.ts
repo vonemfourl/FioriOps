@@ -32,6 +32,7 @@ import {
   HANDOFF_DAYS,
   Handoff,
   history as entries,
+  type Entry,
   run as deployRun,
 } from "./deployment";
 import { Ui, cancel } from "./ui";
@@ -41,9 +42,11 @@ import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
 import { invalidate } from "./surface";
+import { RESTORE, connectionOf } from "./retry";
 import { localEdit } from "./local";
 import {
   choose,
+  NO_PASSWORD,
   deepDiagnostics,
   diagnose,
   manage,
@@ -435,17 +438,18 @@ async function showRows(c: Ctx, views: View[]) {
     history().map((h) => ({
       label: h.target.bsp,
       description:
+        (h.mode === RESTORE ? "Restore · " : "") +
         h.result +
         (h.settled ? " · resolved" : "") +
         " · " +
-        (h.result === "Cancelled" ? h.completed.length + " of " : "") +
+        (h.result === "Verified" ? "" : h.completed.length + " of ") +
         plural(
-          h.result === "Cancelled" ? h.planned.length : h.completed.length,
+          h.result === "Verified" ? h.completed.length : h.planned.length,
           "file",
         ) +
-        (h.source === "dist" ? " · build files" : "") +
         " · " +
-        (h.target.system === "SIM" ? "simulation" : h.target.client) +
+        systemOf(h, g.get<Profile[]>("connections", [])) +
+        (h.source === "dist" ? " · build files" : "") +
         " · " +
         when(h.start),
       tooltip:
@@ -579,6 +583,33 @@ class TransportView extends View {
   }
 }
 /** How a command that ended with an error tells the user. */
+/** The system of a run, as its connection is called now. */
+const systemOf = (h: Entry, profiles: readonly Profile[]) =>
+  h.target.system === "SIM"
+    ? "Simulation"
+    : (connectionOf(h, profiles)?.name ?? "deleted connection") +
+      " " +
+      h.target.client;
+const MANAGE = {
+  label: "Manage SAP Connections",
+  command: "fdm.manage",
+};
+/** What to do about an error that a connection can cure. */
+const REMEDY: Record<
+  string,
+  { label: string; command: string; arg?: unknown; hint?: string } | undefined
+> = {
+  "Authentication failed or expired": {
+    ...MANAGE,
+    hint: ". SAP refused the user or the password. Choose Reauthenticate to enter the password again.",
+  },
+  [NO_PASSWORD]: MANAGE,
+  "Check TLS and corporate CA": {
+    ...MANAGE,
+    hint: ". The certificate is not trusted: edit the connection and name your company's CA file.",
+  },
+  "Add a connection first": { label: "Add SAP Connection", command: "fdm.add" },
+};
 function failure(output: v.OutputChannel) {
   return (e: unknown) => {
     if (e === cancel) return;
@@ -600,11 +631,21 @@ function failure(output: v.OutputChannel) {
         : errorKind(cause);
     if (kind) output.appendLine("Cause • " + kind);
     // Only a known cause helps the user, and only once.
-    void w.showErrorMessage(
-      why && why !== message(undefined) && !msg.includes(why)
-        ? msg + " Cause: " + why
-        : msg,
-    );
+    const next = (e instanceof Shown && e.next) || REMEDY[msg];
+    void w
+      .showErrorMessage(
+        (why && why !== message(undefined) && !msg.includes(why)
+          ? msg + " Cause: " + why
+          : msg) + (REMEDY[msg]?.hint ?? ""),
+        ...(next ? [next.label] : []),
+      )
+      .then((label) => {
+        if (next && label === next.label)
+          void v.commands.executeCommand(
+            next.command,
+            ...(next.arg ? [next.arg] : []),
+          );
+      });
   };
 }
 /** Applications, Connections, Changes to Deploy and History. */

@@ -31,6 +31,8 @@ export type Phase = "preview" | "execute";
 type PlanFacts = Pick<Plan, "needsFull" | "conflicts" | "full" | "deleted">;
 export type Evidence = {
   live: boolean;
+  /** How many files changed on SAP this deployment replaces. */
+  over?: number;
   pkg: string;
   /** The request that already holds the BSP, and the chosen one. */
   lockedIn?: string;
@@ -139,10 +141,11 @@ function concurrency(e: Evidence): Verdict {
       "Warning",
       "No common baseline. Concurrent edits cannot be identified.",
     );
-  return conflicts.length
+  const over = Math.max(conflicts.length, e.over ?? 0);
+  return over
     ? is(
         "Warning",
-        plural(conflicts.length, "file") +
+        plural(over, "file") +
           " changed on SAP will be overwritten if you confirm",
       )
     : is("Pass", "Nothing to upload was changed on SAP since your deployment");

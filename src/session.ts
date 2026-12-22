@@ -461,7 +461,7 @@ export function message(e: unknown) {
     s,
   )
     ? s
-    : "Operation failed. Check profile, project, UI5 tooling and permissions.";
+    : "Operation failed. Check the connection, project, UI5 tooling and permissions.";
 }
 /** No request runs longer than this, however steadily it progresses. */
 export const MAX_REQUEST_MS = 300000;
