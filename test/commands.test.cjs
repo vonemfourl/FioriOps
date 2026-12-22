@@ -248,19 +248,20 @@ test("a file that cannot be uploaded stops the run before any request or write",
 test("an import's baseline reaches the folder's other workspace, and a teammate's edit then blocks", async () => {
   const { ed, root, st } = await setup();
   const { hash } = require("../out/build");
+  // Real digests, as an import records them: any other index is refused.
+  const at = (text) => ({
+    ...st.get(remoteKey),
+    "Component.js": digest(Buffer.from(text)),
+  });
+  const before = at("// teammate one\n"),
+    after = at("// teammate two\n");
+  for (const d of Object.values(before)) a.match(d, /^[0-9a-f]{64}$/);
   // As an import in another window records it: SAP's files at the import.
   await ed.ctx.globalState.update(
     "handoff" + hash(fs.realpathSync.native(root)),
-    {
-      ...target,
-      index: st.get(remoteKey),
-      ts: Date.now(),
-    },
+    { ...target, index: before, ts: Date.now() },
   );
-  await st.update(remoteKey, {
-    ...st.get(remoteKey),
-    "Component.js": "teammate-2",
-  });
+  await st.update(remoteKey, after);
   await preview(ed, root);
   a.ok(st.get(key(target, root)), "the imported baseline is used");
   a.equal(
@@ -275,6 +276,59 @@ test("an import's baseline reaches the folder's other workspace, and a teammate'
     "nothing to deploy while the conflict stands",
   );
   golden("sim-import-conflict", trace(ed, root));
+});
+
+test("only a well-formed import record of the last 30 days is valid", () => {
+  const { validHandoff } = require("../out/deployment");
+  const now = Date.now(),
+    good = {
+      ...target,
+      index: { "Component.js": digest(Buffer.from("x")) },
+      ts: now - 1000,
+    };
+  a.ok(validHandoff(good, now));
+  a.ok(validHandoff({ ...good, folder: "WebContent/" }, now));
+  for (const [what, bad] of Object.entries({
+    placeholder: { index: { "Component.js": "teammate-1" } },
+    "short digest": { index: { "Component.js": "ab12" } },
+    "one bad entry": { index: { ...good.index, "a.js": 1 } },
+    "no index": { index: undefined },
+    "a list": { index: [] },
+    expired: { ts: now - 31 * 864e5 },
+    future: { ts: now + 60000 },
+    "no time": { ts: undefined },
+    folder: { folder: "../" },
+    "another folder": { folder: "dist/" },
+    bsp: { bsp: "z app" },
+    client: { client: 100 },
+  }))
+    a.equal(validHandoff({ ...good, ...bad }, now), false, what);
+  for (const none of [undefined, null, "x", []])
+    a.equal(validHandoff(none, now), false);
+});
+
+test("a malformed import record, or one of another target, gives no baseline", async () => {
+  const { hash } = require("../out/build");
+  for (const bad of [
+    { index: { "Component.js": "teammate-1" } },
+    { bsp: "ZOTHER" },
+  ]) {
+    const { ed, root, st } = await setup();
+    const hk = "handoff" + hash(fs.realpathSync.native(root)),
+      index = { "Component.js": digest(Buffer.from("x")) },
+      sap = JSON.stringify(st.get(remoteKey));
+    await ed.ctx.globalState.update(hk, {
+      ...target,
+      index,
+      ts: Date.now(),
+      ...bad,
+    });
+    await preview(ed, root);
+    a.equal(st.get(key(target, root)), undefined);
+    a.ok(!ed.log.some((l) => /^Baseline from the import/.test(l)));
+    a.equal(JSON.stringify(st.get(remoteKey)), sap);
+    a.ok(ed.ctx.globalState.get(hk), "not consumed by this target");
+  }
 });
 
 test("an existing baseline is never replaced by an import's", async () => {
