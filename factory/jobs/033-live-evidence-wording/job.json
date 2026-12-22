@@ -1,0 +1,1 @@
+{"id":"033-live-evidence-wording","spec":"specs/033-live-evidence-wording/spec.md","stage":"review","round":1,"risk":"low","surfaces":["docs"],"reviewers":["code"],"branch":"0.3.8","base":"0.3.7"}

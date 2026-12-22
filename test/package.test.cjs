@@ -101,6 +101,28 @@ test("the pull commands show only on rows and groups that can be pulled", () => 
     a.doesNotMatch(c, /^file.* pull$/);
 });
 
+test("the guides agree with the recorded owner reports", () => {
+  // The owner's reports of live runs are in one place; no other document may
+  // still say that nothing ran on SAP, or name a supported release.
+  const report = read("TEST-RESULTS.md");
+  a.match(report, /2026-12-17, owner report:/);
+  a.match(report, /2026-12-21, owner report: transport deployments run/);
+  const stale =
+    /not yet on a real system|not yet been confirmed on a real system|No live request or modification performed|no run on a real system is documented|no transport deployment has been run on a real system|transport deployment was not run on a real system|tested (with|against) mocks only|covered only by unit tests and read-only probes/i;
+  for (const f of [
+    "README.md",
+    "USER-GUIDE.md",
+    "SAP-UAT-GUIDE.md",
+    "PUBLISHING.md",
+    "MARKETPLACE-CHECKLIST.md",
+  ])
+    a.doesNotMatch(read(f), stale, f);
+  for (const f of ["README.md", "USER-GUIDE.md", "SECURITY.md"]) {
+    a.doesNotMatch(read(f), /transportable deployment is switched off/i, f);
+    a.doesNotMatch(read(f), /live-verified transport deployment/i, f);
+  }
+});
+
 test("listing metadata", () => {
   a.equal(pkg.icon, "icon.png");
   const png = fs.readFileSync(path.join(root, pkg.icon));

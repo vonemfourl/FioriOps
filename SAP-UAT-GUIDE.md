@@ -1,6 +1,6 @@
 # SAP acceptance runbook
 
-**Status: pending. No live request or modification performed during development.**
+**Status: the owner reports live runs on an SAP development system, the cases of `docs/live-test-prompt.md` (2026-12-17) and transport deployments end to end (2026-12-21): see "Real SAP systems" in `TEST-RESULTS.md`. A record that names the SAP release is still open.**
 
 ## A. Corporate read-only checks available now
 
@@ -22,18 +22,18 @@ Use reviewed contracts to implement the real adapter and contract fixtures. Requ
 - Introduce remote drift and verify the stop. Interrupt after several writes, compare journal to readback, retry only pending work and retest runtime. Test concurrent modification between preview and write.
 - Have Basis review cleanup separately. Record each scenario with expected/actual, evidence reference, pass/fail, deviations, tester and sign-off. Stop on unexpected mutation or authorization. No automatic cleanup or rollback.
 
-## D. The live transport test (open since 0.3.1)
+## D. The live transport test
 
 To run sections A and D with Claude Code on the owner's laptop, use the prompt in `docs/live-test-prompt.md`. It keeps every SAP detail, log and result outside the repository.
 
-Since 0.3.1 the released build deploys to transportable packages: `TRANSPORT_DEPLOY` in `src/cts.ts` is `true` by owner decision (2026-12-16), although no transport deployment has been run on a real system. Up to 0.3.0 the build refused it.
+Since 0.3.1 the released build deploys to transportable packages: `TRANSPORT_DEPLOY` in `src/cts.ts` is `true` by owner decision (2026-12-16). The owner reported transport deployments run end to end on 2026-12-21; creating a new request from FioriOps was not reported separately. Up to 0.3.0 the build refused it.
 
-The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) is still owed, with the released build:
+The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) has no record per scenario yet. To make one, with the released build:
 
 1. Only on a development system, with a transportable test package, a BSP name that may be thrown away, and the agreement named in phase C.
 2. Run the eleven scenarios. After each deployment check the request in SE09 or SE10: the BSP application and its files are recorded in it.
 3. Record in `TEST-RESULTS.md`: SAP_BASIS and SAP_UI versions, the date, the outcome of every scenario, every refusal SAP gave, and the FioriOps output log without host and user names.
 
-Until that record exists, README, user guide and listing say that transport deployment was not run on a real system. If a scenario fails, set the constant back to `false` and release that: `specs/020-reliability-0.3.3/close-transport-gate.patch` holds that change with its listing wording, and `test/package.test.cjs` checks that it still applies.
+Until that record exists, no document names a supported SAP release. If a scenario fails, set the constant back to `false`, say in README and listing that live deployment is only for local objects (package `$TMP`), and release that; `test/package.test.cjs` checks both states. The prepared `specs/020-reliability-0.3.3/close-transport-gate.patch` is for 0.3.3 and no longer applies.
 
 Since 0.3.3 a transport request is chosen or created only after the plan, when files are to be uploaded. Add to the scenarios: a Preview and a plan with only conflicts create no request; a request created and then not used (cancel at the confirmation) is reported as empty.

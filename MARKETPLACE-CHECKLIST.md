@@ -28,7 +28,7 @@ Review of version 0.2.0, 2026-12-15. The items ticked below were done by factory
 - [x] Exclude internal docs from the VSIX. It currently ships 18 markdown files. Keep README, CHANGELOG and any user guides the README links to.
 - [ ] Remove `"private": true` from `package.json`.
 - [ ] Look into the extension host being reported unresponsive after the host tests exit (seen 2026-12-14; tests passed 2/2).
-- [ ] Test a transport-bound deployment on a real system. The README says it is covered only by unit tests and read-only probes.
+- [ ] Record a transport-bound deployment on a real system with its SAP release. The owner reported such runs on 2026-12-21, without the release (`TEST-RESULTS.md`).
 - [ ] Get a security review of the SAP write path.
 
 ## Codex
@@ -37,7 +37,7 @@ Findings from the Codex adversarial review of 0.2.0, 2026-12-15. Verdict: needs 
 
 - [ ] **[high] Package identity** (`package.json:4-16`). The package is marked `private` and uses the placeholder publisher `internal-tools`. Create the Marketplace publisher, set the final publisher ID, remove `private: true`, and rebuild the VSIX under the final identifier.
 - [ ] **[high] Marketplace metadata and legal terms** (`package.json:14-18`). There is no PNG `icon`, `repository`, `homepage`, `bugs`, `categories` or `keywords`, and the licence is an internal evaluation notice. Add the metadata and publish a final licence.
-- [ ] **[high] Transport-bound deployment not validated on a real system** (still true; shipped switched on in 0.3.1 by owner decision, see the ADR of 2026-12-16) (`src/sap.ts:27-76`). Transport creation, selection, CTS recording and the SAP UI flow were not exercised. Block transportable deployment behind a feature or release gate until it is tested on the target SAP versions, including CTS inspection, interruption and retry, and the extension UI. Otherwise ship only the validated `$TMP` and read-only scope.
+- [ ] **[high] Transport-bound deployment not validated on a real system** (as found then; shipped switched on in 0.3.1 by owner decision, and reported live by the owner on 2026-12-21, see the ADR of 2026-12-16) (`src/sap.ts:27-76`). Transport creation, selection, CTS recording and the SAP UI flow were not exercised. Block transportable deployment behind a feature or release gate until it is tested on the target SAP versions, including CTS inspection, interruption and retry, and the extension UI. Otherwise ship only the validated `$TMP` and read-only scope.
 - [ ] **[medium] Description does not match the extension** (`package.json:15-38`). It says SAP access is read-only and deployments are simulated, but live SAP writes exist. Rewrite it to describe live deployment.
 - [ ] **[medium] Internal documents shipped to users** (`README.md:1-3`). The VSIX includes the architecture, threat model, UAT, implementation plan and other handover documents. Write a public README and exclude internal documents from the VSIX.
 
