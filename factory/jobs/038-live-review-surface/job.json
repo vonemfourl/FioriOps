@@ -1,0 +1,11 @@
+{
+  "id": "038-live-review-surface",
+  "spec": "specs/038-live-review-surface/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "medium",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.5.0",
+  "base": "0.5.0"
+}

@@ -59,6 +59,8 @@ Each application in **Applications** shows one status, the first of these that a
 
 **Changes to Deploy** groups the files of the last preview:
 
+The line under the view's title names the target, and the one above the rows says when SAP was read: "Compared with SAP at 14:32", and "local edits since" after you change a file. **Refresh Changes** compares the same application again. Rows belong to their comparison: a row of an earlier one, or of a connection or `fdm.config.json` that changed since, reads and writes nothing and says so.
+
 | Group          | Meaning                                                                                                                                                                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Upload         | New or different files that will be uploaded                                                                                                                                                                                                                             |
@@ -199,7 +201,7 @@ After a preview, select a changed file in **Changes to Deploy**, or use **Compar
 
 Use this when a file was changed on SAP, or exists only there, and you want that version in your project.
 
-- **Pull File from SAP** is on the rows under **Conflicts**, **Remote changes** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application.
+- **Pull File from SAP** is on the rows under **Conflicts**, **Remote changes** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application. To pull several files, select them with Ctrl or Shift and choose it once: one confirmation lists them all, at most 20.
 - **Pull All Conflicting Files from SAP** is on the **Conflicts** and **Remote changes** groups, each for its own files.
 - **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.

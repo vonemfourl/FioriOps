@@ -65,6 +65,8 @@ export interface Ui {
   ): PromiseLike<T>;
   /** The rows of Changes to Deploy. */
   changes(rows: Row[]): void;
+  /** Target and time of the comparison, above the rows; undefined: none. */
+  heading(h: { description: string; message: string } | undefined): void;
   /** Shows Changes to Deploy. */
   focus(): void;
   log(line: string): void;

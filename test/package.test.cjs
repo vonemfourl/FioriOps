@@ -231,6 +231,7 @@ test("README: non-affiliation note and current command names", () => {
     "fdm.open",
     "fdm.pullConflicts",
     "fdm.pullFile",
+    "fdm.refreshChanges",
   ]);
 });
 
@@ -267,6 +268,8 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
         "withOpen",
       ],
     ],
+    // Only the heading of the view.
+    ["surface", ["showHeading"]],
   ]);
 });
 

@@ -48,6 +48,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 035 | [Benchmark before parallel reads](035-benchmark-before-parallel-reads/spec.md)                | Roadmap 0.4.0 (040-B)           | v0.4.0                                                 | A     | Raising the limit: 034                                                       |
 | 036 | [Assurance follow-up](036-assurance-follow-up/spec.md)                                        | Roadmap 0.4.0 (040-C)           | v0.4.0                                                 | C     | Host runs, reviewer and interviews: owner                                    |
 | 037 | [Remote changes are not conflicts](037-sync-classifier/spec.md)                               | Roadmap 0.5.0 (050-A)           | v0.5.0                                                 | B     | 025, 029, 030                                                                |
+| 038 | [The view says what it compared, and old rows do nothing](038-live-review-surface/spec.md)    | Roadmap 0.5.0 (050-B)           | v0.5.0                                                 | B     | 026, 037                                                                     |
 
 ## Groups
 

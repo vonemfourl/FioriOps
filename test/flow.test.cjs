@@ -124,6 +124,7 @@ test("planRows: Deploy row carries the review; rows by kind", () => {
     fresh: false,
     blocked: false,
     review: "R1",
+    preview: "p1",
     open: (x) => "uri:" + x,
   };
   const { rows, uploads, pulls } = f.planRows({ ...base, mode: "Preview" });
@@ -181,6 +182,7 @@ test("planRows: conflicts and up to date", () => {
     fresh: false,
     blocked: true,
     review: "R",
+    preview: "p1",
     open: () => undefined,
   });
   a.equal(r.rows[0].label, "1 file changed on SAP");
@@ -198,6 +200,7 @@ test("planRows: conflicts and up to date", () => {
     fresh: false,
     blocked: false,
     review: "R",
+    preview: "p1",
     open: () => undefined,
   });
   a.equal(done.rows[0].label, "Up to date");
@@ -398,7 +401,12 @@ test("unbundledNote: names at most three modules", () => {
 });
 
 test("planLog: no empty line without uploads", () => {
-  const p = { conflicts: ["a"], deleted: [], remoteChanged: [] };
+  const p = {
+    conflicts: ["a"],
+    deleted: [],
+    remoteChanged: [],
+    states: new Map(),
+  };
   a.equal(f.planLog("t", "s", [], p, []), "\nt  s\n  conflict  a");
 });
 
@@ -469,6 +477,7 @@ test("planRows: remote changes apart from conflicts, each with its kind", () => 
       fresh: false,
       blocked: p.conflicts.length > 0,
       review: "R",
+      preview: "p1",
       open: () => undefined,
     });
     const of = (label) =>
@@ -498,7 +507,7 @@ test("planRows: remote changes apart from conflicts, each with its kind", () => 
   a.equal(x.of("Kept on SAP").length, 0);
   // Pull All means the files of its own group.
   const { pullRows } = require("../out/pull");
-  const group = (g) => ({ root: "/w/app", group: g });
+  const group = (g) => ({ root: "/w/app", group: g, preview: "p1" });
   a.deepEqual(pullRows(x.pulls, group("conflicts"), true), [
     "both.js",
     "del.js",
@@ -508,9 +517,10 @@ test("planRows: remote changes apart from conflicts, each with its kind", () => 
     "logo.png",
     "added.txt",
   ]);
-  a.deepEqual(pullRows(x.pulls, { root: "/w/app", file: "logo.png" }), [
-    "logo.png",
-  ]);
+  a.deepEqual(
+    pullRows(x.pulls, { preview: "p1", root: "/w/app", file: "logo.png" }),
+    ["logo.png"],
+  );
 
   // Nothing to upload, but SAP differs: never "Up to date".
   const only = new Map([
@@ -551,7 +561,7 @@ test("planRows: remote changes apart from conflicts, each with its kind", () => 
     /No common baseline\. Concurrent edits cannot be identified\./,
   );
   a.doesNotMatch(said(x.p), /No common baseline/);
-  a.match(said(x.p), /3 changed on SAP/);
+  a.match(said(x.p), /2 conflicts · 4 changed on SAP/);
 });
 test("blockedText: remote changes are not called conflicts with your own", () => {
   const p = (state) => ({

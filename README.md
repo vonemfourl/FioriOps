@@ -67,7 +67,7 @@ Choose an existing request or create a new one as part of the deployment.
 
 - **Side-by-side comparison** of any text file with its version on SAP.
 - **Conflict detection** for files that were changed on SAP since your last deployment.
-- **Pull files from SAP** into your project, one at a time or all conflicting files together.
+- **Pull files from SAP** into your project, one at a time, several selected ones, or all conflicting files together.
 - **Import an application** from SAP into a new local project, with a searchable list.
 
 **Set up and track**
@@ -136,7 +136,7 @@ Run these from the Command Palette under **FioriOps**.
 | Show FioriOps Log                        | Opens the output channel                                                                           |
 | Refresh                                  | Reloads the views                                                                                  |
 
-In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**, **Open Local File**, **Pull File from SAP** and **Keep Local Version (Overwrite SAP)**. The Conflicts and Remote changes groups offer **Pull All Conflicting Files from SAP** and **Keep All Local Versions (Overwrite SAP)**.
+In the **Changes to Deploy** view, **Refresh Changes** previews the same application again, and the file rows also offer **Compare with SAP**, **Open Local File**, **Pull File from SAP** and **Keep Local Version (Overwrite SAP)**. The Conflicts and Remote changes groups offer **Pull All Conflicting Files from SAP** and **Keep All Local Versions (Overwrite SAP)**.
 
 ## Security and privacy
 

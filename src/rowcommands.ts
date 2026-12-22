@@ -12,6 +12,8 @@ import {
   LocalChanged,
   patched,
   Pulled,
+  localPath,
+  pullMany,
   pullRows,
   listedIn,
   toolConflicts,
@@ -22,6 +24,7 @@ import { APP_DIRS } from "./filestore";
 import { localTarget } from "./local";
 import { openRun, setEvidence, setLocal, withOpen } from "./status";
 import type { ByteReader } from "./filestore";
+import { refuseStale, showHeading } from "./surface";
 import { confirm } from "./ui";
 
 /** SAP side of one previewed file, read now; undefined when not on SAP. */
@@ -44,6 +47,7 @@ const outdated = (c: Ctx) =>
 /** Compare one file row with SAP. Reads only; nothing is stored. */
 export async function diff(c: Ctx, r?: Row) {
   const { ui } = c;
+  if (refuseStale(c, [r])) return;
   const pv = c.preview,
     f = rowFile(pv, r);
   // A row of Local changes with no preview of it: compared with SAP now.
@@ -108,7 +112,11 @@ export async function diff(c: Ctx, r?: Row) {
       pv.bsp +
       ": " +
       name +
-      (pv.sim ? " (Simulated SAP ↔ " : " (SAP ↔ ") +
+      (sap === undefined
+        ? " (Not on SAP ↔ "
+        : pv.sim
+          ? " (Simulated SAP ↔ "
+          : " (SAP ↔ ") +
       (disk ? "Local)" : local ? "Local build output)" : "Not in project)"),
   );
 }
@@ -188,9 +196,14 @@ async function compareLocal(c: Ctx, r: Row) {
   );
 }
 export async function openLocal(c: Ctx, r?: Row) {
+  if (refuseStale(c, [r])) return;
   const f = rowFile(c.preview, r);
-  if (!c.preview || !f?.onDisk) return outdated(c);
-  await c.ui.open(c.preview.root + "/webapp/" + f.name);
+  if (c.preview && f?.onDisk)
+    return void (await c.ui.open(c.preview.root + "/webapp/" + f.name));
+  // A local change listed without a comparison: opening it reads nothing.
+  if (f || !r?.root || !r.file || !(await c.roots()).includes(r.root))
+    return outdated(c);
+  await c.ui.open(localPath(r.root, r.file));
 }
 /**
  * Whether an editor holds unsaved changes of a file, or edited it since
@@ -209,7 +222,7 @@ function editing(c: Ctx, items: Pulled[]) {
   };
 }
 /** The text of the pull's confirmation: every path, and what is left out. */
-function detail(from: string, items: Pulled[], left: number) {
+function detail(from: string, items: Pulled[], left: number, many: boolean) {
   const changed = items.filter((i) => i.changed).map((i) => i.name);
   return (
     "From " +
@@ -228,9 +241,13 @@ function detail(from: string, items: Pulled[], left: number) {
       : "") +
     (left
       ? "\n\n" +
-        plural(left, "conflicting file") +
-        " cannot be pulled (generated, a file local tools would run, or no longer on SAP) and " +
-        (left === 1 ? "stays a conflict." : "stay conflicts.")
+        plural(left, many ? "selected file" : "conflicting file") +
+        " cannot be pulled (generated, a file local tools would run, or no longer on SAP)" +
+        (many
+          ? "."
+          : left === 1
+            ? " and stays as it is."
+            : " and stay as they are.")
       : "")
   );
 }
@@ -281,11 +298,13 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
     sim: Boolean(pv.sim),
     stale: headline,
     review: "",
+    preview: pv.id,
     open: (f) => c.ui.file(f),
   });
   pv.remote = pulls.remote;
   const canon = await c.canonical(pv.root);
   c.ui.changes(withOpen(c, pv.root, canon, rows));
+  showHeading(c, { edited: true });
   // SAP was not read again; other local edits stay marked as they are.
   const local = c.status.get(pv.status)?.local;
   setEvidence(c.status, pv.status, {
@@ -328,10 +347,13 @@ function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
  * selected files from SAP, writes them locally, and updates Changes to
  * Deploy in place without triggering a full preview or UI5 build.
  */
-export async function pull(c: Ctx, all: boolean, r?: Row) {
+export async function pull(c: Ctx, all: boolean, r?: Row, selected?: Row[]) {
   const { ui } = c;
-  const pv = c.preview,
-    names = pullRows(pv, r, all);
+  const many = !all && r && selected?.includes(r) ? selected : [];
+  if (refuseStale(c, [r, ...many])) return;
+  const pv = c.preview;
+  const chosen = many.length > 1 ? pullMany(pv, many) : undefined;
+  const names = many.length > 1 ? chosen?.names : pullRows(pv, r, all);
   if (!pv || !names) {
     ui.notify("warn", "Run Preview again to pull files from SAP.");
     return;
@@ -360,7 +382,8 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
   );
-  const left = all ? listedIn(pv, r).length - names.length : 0;
+  const left =
+    chosen?.left ?? (all ? listedIn(pv, r).length - names.length : 0);
   ui.log("\nPull from " + from + " · " + listing(items));
   const tools = all ? toolConflicts(pv, r) : [];
   if (tools.length)
@@ -378,7 +401,7 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
       " from " +
       (pv.sim ? "simulated SAP" : "SAP") +
       "?",
-    detail(from, items, left),
+    detail(from, items, left, Boolean(chosen)),
   );
   if (c.preview !== pv) return outdated(c);
   const done = await write(pv.root, items, undefined, busy);
@@ -460,6 +483,7 @@ async function reapprove(c: Ctx, pv: Preview, names: string[]) {
  */
 export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
   const { ui } = c;
+  if (refuseStale(c, [r])) return;
   const pv = c.preview;
   const names = !pv
     ? []

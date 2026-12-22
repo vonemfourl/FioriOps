@@ -21,6 +21,7 @@ import {
   targetOf,
   withOpen,
 } from "./status";
+import { showHeading } from "./surface";
 
 /**
  * Shows the local changes of `root` in Changes to Deploy, unless another
@@ -53,18 +54,20 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   const note = (l: Local) => {
     if (sk && still()) setLocal(c.status, sk, l);
   };
+  const planned = c.planned?.root === root ? c.planned : undefined;
   // A cancelled or interrupted run stays first: Retry continues it with
   // the current files.
   const show = (rows: Row[]) => {
     if (!still()) return false;
-    if (!other) ui.changes(withOpen(c, root, canon, rows));
+    if (other) return true;
+    ui.changes(withOpen(c, root, canon, rows));
+    showHeading(c, { edited: rows !== planned?.rows });
     return true;
   };
   const changed = (description: string) =>
     show([
       { label: "Local files changed", description, icon: "edit", ...preview },
     ]);
-  const planned = c.planned?.root === root ? c.planned : undefined;
   // Build files exist only after a build: the plan stays, marked out of
   // date, and the preview builds again.
   if (source === "dist") {
@@ -116,6 +119,7 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
     conflicts: pv?.conflicts ?? [],
     checked: !open && statusOf({ target, facts: facts() }).kind === "current",
     incomplete: Boolean(open),
+    preview: pv?.id,
     text: (m) => isText(m, pv?.files.get(m) ?? Buffer.alloc(0)),
     open: (f) => ui.file(f),
   });

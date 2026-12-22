@@ -7,6 +7,7 @@ import { diagnose as report } from "./diagnostics";
 import { bspName } from "./filestore";
 import { Profile, SapSession, validate, fieldError } from "./session";
 import { Ctx, forgetPreview } from "./deployment";
+import { invalidate } from "./surface";
 import { confirm, input, pick, required } from "./ui";
 
 /** The editor's secret storage: one password per connection id. */
@@ -29,7 +30,7 @@ export async function choose(c: Ctx) {
 /** Drop one connection's comparison content and close its comparisons. */
 async function forget(c: Ctx, conn: string) {
   c.cache.clear(conn);
-  if (c.preview?.conn === conn) c.preview = undefined;
+  invalidate(c, "connection changed or removed", (p) => p.conn === conn);
   for (const [k, r] of c.reviews) if (r.conn === conn) forgetPreview(c, k);
   await c.ui.closeComparisons(conn);
 }

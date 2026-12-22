@@ -47,6 +47,7 @@ export function parse(u: { path: string; query: string }): Ref {
 
 /** The parts of a preview that say which files its rows stand for. */
 export type Previewed = {
+  id: string;
   root: string;
   source: string;
   index: Record<string, string>;
@@ -58,9 +59,10 @@ export type Previewed = {
  * never listed. `onDisk`: the file exists under webapp/ and can be opened.
  */
 export function rowFile(pv: Previewed | undefined, r: unknown) {
-  const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
+  const { root, file, preview } = (r ?? {}) as Record<string, unknown>;
   if (
     !pv ||
+    preview !== pv.id ||
     root !== pv.root ||
     typeof file !== "string" ||
     !(pv.files.has(file) || Object.hasOwn(pv.index, file))

@@ -132,6 +132,7 @@ import {
 } from "./core";
 import type { Catalogue } from "./importflow";
 import type { Secrets } from "./connections";
+import { type Head, invalidate, showHeading } from "./surface";
 import { Store, Ui, cancel, confirm, input, pick, required } from "./ui";
 
 export type Entry = Journal & {
@@ -168,7 +169,11 @@ export type Selection = {
 };
 /** What the rows in Changes to Deploy were planned from. */
 export type Preview = {
+  /** Opaque; every row made from this preview carries it. Memory only. */
+  id: string;
   root: string;
+  canon: string;
+  head: Head;
   ts: number;
   /** Profile id, or SIMULATION. */
   conn: string;
@@ -270,8 +275,11 @@ const requests = (c: Ctx) => c.state.get<Transport[]>("requests", []);
 function replace(c: Ctx, p: Preview | undefined) {
   if (c.preview) c.cache.clear(c.preview.conn, c.preview.ts);
   c.preview = p;
-  if (!p) c.planned = undefined;
+  if (p) return;
+  c.planned = undefined;
+  c.ui.heading(undefined);
 }
+export const dropPreview = (c: Ctx) => replace(c, undefined);
 async function chooseLiveBsp(
   c: Ctx,
   s: SapSession,
@@ -1087,7 +1095,24 @@ async function committing<T>(
     if (made) await keep();
     return made;
   } catch (e) {
-    if (e !== cancel && !(e instanceof Cancelled)) await keep();
+    if (e !== cancel && !(e instanceof Cancelled)) {
+      await keep();
+      // The rows stay when they are about the target that was asked for.
+      const { profile, bsp } = selection;
+      if (
+        !invalidate(
+          c,
+          "another target was chosen",
+          (p) =>
+            p.root === root &&
+            (p.bsp !== bsp ||
+              p.conn !== (profile || SIMULATION) ||
+              p.source !== (selection.source ?? "webapp")),
+        ) &&
+        c.preview?.root === root
+      )
+        showHeading(c, { failed: true });
+    }
     throw e;
   }
 }
@@ -1772,10 +1797,21 @@ function showPlan(x: ShowIn) {
     blocked,
     sim: !live,
     review: id,
+    preview: id,
     open: (f) => ui.file(f),
   });
   replace(x.c, {
     ...pulls,
+    id,
+    canon: x.canon,
+    head: {
+      system: live?.p.name ?? "Simulation",
+      client: live?.p.client,
+      bsp,
+      pkg,
+      source,
+      at: Date.now(),
+    },
     ts: Date.now(),
     conn: live ? live.p.id : SIMULATION,
     bsp,
@@ -1790,6 +1826,7 @@ function showPlan(x: ShowIn) {
     folder,
   });
   ui.changes(withOpen(x.c, root, x.canon, rows));
+  showHeading(x.c);
   const summary = planSummary({
     mode,
     where,

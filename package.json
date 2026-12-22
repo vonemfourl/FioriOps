@@ -142,6 +142,12 @@
         "icon": "$(go-to-file)"
       },
       {
+        "command": "fdm.refreshChanges",
+        "title": "Refresh Changes",
+        "category": "FioriOps",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "fdm.pullFile",
         "title": "Pull File from SAP",
         "category": "FioriOps",
@@ -240,9 +246,14 @@
           "group": "navigation@1"
         },
         {
-          "command": "fdm.logs",
+          "command": "fdm.refreshChanges",
           "when": "view == fdm2",
           "group": "navigation@2"
+        },
+        {
+          "command": "fdm.logs",
+          "when": "view == fdm2",
+          "group": "navigation@3"
         },
         {
           "command": "fdm.logs",
@@ -344,6 +355,10 @@
         },
         {
           "command": "fdm.open",
+          "when": "false"
+        },
+        {
+          "command": "fdm.refreshChanges",
           "when": "false"
         },
         {

@@ -137,6 +137,7 @@ test("binary files never become a text comparison", () => {
 
 test("row commands act only on files of the current preview", () => {
   const pv = {
+    id: "p1",
     root: "/w/app",
     source: "webapp",
     index: { "a.js": "h", "kept.js": "h", [preload]: "h" },
@@ -146,13 +147,17 @@ test("row commands act only on files of the current preview", () => {
       [preload, Buffer.from("x")],
     ]),
   };
-  const row = (file, root = "/w/app") => d.rowFile(pv, { root, file });
+  const row = (file, root = "/w/app") =>
+    d.rowFile(pv, { preview: "p1", root, file });
   a.deepEqual(row("a.js"), { name: "a.js", onDisk: true });
   a.deepEqual(row("new.js"), { name: "new.js", onDisk: true });
   a.deepEqual(row("kept.js"), { name: "kept.js", onDisk: false });
   a.deepEqual(row(preload), { name: preload, onDisk: false });
   a.deepEqual(
-    d.rowFile({ ...pv, source: "dist" }, { root: "/w/app", file: "a.js" }),
+    d.rowFile(
+      { ...pv, source: "dist" },
+      { preview: "p1", root: "/w/app", file: "a.js" },
+    ),
     {
       name: "a.js",
       onDisk: false,
@@ -172,8 +177,11 @@ test("row commands act only on files of the current preview", () => {
   ])
     a.equal(row(file), undefined, String(file));
   a.equal(row("a.js", "/w/other"), undefined);
-  a.equal(d.rowFile(pv, { file: "a.js" }), undefined);
-  a.equal(d.rowFile(undefined, { root: "/w/app", file: "a.js" }), undefined);
+  a.equal(d.rowFile(pv, { preview: "p1", file: "a.js" }), undefined);
+  a.equal(
+    d.rowFile(undefined, { preview: "p1", root: "/w/app", file: "a.js" }),
+    undefined,
+  );
   a.equal(d.rowFile(pv, undefined), undefined);
   a.equal(d.rowFile(pv, "a.js"), undefined);
 });

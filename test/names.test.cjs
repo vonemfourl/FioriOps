@@ -410,6 +410,7 @@ test("a hostile listing cannot make import or pull read or write a tool file (lo
     Object.keys(hostile).map((n) => [n, "0".repeat(64)]),
   );
   const pv = {
+    id: "p1",
     root,
     source: "webapp",
     index,
@@ -418,7 +419,7 @@ test("a hostile listing cannot make import or pull read or write a tool file (lo
   };
   const read = async (n) => (await readFile(session, "ZAPP", n)).body;
   // Pull all leaves them out and lists them; collect() refuses them all the same.
-  const all = pull.pullRows(pv, { root }, true);
+  const all = pull.pullRows(pv, { preview: "p1", root }, true);
   a.equal(all.length, 6);
   a.deepEqual(pull.toolConflicts(pv).slice().sort(), tools);
   await a.rejects(
@@ -429,7 +430,7 @@ test("a hostile listing cannot make import or pull read or write a tool file (lo
   for (const n of Object.keys(hostile).filter(names.toolName)) {
     // No row offers the file, and each layer below refuses it by itself.
     a.equal(pull.canPull(pv, n), false, n);
-    a.equal(pull.pullRows(pv, { root, file: n }), undefined, n);
+    a.equal(pull.pullRows(pv, { preview: "p1", root, file: n }), undefined, n);
     await a.rejects(pull.collect(root, [n], index, read), /^Error: Unsafe/, n);
     await a.rejects(pull.inspect(root, n), /^Error: Unsafe/, n);
     await a.rejects(
@@ -507,6 +508,7 @@ test("letters a file system may fold do not get a name past import or pull", asy
     // Pull: no button, and every layer refuses.
     const index = { [bad]: "0".repeat(64), "a.js": "0".repeat(64) };
     const pv = {
+      id: "p1",
       root,
       source: "webapp",
       index,
@@ -516,7 +518,7 @@ test("letters a file system may fold do not get a name past import or pull", asy
     a.equal(pull.canPull(pv, bad), false);
     let reads = 0;
     const read = async () => (reads++, Buffer.from("evil"));
-    a.deepEqual(pull.pullRows(pv, { root }, true), ["a.js"]);
+    a.deepEqual(pull.pullRows(pv, { preview: "p1", root }, true), ["a.js"]);
     await a.rejects(
       pull.collect(root, [bad, "a.js"], index, read),
       /^Error: Unsafe remote file names: 1 of 2 /,
@@ -635,6 +637,7 @@ test("an application deployed by SAP's tooling imports: build output is kept, re
   a.deepEqual(p.conflicts, []);
   a.deepEqual(p.deleted.filter((n) => n.startsWith(".")).sort(), r.skipped);
   const pv = {
+    id: "p1",
     root: dest,
     source: "webapp",
     index: remote,

@@ -29,6 +29,10 @@ export type Row = {
   expanded?: boolean;
   /** Conflicts and Remote changes: which of them "all" means. */
   group?: "conflicts" | "remote";
+  /** The comparison (Preview.id) this row was made from. */
+  preview?: string;
+  /** What a screen reader says. */
+  aria?: string;
 };
 // Records written before the choice existed have no source: source files.
 export const SOURCES: Record<
@@ -229,6 +233,23 @@ export function group(
     : [];
 }
 
+/** Rows of one comparison: its id, and a label that names the group. */
+export const stamp = (rows: Row[], preview?: string, group = ""): Row[] =>
+  rows.map((r) => ({
+    ...r,
+    ...(preview && r.root ? { preview } : {}),
+    aria: [r.label, group, r.description].filter(Boolean).join(", "),
+    ...(r.children
+      ? {
+          children: stamp(
+            r.children,
+            preview,
+            r.label.replace(/ \(\d+\)$/, ""),
+          ),
+        }
+      : {}),
+  }));
+
 /** The first row of Changes to Deploy: what to do next. */
 function nextRow(
   p: Plan,
@@ -317,6 +338,8 @@ export function planRows(x: {
   stale?: string;
   /** The review id the Deploy button carries. */
   review: string;
+  /** The id of this preview. */
+  preview: string;
   /** The editor's address of a local file, for "vscode.open". */
   open: (path: string) => unknown;
 }) {
@@ -325,6 +348,7 @@ export function planRows(x: {
     source !== "dist" && n !== preloadName && files.has(n);
   const listed = (n: string) => files.has(n) || Object.hasOwn(remote, n);
   const pulls = {
+    id: x.preview,
     root,
     source,
     index: remote,
@@ -430,7 +454,7 @@ export function planRows(x: {
       false,
     ),
   ];
-  return { rows, uploads, pulls };
+  return { rows: stamp(rows, x.preview), uploads, pulls };
 }
 
 /** A conflict with a local version to keep: not generated, not missing here. */
@@ -566,6 +590,7 @@ export function planSummary(x: {
   plan: Plan;
 }) {
   const p = x.plan;
+  const theirs = remoteNames(p).length;
   return (
     (x.mode === "Preview" ? "Preview" : x.mode + " deployment") +
     " · " +
@@ -626,11 +651,9 @@ export function planSummary(x: {
     ") · " +
     p.unchanged.length +
     " unchanged · " +
-    p.conflicts.length +
+    (p.conflicts.length + p.remoteChanged.length - theirs) +
     " conflicts · " +
-    (p.remoteChanged.length
-      ? p.remoteChanged.length + " changed on SAP · "
-      : "") +
+    (theirs ? theirs + " changed on SAP · " : "") +
     p.deleted.length +
     " kept on SAP"
   );
@@ -644,6 +667,7 @@ export function planLog(
   p: Plan,
   left: string[],
 ) {
+  const theirs = remoteNames(p);
   return (
     "\n" +
     time +
@@ -652,10 +676,11 @@ export function planLog(
     uploads
       .map((r) => "\n  upload  " + r.label + "  (" + r.description + ")")
       .join("") +
-    (p.conflicts.length
-      ? "\n" + p.conflicts.map((n) => "  conflict  " + n).join("\n")
-      : "") +
-    p.remoteChanged.map((n) => "\n  changed on SAP  " + n).join("") +
+    p.conflicts
+      .filter((n) => !theirs.includes(n))
+      .map((n) => "\n  conflict  " + n)
+      .join("") +
+    theirs.map((n) => "\n  changed on SAP  " + n).join("") +
     (p.deleted.length
       ? "\n" + p.deleted.map((n) => "  kept on SAP  " + n).join("\n")
       : "") +
@@ -808,6 +833,8 @@ export function localRows(x: {
   checked: boolean;
   /** An unfinished run is listed above: "no local changes" would mislead. */
   incomplete: boolean;
+  /** The preview on screen they are derived from. */
+  preview?: string;
   /** Whether a conflict compares as text. */
   text: (name: string) => boolean;
   open: (path: string) => unknown;
@@ -861,39 +888,44 @@ export function localRows(x: {
         }
       : {}),
   });
-  return [
-    ...(n || !x.incomplete ? [head] : []),
-    ...group(
-      root,
-      "Local changes",
-      [
-        ...ch.modified.map((m) => file(m, "changed", "diff-modified", true)),
-        ...ch.added.map((m) => file(m, "new", "diff-added", true)),
-        ...ch.deleted.map((m) =>
-          file(m, "deleted here, stays on SAP", "diff-removed", false),
-        ),
-      ].sort((a, b) => a.label.localeCompare(b.label)),
-      "edit",
-      true,
-    ),
-    ...group(
-      root,
-      "Changed on SAP at the preview",
-      x.conflicts.map((m): Row => ({
-        label: m,
-        description: "changed on SAP since your last deployment",
-        icon: "warning",
+  return stamp(
+    [
+      ...(n || !x.incomplete ? [head] : []),
+      ...group(
         root,
-        file: m,
-        context: m === preloadName ? "file" : "file conflict",
-        ...(x.text(m) ? { command: "fdm.diff" } : {}),
-      })),
-      "warning",
-      true,
-      "",
-      x.conflicts.some((m) => m !== preloadName) ? "conflicts-keep" : undefined,
-    ),
-  ];
+        "Local changes",
+        [
+          ...ch.modified.map((m) => file(m, "changed", "diff-modified", true)),
+          ...ch.added.map((m) => file(m, "new", "diff-added", true)),
+          ...ch.deleted.map((m) =>
+            file(m, "deleted here, stays on SAP", "diff-removed", false),
+          ),
+        ].sort((a, b) => a.label.localeCompare(b.label)),
+        "edit",
+        true,
+      ),
+      ...group(
+        root,
+        "Changed on SAP at the preview",
+        x.conflicts.map((m): Row => ({
+          label: m,
+          description: "changed on SAP since your last deployment",
+          icon: "warning",
+          root,
+          file: m,
+          context: m === preloadName ? "file" : "file conflict",
+          ...(x.text(m) ? { command: "fdm.diff" } : {}),
+        })),
+        "warning",
+        true,
+        "",
+        x.conflicts.some((m) => m !== preloadName)
+          ? "conflicts-keep"
+          : undefined,
+      ),
+    ],
+    x.preview,
+  );
 }
 
 /** The same names and contents, leaving out `skip`. */

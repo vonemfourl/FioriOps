@@ -231,6 +231,8 @@ export async function replace(
 
 /** The parts of a preview that say which rows can be pulled. */
 export type Pullable = {
+  /** The preview its rows carry. */
+  id: string;
   root: string;
   source: string;
   /** Digests of the files on SAP at the preview. */
@@ -273,8 +275,8 @@ export const toolConflicts = (pv: Pullable, r?: unknown) =>
  * preview, never from the argument.
  */
 export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
-  const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
-  if (!pv || root !== pv.root) return undefined;
+  const { root, file, preview: id } = (r ?? {}) as Record<string, unknown>;
+  if (!pv || root !== pv.root || id !== pv.id) return undefined;
   const names = all
     ? listedIn(pv, r).filter((n) => canPull(pv, n))
     : typeof file === "string" &&
@@ -285,6 +287,23 @@ export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
       ? [file]
       : [];
   return names.length ? names : undefined;
+}
+
+/**
+ * The files of several selected rows, and how many of them cannot be pulled;
+ * undefined when a row belongs to another comparison.
+ */
+export function pullMany(pv: Pullable | undefined, rows: unknown[]) {
+  const all = rows as { root?: unknown; file?: unknown; preview?: unknown }[];
+  if (!pv || all.some((r) => r.root !== pv.root || r.preview !== pv.id))
+    return undefined;
+  const listed = [
+    ...new Set(all.map((r) => r.file).filter((f) => typeof f === "string")),
+  ];
+  const names = listed.filter((f) => pullRows(pv, { ...all[0], file: f }));
+  return names.length
+    ? { names, left: listed.length - names.length }
+    : undefined;
 }
 
 export type Pulled = Local & {

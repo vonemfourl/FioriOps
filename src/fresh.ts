@@ -4,7 +4,7 @@
 // only: nothing is sent to SAP, and connections, passwords, and the
 // baselines and History of SAP systems stay.
 import { key } from "./core";
-import { Ctx, Entry, history } from "./deployment";
+import { Ctx, Entry, dropPreview, history } from "./deployment";
 import { confirm, required, Store } from "./ui";
 
 /** Remembered target, source, request and BSP: workspace state prefixes. */
@@ -46,8 +46,7 @@ export async function startFresh(c: Ctx) {
       "history",
       history(c).filter((h: Entry) => h.target.system !== SIM.system),
     );
-  c.preview = undefined;
-  c.planned = undefined;
+  dropPreview(c);
   c.reviews.clear();
   c.built?.clear();
   c.status.clear();

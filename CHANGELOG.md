@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changes to Deploy says what it compared and when**, in the view's heading, with a **Refresh Changes** button. A row of an earlier comparison, of a deleted or edited connection or of changed project settings no longer acts on whatever is on screen: it is refused before anything is read. Several selected files can be pulled with one confirmation, and screen readers hear the group of each row.
 - **A teammate's change is no longer called a conflict.** Changes to Deploy lists files that only SAP changed under **Remote changes**, apart from real conflicts, which now say what happened: changed on both sides, deleted here, deleted on SAP. An image or stylesheet changed on SAP no longer blocks your deployment and is not touched. Without a common baseline every plan says "Concurrent edits cannot be identified". Tested with Simulation and SAP service mocks.
 - **The final check of a deployment can be cancelled.** The result is then **Unverified**: every file is on SAP, the baseline does not move, and Continue Deployment repeats the check without uploading. It is never shown as Verified. Tested with SAP service mocks and the engine tests.
 - **Changes by others during a deployment are named.** If files outside your deployment change on SAP while it runs, the result stays Verified, and the message, the log and History name them. Before, nobody was told. Tested with SAP service mocks and the engine tests.

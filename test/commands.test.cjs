@@ -836,8 +836,16 @@ async function conflicts(sap, local = {}) {
   await st.update(key(target, root), { index, build: "" });
   await st.update(remoteKey, remote);
   await st.update("bodies" + key(target), bodies);
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;
+  /** A file changed on disk, reported to the extension and handled. */
+  ed.touch = async (f) => {
+    for (const w of ed.watchers)
+      for (const h of w.change) h(ed.vscode.Uri.file(f));
+    await new Promise((r) => setTimeout(r, 450));
+    await api.edits();
+  };
   await preview(ed, root);
   const group = ed
     .rows()
@@ -1867,4 +1875,154 @@ test("a teammate's image does not block a deployment, is not touched and stays l
   await again();
   const remote = ed.rows().find((r) => /^Remote changes/.test(r.label));
   a.equal(remote.children[0].label, "img/logo.png");
+});
+
+// Spec 038: a row acts only for the comparison it was made from.
+const STALE_ROW = /^This row belongs to an earlier comparison/;
+const SAP_JS = { "Component.js": "// SAP\n" };
+/** Runs every row command with `row`: all refused, nothing read or written. */
+async function refusedRow(c, row) {
+  const file = path.join(c.root, "webapp", "Component.js");
+  const before = fs.readFileSync(file, "utf8");
+  const base = c.st.get(key(target, c.root));
+  for (const id of ["diff", "open", "pullFile", "keepLocal"]) {
+    c.ed.messages.length = c.ed.progress.length = c.ed.executed.length = 0;
+    await c.ed.run("fdm." + id, row);
+    a.ok(STALE_ROW.test(c.ed.messages[0]?.text), id);
+    a.equal(c.ed.progress.length, 0, id + " reads nothing");
+    a.ok(!c.ed.executed.some((x) => /^vscode\./.test(x.name)), id);
+  }
+  a.equal(fs.readFileSync(file, "utf8"), before);
+  a.deepEqual(c.st.get(key(target, c.root)), base);
+}
+test("a row of an earlier preview cannot compare, open, pull or keep, also not for the same folder", async (t) => {
+  await t.test("another BSP", async () => {
+    const c = await conflicts(SAP_JS);
+    const row = c.row("Component.js");
+    await c.st.update("catalog", [
+      ...c.st.get("catalog"),
+      { label: "ZOTHER", description: "Other", pkg: "$TMP" },
+    ]);
+    await c.st.update("remote" + key({ ...target, bsp: "ZOTHER" }), {
+      "Component.js": "x",
+    });
+    c.ed.answers.push(0, "Simulation", 0, "$TMP", "ZOTHER");
+    await c.ed.run("fdm.preview");
+    a.equal(c.ed.answers.length, 0);
+    a.match(c.ed.treeViews.fdm2.description, /ZOTHER/);
+    await refusedRow(c, row);
+  });
+  await t.test("the same target, compared again", async () => {
+    const c = await conflicts(SAP_JS);
+    const row = c.row("Component.js");
+    c.ed.answers.push("Simulation");
+    await c.ed.run("fdm.preview", { label: "", root: c.root });
+    await refusedRow(c, row);
+  });
+  await t.test("fdm.config.json changed", async () => {
+    const c = await conflicts(SAP_JS);
+    const row = c.row("Component.js");
+    const f = path.join(c.root, "fdm.config.json");
+    fs.writeFileSync(f, '{"bsp":"ZOTHER"}');
+    await c.ed.touch(f);
+    a.equal(c.ed.rows()[0].label, "Comparison out of date");
+    a.match(c.ed.rows()[0].description, /^project settings changed/);
+    a.equal(c.ed.treeViews.fdm2.description, undefined);
+    await refusedRow(c, row);
+  });
+  await t.test("the folder left the workspace", async () => {
+    const c = await conflicts(SAP_JS);
+    const row = c.row("Component.js");
+    c.ed.vscode.workspace.workspaceFolders.length = 0;
+    c.ed.foldersChanged();
+    a.deepEqual(c.ed.rows(), []);
+    await refusedRow(c, row);
+  });
+});
+test("the view names target and time; an edit and a failed comparison are said there", async () => {
+  const c = await conflicts(SAP_JS);
+  const view = c.ed.treeViews.fdm2;
+  a.equal(view.canSelectMany, true);
+  a.equal(view.description, "Simulation · ZREVIEW · $TMP · source files");
+  a.match(view.message, /^Compared with SAP at \d{1,2}:\d{2}[^·]*$/);
+  const f = path.join(c.root, "webapp", "manifest.json");
+  const was = fs.readFileSync(f);
+  fs.appendFileSync(f, "\n");
+  await c.ed.touch(f);
+  a.match(view.message, / · local edits since$/);
+  fs.writeFileSync(f, was);
+  await c.ed.touch(f);
+  a.doesNotMatch(view.message, /local edits/);
+  // The row is a current one and the provider gives it an accessible label.
+  const group = c.ed.rows().find((r) => /^Remote changes/.test(r.label));
+  a.equal(
+    c.ed.trees.fdm2.getTreeItem(group.children[0]).accessibilityInformation
+      .label,
+    "Component.js, Remote changes, changed on SAP, not here",
+  );
+  // Refresh asks for no application.
+  c.ed.answers.push("Simulation");
+  c.ed.asked.length = 0;
+  await c.ed.run("fdm.refreshChanges");
+  a.deepEqual(
+    c.ed.asked.map((q) => q.title).filter((x) => /application/i.test(x)),
+    [],
+  );
+  a.equal(c.ed.answers.length, 0);
+  // Unbuildable now: the rows stay, the heading says so.
+  fs.rmSync(path.join(c.root, "webapp", "Component.js"));
+  c.ed.answers.push("Simulation");
+  await c.ed.run("fdm.refreshChanges");
+  a.equal(view.message, "Last comparison failed · preview again");
+});
+test("pull of selected rows: one confirmation, all files; a stale row among them refuses all", async () => {
+  const sap = {
+    "Component.js": "// SAP\n",
+    "manifest.json": '{"sap.app":{"id":"demo.app","title":"SAP"}}\n',
+    "extra.txt": "extra\n",
+  };
+  const c = await conflicts(sap, { "extra.txt": "old\n" });
+  const rows = Object.keys(sap).map((n) =>
+    c.ed
+      .rows()
+      .flatMap((r) => r.children ?? [])
+      .find((r) => r.label === n),
+  );
+  await c.ed.run("fdm.pullFile", rows[0], [
+    rows[0],
+    { ...rows[1], preview: "old" },
+  ]);
+  a.ok(c.ed.messages.some((m) => STALE_ROW.test(m.text)));
+  c.ed.answers.push("Continue");
+  await c.ed.run("fdm.pullFile", rows[0], rows);
+  a.equal(c.ed.answers.length, 0, "one question");
+  for (const [n, text] of Object.entries(sap))
+    a.equal(fs.readFileSync(path.join(c.root, "webapp", n), "utf8"), text);
+});
+test("pull of selected rows: a file saved during the confirmation stops there", async () => {
+  const c = await conflicts(
+    { "a.txt": "sap a\n", "b.txt": "sap b\n", "c.txt": "sap c\n" },
+    { "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" },
+  );
+  const rows = ["a.txt", "b.txt", "c.txt"].map(c.row);
+  const at = (n) => path.join(c.root, "webapp", n);
+  c.ed.answers.push(() => (fs.writeFileSync(at("b.txt"), "new\n"), "Continue"));
+  await c.ed.run("fdm.pullFile", rows[0], rows);
+  a.deepEqual(
+    ["a.txt", "b.txt", "c.txt"].map((n) => fs.readFileSync(at(n), "utf8")),
+    ["sap a\n", "new\n", "c\n"],
+  );
+  const { index } = c.st.get(key(target, c.root));
+  a.equal(index["a.txt"], digest(Buffer.from("sap a\n")));
+  a.equal(index["c.txt"], digest(Buffer.from("c\n")));
+});
+test("pull of more than 20 selected rows is refused; nothing is written", async () => {
+  const names = Array.from({ length: 21 }, (_, i) => "f" + i + ".txt");
+  const all = (text) => Object.fromEntries(names.map((n) => [n, text]));
+  const c = await conflicts(all("sap\n"), all("here\n"));
+  const rows = names.map(c.row);
+  await c.ed.run("fdm.pullFile", rows[0], rows);
+  a.ok(c.ed.messages.some((m) => /^Too many files to pull/.test(m.text)));
+  for (const n of names)
+    a.equal(fs.readFileSync(path.join(c.root, "webapp", n), "utf8"), "here\n");
 });

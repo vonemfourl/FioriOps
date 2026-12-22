@@ -1552,3 +1552,35 @@ test("live: after an unverified run, a file changed on SAP since is not overwrit
   a.deepEqual(sap.log, []);
   a.equal(history(ed)[0].result, "Unverified");
 });
+
+test("live: a row of client 100 does nothing after a preview of client 200; deleting the connection voids the rows", async (t) => {
+  const { ed, root, sap, seen, profile } = await setup(t);
+  await first(ed, root);
+  const other = { ...profile, id: "c200", name: "QAS", client: "200" };
+  await ed.ctx.globalState.update("connections", [profile, other]);
+  await ed.ctx.secrets.store("c200", "secret");
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  await ed.run("fdm.preview", { label: "", root });
+  const row = conflictRow(ed, "Component.js");
+  ed.answers.push(0, "QAS 200", 0, "Existing BSP application", "ZAPP");
+  await ed.run("fdm.preview");
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.match(ed.treeViews.fdm2.description, /^QAS · client 200 · ZAPP/);
+  const before = fs.readFileSync(webapp(root, "Component.js"), "utf8");
+  const current = ed.rows().flatMap((r) => r.children ?? [])[0];
+  const refused = async (r) => {
+    for (const id of ["fdm.diff", "fdm.pullFile", "fdm.open"]) {
+      seen.length = ed.messages.length = 0;
+      await ed.run(id, r);
+      a.ok(says(ed, /earlier comparison/), id);
+      a.deepEqual(seen, [], id);
+    }
+    a.equal(fs.readFileSync(webapp(root, "Component.js"), "utf8"), before);
+  };
+  await refused(row);
+  ed.answers.push("QAS 200", "Delete", "Continue");
+  await ed.run("fdm.manage");
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.equal(ed.rows()[0].label, "Comparison out of date");
+  await refused(current);
+});

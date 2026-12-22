@@ -399,13 +399,15 @@ test("a file that appeared or vanished after the confirmation stops the write", 
 
 test("only rows under Conflicts and Kept on SAP of the current preview can be pulled", () => {
   const pv = {
+    id: "p1",
     root: "/w/app",
     source: "webapp",
     index: { "c.js": "h", "kept.js": "h", "up.js": "h", [preload]: "h" },
     conflicts: ["c.js", "gone.js", preload],
     kept: ["kept.js", "baseline-only.js"],
   };
-  const row = (file, root = "/w/app") => pull.pullRows(pv, { root, file });
+  const row = (file, root = "/w/app") =>
+    pull.pullRows(pv, { preview: "p1", root, file });
   a.deepEqual(row("c.js"), ["c.js"]);
   a.deepEqual(row("kept.js"), ["kept.js"]);
   // Upload and Unchanged rows, generated files, files SAP no longer has.
@@ -424,28 +426,41 @@ test("only rows under Conflicts and Kept on SAP of the current preview can be pu
   ])
     a.equal(row(file), undefined, String(file));
   a.equal(row("c.js", "/w/other"), undefined);
-  a.equal(pull.pullRows(pv, { file: "c.js" }), undefined);
+  a.equal(pull.pullRows(pv, { preview: "p1", file: "c.js" }), undefined);
   a.equal(
-    pull.pullRows(undefined, { root: "/w/app", file: "c.js" }),
+    pull.pullRows(undefined, { preview: "p1", root: "/w/app", file: "c.js" }),
     undefined,
   );
   a.equal(pull.pullRows(pv, undefined), undefined);
   a.equal(pull.pullRows(pv, "c.js"), undefined);
   // Build files: the local files are generated output, nothing is pulled.
   const dist = { ...pv, source: "dist" };
-  a.equal(pull.pullRows(dist, { root: "/w/app", file: "c.js" }), undefined);
-  a.equal(pull.pullRows(dist, { root: "/w/app" }, true), undefined);
+  a.equal(
+    pull.pullRows(dist, { preview: "p1", root: "/w/app", file: "c.js" }),
+    undefined,
+  );
+  a.equal(
+    pull.pullRows(dist, { preview: "p1", root: "/w/app" }, true),
+    undefined,
+  );
   // Pull all: the names come from the preview, never from the argument.
   a.deepEqual(
-    pull.pullRows(pv, { root: "/w/app", children: [{ file: "up.js" }] }, true),
+    pull.pullRows(
+      pv,
+      { preview: "p1", root: "/w/app", children: [{ file: "up.js" }] },
+      true,
+    ),
     ["c.js"],
   );
-  a.equal(pull.pullRows(pv, { root: "/w/other" }, true), undefined);
+  a.equal(
+    pull.pullRows(pv, { preview: "p1", root: "/w/other" }, true),
+    undefined,
+  );
   a.equal(pull.pullRows(pv, undefined, true), undefined);
   a.equal(
     pull.pullRows(
       { ...pv, conflicts: [preload, "gone.js"] },
-      { root: "/w/app" },
+      { preview: "p1", root: "/w/app" },
       true,
     ),
     undefined,
@@ -694,15 +709,19 @@ test("after a pull the file is no conflict and every other file keeps its state"
   const before = plan(local(), "B", idx(sap), base);
   a.deepEqual(before.conflicts, ["a.js", "b.js"]);
   const pv = {
+    id: "p1",
     root,
     source: "webapp",
     index: idx(sap),
     conflicts: before.conflicts,
     kept: before.deleted,
   };
-  a.deepEqual(pull.pullRows(pv, { root }, true), ["a.js", "b.js"]);
+  a.deepEqual(pull.pullRows(pv, { preview: "p1", root }, true), [
+    "a.js",
+    "b.js",
+  ]);
   // Pull one of the two conflicts.
-  const names = pull.pullRows(pv, { root, file: "b.js" });
+  const names = pull.pullRows(pv, { preview: "p1", root, file: "b.js" });
   a.deepEqual(names, ["b.js"]);
   const items = await pull.collect(root, names, pv.index, async (n) =>
     Buffer.from(sap[n]),
@@ -725,7 +744,7 @@ test("after a pull the file is no conflict and every other file keeps its state"
     "c mine\n",
   );
   // Pull a file that exists on SAP only: it joins the project.
-  const kept = pull.pullRows(pv, { root, file: "extra.js" });
+  const kept = pull.pullRows(pv, { preview: "p1", root, file: "extra.js" });
   const more = await pull.collect(root, kept, pv.index, async (n) =>
     Buffer.from(sap[n]),
   );
@@ -794,7 +813,7 @@ test("a pulled file that is never deployed gets no baseline entry", async (t) =>
         conflicts: [],
         kept: [".hidden"],
       },
-      { root, file: ".hidden" },
+      { preview: "p1", root, file: ".hidden" },
     ),
     undefined,
   );
@@ -804,13 +823,15 @@ test("a pulled file that is never deployed gets no baseline entry", async (t) =>
   );
   const names = ["Component-dbg.js", "notes/todo.txt"];
   const pv = {
+    id: "p1",
     root,
     source: "webapp",
     index: idx(sap),
     conflicts: [],
     kept: before.deleted,
   };
-  for (const n of names) a.deepEqual(pull.pullRows(pv, { root, file: n }), [n]);
+  for (const n of names)
+    a.deepEqual(pull.pullRows(pv, { preview: "p1", root, file: n }), [n]);
   const items = await pull.collect(root, names, pv.index, async (n) =>
     Buffer.from(sap[n]),
   );
@@ -1051,4 +1072,27 @@ test("several files: a local save of the middle one keeps it and every later fil
     "b.js": "B",
     "c.js": "C",
   });
+});
+
+test("pullMany: one stale row refuses all; generated and tool files are left out", () => {
+  const pv = {
+    id: "p1",
+    root: "/w/app",
+    source: "webapp",
+    index: { "a.js": "1", "b.js": "2", "x.config.js": "3", [preload]: "4" },
+    conflicts: ["a.js", "x.config.js", preload],
+    kept: ["b.js"],
+  };
+  const r = (file, id = "p1") => ({ root: "/w/app", preview: id, file });
+  a.deepEqual(
+    pull.pullMany(pv, [r("a.js"), r("b.js"), r(preload), r("x.config.js")]),
+    { names: ["a.js", "b.js"], left: 2 },
+  );
+  a.equal(pull.pullMany(pv, [r("a.js"), r("b.js", "p0")]), undefined);
+  a.equal(pull.pullMany(pv, [r(preload)]), undefined);
+  // A group selected with its files adds nothing.
+  a.deepEqual(
+    pull.pullMany(pv, [r("a.js"), { root: "/w/app", preview: "p1" }]),
+    { names: ["a.js"], left: 0 },
+  );
 });

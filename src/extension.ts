@@ -20,6 +20,7 @@ import { diff, keepLocal, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
+import { invalidate } from "./surface";
 import { localEdit } from "./local";
 import {
   choose,
@@ -51,6 +52,9 @@ class View implements v.TreeDataProvider<Row> {
     item.description = r.description;
     item.tooltip = r.tooltip;
     item.contextValue = r.context;
+    item.accessibilityInformation = {
+      label: r.aria ?? [r.label, r.description].filter(Boolean).join(", "),
+    };
     if (r.icon) item.iconPath = new v.ThemeIcon(r.icon);
     if (r.command)
       item.command = {
@@ -96,12 +100,13 @@ function editorUi(o: {
   ctx: v.ExtensionContext;
   output: v.OutputChannel;
   views: View[];
+  changes: v.TreeView<Row>;
   cache: Cache;
   docs: v.EventEmitter<v.Uri>;
   refOf: (u: v.Uri) => Ref | undefined;
   fail: (e: unknown) => void;
 }): Ui {
-  const { ctx, output, views, cache, docs, refOf, fail } = o;
+  const { ctx, output, views, changes, cache, docs, refOf, fail } = o;
   return {
     quickPick: (items, o) => w.showQuickPick(items as never, o) as never,
     inputBox: (o) => w.showInputBox(o),
@@ -123,6 +128,10 @@ function editorUi(o: {
     progress: (o, task) =>
       w.withProgress({ location: v.ProgressLocation.Notification, ...o }, task),
     changes: (rows) => views[2].set(rows),
+    heading(h) {
+      changes.description = h?.description;
+      changes.message = h?.message;
+    },
     focus: () => void v.commands.executeCommand("fdm2.focus"),
     log: (line) => output.appendLine(line),
     file: (f) => v.Uri.file(f),
@@ -285,6 +294,9 @@ function watchEdits(
     while (edited.size && !busy()) {
       const paths = [...edited];
       edited.clear();
+      invalidate(cx, "project settings changed", (p) =>
+        paths.some((f) => SETTINGS.includes(relative(p.root, f))),
+      );
       for (const root of await projects())
         if (
           paths.some((f) => inside(root, f)) &&
@@ -317,13 +329,25 @@ function watchEdits(
     clearTimeout(timer);
     timer = setTimeout(() => void flush(), 400);
   };
-  const watcher = v.workspace.createFileSystemWatcher("**/webapp/**");
+  const watchers = ["**/webapp/**", "**/{" + SETTINGS.join(",") + "}"].map(
+    (x) => v.workspace.createFileSystemWatcher(x),
+  );
   ctx.subscriptions.push(
     folders,
-    watcher,
-    watcher.onDidCreate(edit),
-    watcher.onDidChange(edit),
-    watcher.onDidDelete(edit),
+    ...watchers.flatMap((x) => [
+      x,
+      x.onDidCreate(edit),
+      x.onDidChange(edit),
+      x.onDidDelete(edit),
+    ]),
+    // A folder that left the workspace takes its comparison with it.
+    v.workspace.onDidChangeWorkspaceFolders(() => {
+      const root = cx.preview?.root;
+      if (root && !v.workspace.getWorkspaceFolder(v.Uri.file(root))) {
+        invalidate(cx, "folder closed", () => true);
+        cx.ui.changes([]);
+      }
+    }),
     { dispose: () => clearTimeout(timer) },
   );
   return { flush, settled: () => last };
@@ -524,24 +548,89 @@ function failure(output: v.OutputChannel) {
 }
 /** Applications, Connections, Changes to Deploy and History. */
 function treeViews(ctx: v.ExtensionContext) {
-  return ["Applications", "Connections", "Changes", "History"].map((_, i) => {
-    const view = new View();
-    ctx.subscriptions.push(
-      view.event,
-      w.registerTreeDataProvider("fdm" + i, view),
-    );
-    return view;
+  const views = [0, 1, 2, 3].map(() => new View());
+  // Changes to Deploy has a heading, and several of its rows can be pulled.
+  const changes = w.createTreeView("fdm2", {
+    treeDataProvider: views[2],
+    canSelectMany: true,
+    showCollapseAll: true,
   });
+  ctx.subscriptions.push(
+    changes,
+    ...views.map((x) => x.event),
+    ...[0, 1, 3].map((i) => w.registerTreeDataProvider("fdm" + i, views[i])),
+  );
+  return { views, changes };
+}
+/** Settings that say what a comparison is made with. */
+const SETTINGS = ["fdm.config.json", "ui5-deploy.yaml"];
+/** The row actions of Changes to Deploy, and its Refresh. */
+function registerRowCommands(o: {
+  ctx: v.ExtensionContext;
+  cx: Ctx;
+  busy: { on: boolean };
+  /** After an action that held the lock. */
+  done: () => Promise<void>;
+  fail: (e: unknown) => void;
+}) {
+  const { ctx, cx, busy, done, fail } = o;
+  type Handler = (r?: Row, selected?: Row[]) => Promise<unknown>;
+  const open: Handler = (r) => openLocal(cx, r);
+  const locking: Record<string, Handler> = {
+    "fdm.pullFile": (r, selected) => pull(cx, false, r, selected),
+    "fdm.pullConflicts": (r) => pull(cx, true, r),
+    "fdm.keepLocal": (r) => keepLocal(cx, false, r),
+    "fdm.keepAllLocal": (r) => keepLocal(cx, true, r),
+  };
+  const all: Record<string, Handler> = {
+    "fdm.diff": (r) => diff(cx, r),
+    "fdm.open": open,
+    ...locking,
+    // The folder on screen, previewed again; without one, Preview asks.
+    "fdm.refreshChanges": async () => {
+      const root = cx.preview?.root ?? cx.planned?.root;
+      await v.commands.executeCommand(
+        "fdm.preview",
+        ...(root ? [{ label: "", root }] : []),
+      );
+    },
+  };
+  for (const [command, action] of Object.entries(all))
+    ctx.subscriptions.push(
+      v.commands.registerCommand(command, async (arg?: Row, sel?: Row[]) => {
+        if (!v.workspace.isTrusted || (busy.on && action !== open)) {
+          void w.showWarningMessage(
+            v.workspace.isTrusted
+              ? "Another FioriOps operation is still running."
+              : "FioriOps needs a trusted workspace.",
+          );
+          return;
+        }
+        const lock = command in locking;
+        if (lock) busy.on = true;
+        try {
+          await action(arg, Array.isArray(sel) ? sel : undefined);
+        } catch (e) {
+          fail(e);
+        } finally {
+          if (lock) {
+            busy.on = false;
+            await done();
+          }
+        }
+      }),
+    );
+  return all;
 }
 export function activate(ctx: v.ExtensionContext) {
   const output = w.createOutputChannel("FioriOps");
   ctx.subscriptions.push(output);
-  const views = treeViews(ctx);
+  const { views, changes } = treeViews(ctx);
   const state = ctx.workspaceState,
     g = ctx.globalState;
   const profiles = () => g.get<Profile[]>("connections", []);
   const history = () => entries(cx);
-  let busy = false;
+  const busy = { on: false };
   // Comparison documents live here only: never in state, history or the log.
   const cache = new Cache();
   // What each application's latest preview showed, by real path. In memory
@@ -558,6 +647,7 @@ export function activate(ctx: v.ExtensionContext) {
     ctx,
     output,
     views,
+    changes,
     cache,
     docs,
     refOf,
@@ -580,49 +670,14 @@ export function activate(ctx: v.ExtensionContext) {
     apps: new Map(),
   };
   const refresh = () => cleaned.then(() => showRows(cx, views));
-  const edits = watchEdits(ctx, cx, views, () => busy);
+  const edits = watchEdits(ctx, cx, views, () => busy.on);
   const run = dispatch(cx, output, refresh);
   const fail = failure(output);
-  const open = (r?: Row) => openLocal(cx, r);
-  const pullFile = (r?: Row) => pull(cx, false, r),
-    pullConflicts = (r?: Row) => pull(cx, true, r),
-    keepOne = (r?: Row) => keepLocal(cx, false, r),
-    keepAll = (r?: Row) => keepLocal(cx, true, r);
-  const rowCommands: Record<string, (r?: Row) => Promise<void>> = {
-    "fdm.diff": (r) => diff(cx, r),
-    "fdm.open": open,
-    "fdm.pullFile": pullFile,
-    "fdm.pullConflicts": pullConflicts,
-    "fdm.keepLocal": keepOne,
-    "fdm.keepAllLocal": keepAll,
+  const done = async () => {
+    await refresh();
+    void edits.flush();
   };
-  const locking = [pullFile, pullConflicts, keepOne, keepAll];
-  for (const [command, action] of Object.entries(rowCommands))
-    ctx.subscriptions.push(
-      v.commands.registerCommand(command, async (arg?: Row) => {
-        if (!v.workspace.isTrusted || (busy && action !== open)) {
-          void w.showWarningMessage(
-            v.workspace.isTrusted
-              ? "Another FioriOps operation is still running."
-              : "FioriOps needs a trusted workspace.",
-          );
-          return;
-        }
-        const lock = locking.includes(action);
-        if (lock) busy = true;
-        try {
-          await action(arg);
-        } catch (e) {
-          fail(e);
-        } finally {
-          if (lock) {
-            busy = false;
-            await refresh();
-            void edits.flush();
-          }
-        }
-      }),
-    );
+  const rowCommands = registerRowCommands({ ctx, cx, busy, done, fail });
   for (const { command } of ctx.extension.packageJSON.contributes.commands) {
     if (command in rowCommands) continue;
     // Show Log and History read local state only: they run during an
@@ -632,23 +687,22 @@ export function activate(ctx: v.ExtensionContext) {
       v.commands.registerCommand(command, async (arg?: Row) => {
         if (free && v.workspace.isTrusted)
           return run(command.slice(4)).catch(fail);
-        if (!v.workspace.isTrusted || busy) {
+        if (!v.workspace.isTrusted || busy.on) {
           void w.showWarningMessage(
-            busy
+            busy.on
               ? "Another FioriOps operation is still running."
               : "FioriOps needs a trusted workspace.",
           );
           return;
         }
-        busy = true;
+        busy.on = true;
         try {
           await run(command.slice(4), arg?.root ? arg : undefined);
         } catch (e) {
           fail(e);
         } finally {
-          busy = false;
-          await refresh();
-          void edits.flush();
+          busy.on = false;
+          await done();
         }
       }),
     );

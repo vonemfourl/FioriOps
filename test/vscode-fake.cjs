@@ -96,6 +96,8 @@ function editor(folder, global = new Memento()) {
     log = [],
     progress = [],
     trees = {},
+    treeViews = {},
+    folderListeners = [],
     watchers = [],
     placeHolders = [];
   const answer = (kind, title, items) => {
@@ -125,6 +127,10 @@ function editor(folder, global = new Memento()) {
     registerTreeDataProvider: (id, p) => {
       trees[id] = p;
       return { dispose() {} };
+    },
+    createTreeView: (id, { treeDataProvider, ...o }) => {
+      trees[id] = treeDataProvider;
+      return (treeViews[id] = { ...o, selection: [], dispose() {} });
     },
     showQuickPick: async (items, opts = {}) => {
       const list = await items;
@@ -254,6 +260,14 @@ function editor(folder, global = new Memento()) {
         return { dispose() {} };
       },
       updateWorkspaceFolders: () => true,
+      onDidChangeWorkspaceFolders: (f) => (
+        folderListeners.push(f),
+        { dispose() {} }
+      ),
+      getWorkspaceFolder: (u) =>
+        vscode.workspace.workspaceFolders.find(
+          (w) => !path.relative(w.uri.fsPath, u.fsPath).startsWith(".."),
+        ),
       fs: {
         readFile: async (u) => fs.promises.readFile(u.fsPath),
         writeFile: async (u, b) => fs.promises.writeFile(u.fsPath, b),
@@ -293,6 +307,10 @@ function editor(folder, global = new Memento()) {
     /** Titles of the progress notifications, in order. */
     progress,
     trees,
+    /** What createTreeView returned: heading and options. */
+    treeViews,
+    /** Tells the extension that the workspace folders changed. */
+    foldersChanged: () => folderListeners.forEach((f) => f()),
     /** Run a command and every command its buttons started, to the end. */
     async run(name, ...args) {
       const r = await vscode.commands.executeCommand(name, ...args);
