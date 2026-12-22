@@ -201,12 +201,12 @@ test("lost acknowledgment reconciled by digest", async () => {
   a.deepEqual(j.completed, ["a"]);
   a.equal(j.result, "Interrupted");
 });
-test("config-only change forces preload, unchanged file drift blocks execution", async () => {
+test("a config-only change with an identical preload uploads nothing; drift of an unchanged file still blocks execution", async () => {
   const r = repo();
   const b = plan(small, "A", {}, undefined, true);
   await deploy(r, target, small, b, journal(), async () => {});
   const p = plan(small, "B", await r.inventory(), b.next);
-  a.deepEqual(p.upload, [preload]);
+  a.deepEqual(p.upload, []);
   r.index.a = "changed";
   await a.rejects(
     deploy(r, target, small, p, journal(), async () => {}),
@@ -612,7 +612,7 @@ test("the changes list: each file in one place, conflicts never as uploads or un
   };
   const p = plan(files, "b1", remote, base);
   a.deepEqual(p.conflicts, ["only-sap.js"]);
-  a.deepEqual(p.upload, ["local.js", preload]);
+  a.deepEqual(p.upload, ["local.js"], "SAP already has this preload");
   a.deepEqual(p.unchanged, ["same.js"]);
   a.deepEqual(p.modified.sort(), ["local.js", "same.js"]);
   // gone.js is gone locally and on SAP: it is not "kept on SAP".
@@ -632,10 +632,10 @@ test("no baseline, SAP equals the project: nothing to upload, the preload includ
   const p = plan(small, "b1", remote, { index: remote, build: "" });
   a.deepEqual(p.upload, []);
   a.deepEqual(p.conflicts, []);
-  // A recorded, different build still regenerates the preload.
+  // A recorded, different build with an identical preload uploads nothing.
   a.deepEqual(
     plan(small, "b2", remote, { index: remote, build: "b1" }).upload,
-    [preload],
+    [],
   );
 });
 
@@ -957,5 +957,54 @@ test("confirmed(): every confirmed file is planned against the value given for i
     a.ok(dist("sub/test/y.js") && dist("reuse/Component-preload.js"));
     a.ok(!dist("test/y.js") && !dist("node_modules/a/b.js"));
     a.equal(build.bundleInput()("Main-dbg.controller.js"), false);
+  });
+}
+
+// Spec 030: the preload goes up when SAP's differs, for no other reason.
+{
+  const { digests } = require("../out/build");
+  const same = digests(small);
+  const p = (files, build, remote, base, full) =>
+    plan(files, build, remote, base, full);
+
+  test("an identical preload is not uploaded: a file only on SAP that the baseline lists", () => {
+    for (const x of ["x.png", ".Ui5RepositoryIgnore"])
+      for (const build of ["", "b1"]) {
+        const r = { ...same, [x]: "x" };
+        const q = p(small, "b1", r, { index: r, build });
+        a.deepEqual([q.upload, q.deleted, q.conflicts], [[], [x], []]);
+      }
+  });
+  test("an identical preload is not uploaded: SAP already holds the local edit", () => {
+    const files = new Map(small).set("a", Buffer.from("9"));
+    const q = p(files, "b1", digests(files), { index: same, build: "b1" });
+    a.deepEqual([q.upload, q.modified, q.conflicts], [[], ["a"], []]);
+  });
+  test("an unbundled file changed or removed leaves an identical preload alone", () => {
+    const r = { ...same, "i.png": "old" };
+    const files = new Map(small).set("i.png", Buffer.from([1, 2]));
+    const b = { index: r, build: "b1" };
+    a.deepEqual(p(files, "b1", r, b).upload, ["i.png"]);
+    const gone = p(small, "b1", r, b);
+    a.deepEqual([gone.upload, gone.deleted], [[], ["i.png"]]);
+  });
+  test("a different or missing preload on SAP is uploaded last", () => {
+    const files = new Map(small).set("a", Buffer.from("9"));
+    const old = { ...same, [preload]: "old" };
+    a.deepEqual(p(files, "b1", old, { index: old, build: "b1" }).upload, [
+      "a",
+      preload,
+    ]);
+    const { [preload]: _, ...none } = same;
+    a.deepEqual(p(small, "b1", none, { index: none, build: "b1" }).upload, [
+      preload,
+    ]);
+  });
+  test("without a baseline, and with Full, the preload stays in the plan", () => {
+    const q = p(small, "b1", same);
+    a.deepEqual([q.upload, q.needsFull], [[preload], true]);
+    const f = p(small, "b1", same, { index: same, build: "b1" }, true);
+    a.equal(f.upload.at(-1), preload);
+    a.equal(f.upload.length, small.size);
   });
 }

@@ -184,6 +184,16 @@ async function firstFromHere(ed, root, profile) {
   await st.update("history", []);
 }
 
+/** Changes Component.js so that the bundle changes too; a comment does not. */
+function editCode(root) {
+  const f = path.join(root, "webapp", "Component.js");
+  const js = fs.readFileSync(f, "utf8");
+  a.ok(js.includes('manifest: "json" }'));
+  fs.writeFileSync(
+    f,
+    js.replace('manifest: "json" }', 'manifest: "json" }, edited: true'),
+  );
+}
 for (const dir of ["webapp", "WebContent"])
   test(`a BSP that holds the application twice, at its root and in ${dir}/, is refused before any write`, async (t) => {
     const { root, ed, sap, profile } = await deployed(t);
@@ -210,7 +220,7 @@ test("a BSP from an Eclipse project: only the edited file goes up, into WebConte
   const { root, ed, sap, profile } = await deployed(t);
   asProject(sap, "WebContent");
   await firstFromHere(ed, root, profile);
-  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+  editCode(root);
   sap.log.length = 0;
   ed.answers.push("Continue");
   await ed.run("fdm.deploy", { label: "", root });
@@ -234,7 +244,7 @@ test("a BSP that holds the whole project: only the edited file goes up, into web
   const { root, ed, sap, profile } = await deployed(t);
   asProject(sap);
   await firstFromHere(ed, root, profile);
-  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+  editCode(root);
   sap.log.length = 0;
   ed.answers.push("Continue");
   await ed.run("fdm.deploy", { label: "", root });
@@ -629,7 +639,7 @@ test("upgrade: root baseline, app moved to WebContent/, deploy, teammate's chang
   const status = () => ed.rows("fdm0")[0].description;
   asProject(sap, "WebContent");
   sap.log.length = 0;
-  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  editCode(root);
   ed.answers.push("Continue");
   await ed.run("fdm.incremental", { label: "", root });
   a.equal(ed.answers.length, 0, "every scripted answer was asked");

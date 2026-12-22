@@ -392,3 +392,8 @@ test("unbundledNote: names at most three modules", () => {
     " SAP has modules your project does not have: a.js, b.js, c.js and 2 more. Its Component-preload.js may contain them.",
   );
 });
+
+test("planLog: no empty line without uploads", () => {
+  const p = { conflicts: ["a"], deleted: [] };
+  a.equal(f.planLog("t", "s", [], p, []), "\nt  s\n  conflict  a");
+});

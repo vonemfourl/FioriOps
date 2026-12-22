@@ -258,7 +258,7 @@ function nextRow(
         command: "fdm.deploy",
         args: [{ label: "", root, review: x.review }],
       }
-    : mode === "Preview" && p.needsFull && !x.fresh
+    : p.needsFull && !x.fresh
       ? {
           label: "First deployment to an existing BSP",
           description: "choose Full, or Use SAP Version as Baseline",
@@ -272,7 +272,7 @@ function nextRow(
             description: "Compare, Pull from SAP, or Keep Local below",
             icon: "warning",
           }
-        : !p.upload.length
+        : !p.upload.length && !x.blocked
           ? { label: "Up to date", description: where, icon: "pass" }
           : { label: mode, description: where, icon: "info" };
 }
@@ -558,10 +558,9 @@ export function planLog(
     time +
     "  " +
     summary +
-    "\n" +
     uploads
-      .map((r) => "  upload  " + r.label + "  (" + r.description + ")")
-      .join("\n") +
+      .map((r) => "\n  upload  " + r.label + "  (" + r.description + ")")
+      .join("") +
     (p.conflicts.length
       ? "\n" + p.conflicts.map((n) => "  conflict  " + n).join("\n")
       : "") +

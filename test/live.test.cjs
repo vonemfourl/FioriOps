@@ -40,6 +40,16 @@ async function setup(t, pkg = "$TMP", { timeout = 5000, ...opts } = {}) {
   return { ed, root, ...srv };
 }
 
+/** Changes Component.js so that the bundle changes too; a comment does not. */
+function editCode(root) {
+  const f = path.join(root, "webapp", "Component.js");
+  const js = fs.readFileSync(f, "utf8");
+  a.ok(js.includes('manifest: "json" }'));
+  fs.writeFileSync(
+    f,
+    js.replace('manifest: "json" }', 'manifest: "json" }, edited: true'),
+  );
+}
 const history = (ed) => ed.ctx.workspaceState.get("history", []);
 
 test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) => {
@@ -72,9 +82,21 @@ test("live $TMP: Full creates ZAPP, then an edit deploys one file", async (t) =>
   a.equal(history(ed)[0].result, "Verified");
   a.deepEqual(
     sap.log.filter((x) => x.startsWith("PUT")),
-    ["PUT Component.js", "PUT Component-preload.js"],
+    ["PUT Component.js"],
+    "a comment does not change the bundle",
   );
   golden("live-tmp-incremental", trace(ed, root, seen, profile));
+
+  // A change that reaches the bundle: the preload goes up too, last.
+  editCode(root);
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(
+    sap.log.filter((x) => x.startsWith("PUT")),
+    ["PUT Component.js", "PUT Component-preload.js"],
+  );
 });
 
 test("after a Simulation preview, the row Deploy asks for the system and deploys to SAP only what changed", async (t) => {
@@ -105,7 +127,7 @@ test("after a Simulation preview, the row Deploy asks for the system and deploys
   a.equal(rows[1].label, "Preview on SAP");
   // The application row's Deploy: the system is asked again, Simulation is
   // only marked as the last one, and SAP gets only the edited file.
-  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// edit\n");
+  editCode(root);
   sap.log.length = 0;
   ed.asked.length = 0;
   ed.answers.push(
@@ -575,7 +597,7 @@ test("live: a save after a cancelled deployment sends nothing and shows the inco
   const file = webapp(root, "Component.js");
   await first(ed, root);
   const original = fs.readFileSync(file);
-  fs.appendFileSync(file, "\n// edited\n");
+  editCode(root);
   ed.cancel.after = 2;
   ed.answers.push("Continue");
   await ed.run("fdm.incremental", { label: "", root });
@@ -1129,4 +1151,93 @@ test("live: keeping the last conflicting file does not wave a missing module thr
   a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
   a.equal(history(ed)[0].result, "Verified");
   a.deepEqual(puts(sap), ["PUT Component.js", "PUT Component-preload.js"]);
+});
+
+// Spec 030: nothing to upload means nothing written.
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+/** A deployment that finds SAP up to date: no question, no write. */
+async function upToDate(x) {
+  const { ed, root, sap, seen, created } = x;
+  const runs = history(ed).length;
+  ed.asked.length = ed.messages.length = 0;
+  ed.log.length = seen.length = sap.log.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(ed.asked, []);
+  a.deepEqual(sap.log, []);
+  a.deepEqual(writes(seen), []);
+  a.equal(created.length, 1);
+  a.equal(creations(seen), 0);
+  a.ok(!seen.some((l) => /APP_INDEX_CALCULATE|appindex/i.test(l)));
+  a.ok(says(ed, /is up to date with your local files/));
+  a.equal(history(ed).length, runs);
+}
+const stored = (ed) => {
+  const state = ed.ctx.workspaceState;
+  const k = [...state.data.keys()].find((k) => state.get(k)?.index?.[P]);
+  return { k, base: state.get(k) };
+};
+const P = "Component-preload.js";
+
+test("live transport: what SAP already holds is not written again: no write, no request, no index", async (t) => {
+  const { digest } = require("../out/build");
+  const x = await setup(t, "ZDEMO");
+  const { ed, root, sap } = x;
+  ed.answers.push(...TARGET, CREATE, "ZAPP: test", "Continue", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  const web = webapp(root, "Component.js");
+
+  // The same change on both sides moves the baseline.
+  fs.appendFileSync(web, "\n// same on both sides\n");
+  sap.external("Component.js", fs.readFileSync(web));
+  await upToDate(x);
+  const local = digest(fs.readFileSync(web));
+  a.equal(stored(ed).base.index["Component.js"], local);
+  a.ok(ed.log.some((l) => l.includes("baseline updated")));
+
+  // Only the build's fingerprint changed.
+  const { build } = stored(ed).base;
+  const pkg = path.join(root, "package.json");
+  const json = JSON.parse(fs.readFileSync(pkg, "utf8"));
+  fs.writeFileSync(pkg, JSON.stringify({ ...json, description: "x" }));
+  await upToDate(x);
+  a.notEqual(stored(ed).base.build, build);
+
+  // A module only on SAP is recorded, so it cannot block later (spec 029).
+  sap.external("Old.js", Buffer.from(MODULE));
+  await upToDate(x);
+  a.ok(stored(ed).base.kept["Old.js"]);
+  await upToDate(x);
+  a.ok(!ed.log.some((l) => l.includes("baseline updated")), "nothing new");
+});
+
+test("live: an up-to-date run keeps where the application is in the BSP", async (t) => {
+  const { ed, root } = await setup(t);
+  await first(ed, root);
+  const { k, base } = stored(ed);
+  await ed.ctx.workspaceState.update(k, { ...base, build: "older" });
+  await ed.run("fdm.incremental", { label: "", root });
+  a.ok(says(ed, /is up to date/));
+  a.deepEqual(stored(ed).base, base);
+});
+
+test("live: a preview after an import with a file kept on SAP is Up to date", async (t) => {
+  const { digest } = require("../out/build");
+  const { ed, root, sap, seen } = await setup(t);
+  await first(ed, root);
+  sap.external("kept.png", PNG);
+  const { k, base } = stored(ed);
+  await ed.ctx.workspaceState.update(k, {
+    index: { ...base.index, "kept.png": digest(PNG) },
+    build: "",
+    folder: base.folder,
+  });
+  seen.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  const labels = ed.rows().map((r) => r.label);
+  a.match(labels[0], /^Up to date/);
+  a.ok(labels.some((l) => /^Kept on SAP/.test(l)));
+  a.ok(!labels.some((l) => /^Upload/.test(l)));
+  a.deepEqual(writes(seen), []);
+  a.equal(stored(ed).base.build, "", "a preview records nothing");
 });

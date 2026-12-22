@@ -11,8 +11,7 @@
     "",
     "<time>  Preview · ZAPP on DEV 100 · $TMP",
     "Source: Source files (webapp/)",
-    "1 file to upload (445 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
-    "  upload  Component-preload.js  (generated)",
+    "0 files to upload (0 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
     "  conflict  Component.js",
     "",
     "Pull from ZAPP on DEV 100 · 1 file will be overwritten:",
@@ -24,16 +23,6 @@
       "label": "Pulled 1 file · preview to rebuild and deploy",
       "description": "click to preview again and rebuild Component-preload.js · source files",
       "command": "fdm.preview"
-    },
-    {
-      "label": "Upload (1)",
-      "description": "445 B",
-      "children": [
-        {
-          "label": "Component-preload.js",
-          "description": "generated"
-        }
-      ]
     },
     {
       "label": "Unchanged (2)",

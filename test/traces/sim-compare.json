@@ -6,20 +6,19 @@
     "pick: Simulation • BSP"
   ],
   "messages": [
-    "info: Ready to deploy 2 files (source files) to ZREVIEW on simulation · $TMP. Nothing has been sent yet. [Deploy 2 files | Show Changes]"
+    "info: Ready to deploy 1 file (source files) to ZREVIEW on simulation · $TMP. Nothing has been sent yet. [Deploy 1 file | Show Changes]"
   ],
   "log": [
     "",
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
-    "2 files to upload (603 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
-    "  upload  Component.js  (changed)",
-    "  upload  Component-preload.js  (generated)"
+    "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
+    "  upload  Component.js  (changed)"
   ],
   "tree": [
     {
-      "label": "Deploy 2 files to Simulation",
+      "label": "Deploy 1 file to Simulation",
       "description": "nothing is sent to SAP · ZREVIEW on simulation · $TMP · source files",
       "command": "fdm.deploy"
     },
@@ -29,17 +28,13 @@
       "command": "fdm.preview"
     },
     {
-      "label": "Upload (2)",
-      "description": "603 B",
+      "label": "Upload (1)",
+      "description": "158 B",
       "children": [
         {
           "label": "Component.js",
           "description": "changed",
           "command": "fdm.diff"
-        },
-        {
-          "label": "Component-preload.js",
-          "description": "generated"
         }
       ]
     },

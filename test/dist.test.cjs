@@ -506,6 +506,7 @@ test("dist mode: first deployment, unchanged second run plans zero uploads, one 
   // A comment changes the debug copy; unrelated files are not sent again.
   a.ok(sent.includes("controller/Main-dbg.controller.js"));
   a.ok(!sent.includes("Component.js") && !sent.includes("manifest.json"));
+  a.ok(!sent.includes(preload), "a comment leaves the bundle as it is");
   a.deepEqual(edit.deleted, []);
   a.equal((await cycle()).upload.length, 0);
 });
@@ -536,7 +537,6 @@ test("switching the source for one target shows the differences and deletes noth
     [...toDist.upload].sort(),
     [
       "Component-dbg.js",
-      "Component-preload.js",
       "Component.js",
       "controller/Main-dbg.controller.js",
       "controller/Main.controller.js",
@@ -557,7 +557,6 @@ test("switching the source for one target shows the differences and deletes noth
   // And back: the debug copies stay on SAP, listed as kept, never deleted.
   const toWeb = await run("webapp", base, false);
   a.deepEqual([...toWeb.upload].sort(), [
-    "Component-preload.js",
     "Component.js",
     "controller/Main.controller.js",
     "manifest.json",

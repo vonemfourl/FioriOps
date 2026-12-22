@@ -13,8 +13,7 @@
     "",
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
-    "1 file to upload (445 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
-    "  upload  Component-preload.js  (generated)",
+    "0 files to upload (0 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
     "  conflict  Component.js"
   ],
   "tree": [
@@ -35,16 +34,6 @@
           "label": "Component.js",
           "description": "changed on SAP since your last deployment",
           "command": "fdm.diff"
-        }
-      ]
-    },
-    {
-      "label": "Upload (1)",
-      "description": "445 B",
-      "children": [
-        {
-          "label": "Component-preload.js",
-          "description": "generated"
         }
       ]
     },

@@ -84,7 +84,7 @@ export function plan(
     const conflict = actual !== before && actual !== digest;
     if (conflict) conflicts.push(name);
     if (name === preload) continue;
-    // What changed locally since the baseline: drives the preload rule.
+    // What changed locally since the baseline.
     if (!before) added.push(name);
     else if (before !== digest) modified.push(name);
     // What SAP holds now: a conflict is neither an upload nor unchanged
@@ -134,17 +134,10 @@ export function plan(
   }
   // Any other preload changed on SAP is a conflict: only Full writes it.
   if (!full && conflicts.includes(preload)) return result();
-  if (
-    full ||
-    upload.length ||
-    // A baseline without a build fingerprint (a direct comparison with SAP,
-    // an import) says nothing about the build: the preload digest decides.
-    (base?.build ? build !== base.build : !base) ||
-    [...old.keys()].some((n) => !files.has(n)) ||
-    current.get(preload) !== index[preload] ||
-    added.length ||
-    modified.length
-  )
+  // The generated preload goes up when SAP's differs from the one built now,
+  // or SAP has none, never because of how it came about. Without a baseline
+  // the plan needs Full, which uploads everything.
+  if (full || !base || current.get(preload) !== index[preload])
     upload.push(preload);
   return result();
   function result() {
@@ -169,6 +162,13 @@ export function plan(
     };
   }
 }
+/** Whether two baselines say the same, files kept on SAP included. */
+export const sameBase = (x: Base | undefined, y: Base) =>
+  !!x &&
+  x.build === y.build &&
+  (x.folder ?? "") === (y.folder ?? "") &&
+  sameIndex(x.index, y.index) &&
+  sameIndex(x.kept ?? {}, y.kept ?? {});
 /** SAP's digests of files confirmed to be overwritten; null: not on SAP. */
 export type Overwrites = Record<string, string | null>;
 /**

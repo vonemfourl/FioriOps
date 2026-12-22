@@ -1241,6 +1241,12 @@ async function edit(ed, api, file, text) {
   ed.touch("change", file);
   await settled(api);
 }
+/** An edit that changes the bundle too; a comment does not. */
+const code = (file) => {
+  const js = fs.readFileSync(file, "utf8");
+  a.ok(js.includes('manifest: "json" }'));
+  return js.replace('manifest: "json" }', 'manifest: "json" }, edited: true');
+};
 const all = (ed) =>
   JSON.stringify([ed.rows(), ed.rows("fdm0")].flat()).toLowerCase();
 
@@ -1249,7 +1255,7 @@ test("status: a cancelled partial upload stays incomplete after the edit is undo
   await verified(ed, root);
   const file = component(root),
     original = fs.readFileSync(file);
-  await edit(ed, api, file);
+  await edit(ed, api, file, code(file));
   ed.cancel.after = 2;
   ed.answers.push("Simulation", "Continue");
   await ed.run("fdm.incremental", { label: "", root });
@@ -1406,7 +1412,7 @@ test("status: an edit then a preview shows the files to deploy; a deployment sho
   const { ed, root, api } = await setup();
   await verified(ed, root);
   const original = fs.readFileSync(component(root));
-  await edit(ed, api, component(root));
+  await edit(ed, api, component(root), code(component(root)));
   a.equal(
     app(ed).description,
     "1 local file changed · not checked with SAP" + AT,
@@ -1420,7 +1426,7 @@ test("status: an edit then a preview shows the files to deploy; a deployment sho
     app(ed).description,
     "local files changed · preview to compare with SAP" + AT,
   );
-  await edit(ed, api, component(root));
+  await edit(ed, api, component(root), code(component(root)));
   a.equal(app(ed).description, "2 files to deploy" + AT, "as previewed again");
   ed.answers.push("Continue");
   await ed.run(deployRow(ed).command, ...deployRow(ed).args);
@@ -1471,10 +1477,14 @@ const CHANGED = (n) =>
   (n === 1 ? "it." : "them.");
 const warned = (ed, n) => ed.messages.some((m) => m.text === CHANGED(n));
 const onSap = (st, o, k = remoteKey) => st.update(k, { ...st.get(k), ...o });
-/** No baseline; a Full confirmed to overwrite two files, cancelled after one. */
+/**
+ * No baseline and no preload on SAP; a Full confirmed to overwrite two files,
+ * cancelled after one.
+ */
 async function overwriting() {
   const x = await setup();
-  await onSap(x.st, { "manifest.json": "teammate-m" });
+  const { "Component-preload.js": _, ...rest } = x.st.get(remoteKey);
+  await x.st.update(remoteKey, { ...rest, "manifest.json": "teammate-m" });
   await cancelFull(x.ed, x.root);
   const h = x.st.get("history")[0];
   a.equal(h.result, "Cancelled");

@@ -92,6 +92,7 @@ import {
 } from "./flow";
 import { Profile, SapSession, discovery, message } from "./session";
 import {
+  sameBase,
   Base,
   Index,
   Target,
@@ -745,6 +746,11 @@ type AdoptIn = Pick<
   | "summary"
   | "target"
 >;
+/** What a run with nothing to upload reads. */
+type UpToDateIn = Pick<
+  Displayed,
+  "bsp" | "c" | "k" | "p" | "remoteIndex" | "repo" | "source" | "upToDate"
+>;
 /** What a deployment reads. */
 type UploadIn = Pick<
   Displayed,
@@ -996,7 +1002,7 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   }
   if (cannotUpload(x)) return;
   const y: Displayed = { ...x, ...showPlan(x) };
-  const { mode, p, blocked, bsp, upToDate, remoteIndex } = y;
+  const { mode, p, blocked, bsp, remoteIndex } = y;
   if (mode === "Preview") return previewEnd(y);
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
     return adopt(y);
@@ -1007,10 +1013,7 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     );
     return;
   }
-  if (!p.upload.length) {
-    ui.notify("info", upToDate);
-    return;
-  }
+  if (!p.upload.length) return upToDateRun(y);
   return upload(y);
 }
 /**
@@ -1865,6 +1868,28 @@ async function adopt(x: AdoptIn) {
   setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
   // The plan stays on screen, without the row of a run that is over.
   if (x.c.planned) ui.changes(x.c.planned.rows);
+}
+/**
+ * Nothing to upload: SAP holds every local file. A baseline that differs
+ * from what SAP and the project now agree on moves to it, as after a
+ * deployment (a preview never gets here). Nothing is written on SAP.
+ */
+async function upToDateRun(x: UpToDateIn) {
+  const { ui, state } = x.c;
+  const { bsp, k, p, repo, source } = x;
+  const next = {
+    ...p.next,
+    folder: "folder" in repo ? (repo.folder ?? "") : "",
+  };
+  if (matches(x.remoteIndex, next) && !sameBase(state.get<Base>(k), next)) {
+    await state.update(k, next);
+    ui.log(
+      bsp +
+        " already holds every local file: baseline updated, nothing was uploaded.",
+    );
+  }
+  await state.update("src" + k, source);
+  ui.notify("info", x.upToDate);
 }
 /**
  * Only now, with a plan that writes, is a transport request chosen or

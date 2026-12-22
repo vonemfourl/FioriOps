@@ -94,7 +94,7 @@ If your files already match SAP, **Use SAP Version as Baseline (No Upload)** rec
 
 1. FioriOps builds `Component-preload.js` with your project's UI5 tooling.
 2. It reads each file again immediately before writing, and stops if the file was changed on SAP.
-3. It uploads the files one at a time and reads each one back. `Component-preload.js` is always last.
+3. It uploads the files one at a time and reads each one back. `Component-preload.js`, when it changed, is always last.
 4. It checks the complete application and marks the deployment **Verified**. Verified means every uploaded file was read back from SAP and matched yours. It does not check the contents of the transport request, the application index or that the application starts.
 5. It asks SAP to recalculate the [application index](#application-index).
 
@@ -154,7 +154,7 @@ Browsers cannot run TypeScript directly, so choose **Build files (output of ui5 
 
 **Deploy changes**
 
-When you edit a `.ts` file, the next incremental deployment uploads the JavaScript file built from it, its `-dbg` copy and `Component-preload.js`. New modules are added in the same way. A module you remove stays on SAP and is listed under **Kept on SAP**.
+When you edit a `.ts` file, the next incremental deployment uploads the JavaScript file built from it, its `-dbg` copy and, when the bundle changed, `Component-preload.js`. New modules are added in the same way. A module you remove stays on SAP and is listed under **Kept on SAP**.
 
 A syntax error stops the deployment before anything is uploaded. The build does not normally report type errors, so run `npx tsc --noEmit` before you deploy.
 
@@ -203,7 +203,7 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 - **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 
-A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
+A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is listed for upload then when the one built from your updated files differs from SAP's. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
 
 Good to know:
 

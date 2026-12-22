@@ -36,7 +36,7 @@ Confirm once. FioriOps uploads the files and reads each one back.
 
 ### Deploy only what changed (Simulation)
 
-Edit a file and deploy again. Only that file and the generated preload are uploaded.
+Edit a file and deploy again. Only that file is uploaded, and the generated preload when its content changed.
 
 ![Deploying only the changed files](docs/demo/only-what-changed.gif)
 
