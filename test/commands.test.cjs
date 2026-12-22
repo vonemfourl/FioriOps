@@ -728,7 +728,8 @@ test("every contributed command is handled; an unknown one is logged and starts 
 
 test("Show Log and History run during an operation; another operation is refused", async () => {
   const { ed, root } = await setup();
-  const BUSY = "Another FioriOps operation is still running.";
+  const BUSY =
+    /^Preview Deployment did not start\. Preview Deployment · Waiting for your choice \(\d+s\)\. Answer or close the open question\.$/;
   const run = (c) => ed.vscode.commands.executeCommand(c);
   ed.answers.push(
     async () => {
@@ -745,13 +746,91 @@ test("Show Log and History run during an operation; another operation is refused
   const lines = ed.log.length;
   await ed.run("fdm.preview", { label: "", root });
   a.deepEqual(
-    ed.messages.filter((m) => m.text === BUSY).length,
+    ed.messages.filter((m) => BUSY.test(m.text)).length,
     1,
     "only the second preview was refused",
   );
   a.ok(ed.log.slice(lines).includes("[]"), "History wrote the history");
   // The lock was not released by them: the preview ran to its end.
   a.equal(ed.answers.length, 0);
+});
+
+test("activity: the status shows before the first await and names what blocks a second command", async () => {
+  const { ed, root } = await setup();
+  const [item] = ed.statusBar;
+  a.equal(ed.statusBar.length, 1, "one item for the extension");
+  a.equal(item.command, "fdm.logs");
+  a.equal(item.shown.at(-1) ?? "", "", "hidden while nothing runs");
+  // Looking for the applications does not come back.
+  const { findFiles } = ed.vscode.workspace;
+  let found;
+  ed.vscode.workspace.findFiles = () => new Promise((r) => (found = r));
+  const exec = ed.vscode.commands.executeCommand;
+  const first = exec("fdm.preview");
+  a.match(
+    item.shown.at(-1),
+    /^\$\(sync~spin\) .*Preview Deployment · Preparing$/,
+  );
+  const said = ed.messages.length,
+    asked = ed.asked.length;
+  await exec("fdm.full", { label: "", root });
+  await exec("fdm.pullConflicts");
+  a.deepEqual(
+    ed.messages.slice(said).map((m) => m.text.replace(/\d+s/, "Ns")),
+    ["Deploy All Files (Full)", "Pull All Conflicting Files from SAP"].map(
+      (n) =>
+        n +
+        " did not start. Preview Deployment · Preparing (Ns). Wait for this step to finish.",
+    ),
+  );
+  a.equal(ed.progress.length, 0);
+  // Reading local state neither shows nor releases anything.
+  await exec("fdm.history");
+  a.match(item.shown.at(-1), /Preparing$/);
+  a.equal(ed.asked.length, asked);
+  ed.vscode.workspace.findFiles = findFiles;
+  found([]);
+  await first;
+  a.equal(item.shown.at(-1), "", "hidden at the end");
+});
+
+test("activity: phases follow the run, an error releases it, and input never shows", async () => {
+  const { ed, root } = await setup();
+  const [item] = ed.statusBar;
+  const texts = () => item.shown.map((s) => s.replace(/^.*?FioriOps: /, ""));
+  await preview(ed, root);
+  const seen = texts();
+  a.ok(seen.includes("Preview Deployment · Waiting for your choice"));
+  a.ok(
+    seen.includes(
+      "Preview Deployment · Building Component-preload.js with UI5 tooling",
+    ),
+  );
+  a.equal(seen.at(-1), "");
+  // A second command while the confirmation is open.
+  const row = deployRow(ed);
+  ed.answers.push(async () => {
+    a.match(texts().at(-1), /· Waiting for your confirmation$/);
+    await ed.vscode.commands.executeCommand("fdm.keepAllLocal");
+    a.match(
+      ed.messages.at(-1).text,
+      /^Keep All Local Versions .* did not start\. .*Waiting for your confirmation \(\d+s\)\. Answer or close/,
+    );
+    return "Continue";
+  });
+  await ed.run(row.command, ...row.args);
+  a.ok(texts().some((s) => /· Simulating deployment \d+\/2$/.test(s)));
+  a.equal(texts().at(-1), "");
+  // A command that fails lets the next one start.
+  ed.answers.push(() => {
+    throw Error("broken");
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(texts().at(-1), "");
+  const n = ed.messages.length;
+  ed.answers.push(undefined);
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(!ed.messages.slice(n).some((m) => /did not start/.test(m.text)));
 });
 
 test("a hanging git does not hold the deployment: its branch and commit read as -", async (t) => {

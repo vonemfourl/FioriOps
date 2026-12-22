@@ -61,6 +61,7 @@ export async function diff(c: Ctx, r?: Row) {
   const sap = await ui.progress(
     {
       title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP"),
+      phase: "Reading a file",
     },
     () => sapSide(c, pv, name),
   );
@@ -164,7 +165,7 @@ async function compareLocal(c: Ctx, r: Row) {
     c.profiles().find((x) => x.url === t.system && x.client === t.client);
   ensure(p, "Add a connection first");
   const [local, sap] = await ui.progress(
-    { title: "Reading " + name + " from SAP" },
+    { title: "Reading " + name + " from SAP", phase: "Reading a file" },
     async () => {
       const s = await c.session(p);
       const folder =

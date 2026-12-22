@@ -116,7 +116,17 @@ function editor(folder, global = new Memento()) {
     };
   const executed = [],
     providers = {};
+  const statusBar = [];
   const window = {
+    // Every text the item showed, "" while hidden.
+    createStatusBarItem: (id, alignment, priority) => {
+      const item = { id, alignment, priority, text: "", shown: [] };
+      item.show = () => item.shown.push(item.text);
+      item.hide = () => item.shown.push("");
+      item.dispose = () => {};
+      statusBar.push(item);
+      return item;
+    },
     createOutputChannel: () => ({
       appendLine: (s) => log.push(s),
       show() {},
@@ -192,6 +202,7 @@ function editor(folder, global = new Memento()) {
     TabInputTextDiff,
     RelativePattern,
     ProgressLocation: { Notification: 15 },
+    StatusBarAlignment: { Left: 1, Right: 2 },
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     ExtensionMode: { Production: 1, Development: 2, Test: 3 },
     QuickPickItemKind: { Separator: -1, Default: 0 },
@@ -285,6 +296,7 @@ function editor(folder, global = new Memento()) {
     placeHolders,
     /** Titles of the progress notifications, in order. */
     progress,
+    statusBar,
     trees,
     /** Run a command and every command its buttons started, to the end. */
     async run(name, ...args) {

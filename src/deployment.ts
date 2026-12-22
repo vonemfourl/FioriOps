@@ -378,6 +378,7 @@ async function choosePackage(
     const found = await ui.progress(
       {
         title: "Searching packages " + prefix + "*",
+        phase: "Searching packages",
       },
       () => s.search(prefix),
     );

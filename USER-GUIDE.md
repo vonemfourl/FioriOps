@@ -67,6 +67,8 @@ Each application in **Applications** shows one status, the first of these that a
 | Unchanged     | Files that are the same on both sides now, including files you changed that SAP already has             |
 | Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed     |
 
+**The status bar shows what is running.** It names the operation and its step from the moment you start it; click it for the log. FioriOps runs one operation at a time: a second one tells you what it waits for. **Show FioriOps Log** and the deployment history work at any time.
+
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 
 - After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
