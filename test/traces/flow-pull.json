@@ -62,7 +62,7 @@
         },
         {
           "label": "Recovery",
-          "description": "Recheck required · was: Not applicable · Recovery snapshots are not available in this version"
+          "description": "Recheck required · was: Not applicable · Recovery snapshots are off"
         }
       ]
     },
