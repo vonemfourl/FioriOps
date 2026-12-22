@@ -142,6 +142,36 @@ test("retained files and the state of the index are named", () => {
   a.match(ev().retained.explanation, /asked to refresh after verification/);
   a.match(ev({ index: "simulation" }).retained.explanation, /Simulation/);
 });
+test("recovery: off, off on a remote host, promised, proven, or stopping", () => {
+  const is = (r, phase) => {
+    const c = ev({ recovery: { copies: 2, creates: 1, ...r } }, phase).recovery;
+    return [c.status, c.blocking, c.explanation];
+  };
+  for (const phase of ["preview", "execute"]) {
+    a.deepEqual(is({ off: "policy" }, phase).slice(0, 2), [
+      "Not applicable",
+      false,
+    ]);
+    a.deepEqual(is({ off: "remote" }, phase), [
+      "Warning",
+      false,
+      "Recovery snapshots are off in this remote window",
+    ]);
+  }
+  const text =
+    "2 files copied before they are overwritten · 1 new file has no earlier version";
+  a.deepEqual(is({}, "preview"), [
+    "Unknown",
+    false,
+    text + " · done when you deploy",
+  ]);
+  a.deepEqual(is({ usable: true }, "execute"), ["Pass", false, text]);
+  a.deepEqual(is({ usable: false }, "execute"), [
+    "Fail",
+    true,
+    "The recovery snapshot cannot be stored",
+  ]);
+});
 test("a new BSP: the creation is named", () => {
   a.match(
     ev({ fresh: true }).connection.explanation,

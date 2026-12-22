@@ -31,7 +31,7 @@
     "  Not applicable  Concurrency · The BSP is new",
     "  Not applicable  Write permission · Simulation",
     "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
-    "  Not applicable  Recovery · Recovery snapshots are not available in this version",
+    "  Not applicable  Recovery · Recovery snapshots are off",
     "Transport request SIMK<time> was created for this deployment, but no file was uploaded into it."
   ],
   "tree": [
@@ -69,7 +69,7 @@
         },
         {
           "label": "Recovery",
-          "description": "Not applicable · Recovery snapshots are not available in this version"
+          "description": "Not applicable · Recovery snapshots are off"
         }
       ]
     },

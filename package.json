@@ -211,6 +211,21 @@
         "title": "Refresh",
         "category": "FioriOps",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "fdm.snapshots",
+        "title": "Configure Recovery Snapshots",
+        "category": "FioriOps"
+      },
+      {
+        "command": "fdm.exportReport",
+        "title": "Export Deployment Report",
+        "category": "FioriOps"
+      },
+      {
+        "command": "fdm.compareVersions",
+        "title": "Compare Versions",
+        "category": "FioriOps"
       }
     ],
     "viewsContainers": {
@@ -403,6 +418,16 @@
           "command": "fdm.previewSelected",
           "when": "view == fdm2 && viewItem == uploads",
           "group": "1_file@1"
+        },
+        {
+          "command": "fdm.compareVersions",
+          "when": "view == fdm3 && viewItem =~ /^run/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "fdm.exportReport",
+          "when": "view == fdm3 && viewItem =~ /^run/",
+          "group": "1_run@3"
         }
       ],
       "commandPalette": [

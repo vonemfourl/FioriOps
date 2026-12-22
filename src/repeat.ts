@@ -74,6 +74,8 @@ export function repeatQuestion(o: {
   preload: string;
   bytes: number;
   index: "requested" | "off" | "simulation";
+  /** Files copied before they are overwritten; undefined: not kept. */
+  copies?: number;
 }) {
   const n = o.upload.length;
   const built = o.upload.includes(o.preload);
@@ -90,12 +92,14 @@ export function repeatQuestion(o: {
         " · " +
         kb(o.bytes) +
         " · 0 conflicts",
-      ...(o.index === "simulation"
-        ? ["Nothing is sent to SAP"]
-        : [
-            "Application index refresh " +
-              (o.index === "off" ? "switched off" : "after verification"),
-          ]),
+      (o.index === "simulation"
+        ? "Nothing is sent to SAP"
+        : "Application index refresh " +
+          (o.index === "off" ? "switched off" : "after verification")) +
+        " · Recovery snapshots " +
+        (o.copies === undefined
+          ? "off"
+          : "on (" + plural(o.copies, "file") + ")"),
     ].join("\n"),
   };
 }

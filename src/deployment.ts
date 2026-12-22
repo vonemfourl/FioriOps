@@ -2,6 +2,13 @@
 // it reaches the editor only through the Ui of src/ui.ts.
 import { prepareSelected } from "./selection";
 import {
+  type CaptureIn,
+  SnapshotStore,
+  capture,
+  captures,
+  policyOf,
+} from "./snapshots";
+import {
   type Verified,
   configDigest,
   repeatQuestion,
@@ -106,7 +113,7 @@ import {
   TRANSPORT_DEPLOY,
   gated,
 } from "./cts";
-import { Cache, SIMULATION } from "./diff";
+import { Cache, SIMULATION, remote as readRemote } from "./diff";
 import {
   stamp,
   Plan,
@@ -188,6 +195,20 @@ export type Entry = Journal & {
   settled?: string;
   /** The files the user selected; a retry builds the same selection. */
   selection?: string[];
+  /** 2: with the fields below; earlier entries have none of them. */
+  schema?: 2;
+  /** Files, folders and the application that this run created. */
+  created?: string[];
+  folders?: string[];
+  bspCreated?: boolean;
+  requestCreated?: boolean;
+  /** Whether SAP's previous files were stored (src/snapshots.ts). */
+  snapshot?: {
+    state: "off" | "complete";
+    reason?: "policy" | "remote";
+    run?: string;
+    bytes?: number;
+  };
 };
 /** What the user picked for an application, reused by the row buttons. */
 export type Selection = {
@@ -304,6 +325,8 @@ export type Ctx = {
   apps: Catalogue;
   /** The extension's own folder on this computer. */
   storage: string;
+  /** The remote host of this window, if it is one. */
+  remote?: string;
   /** Common versions of files, and whether they are kept here. */
   content: ContentStore;
   keep(): "on" | "off" | "remote";
@@ -318,6 +341,21 @@ export type Ctx = {
  */
 type Tx = { made: string; seen: Lookups };
 export const history = (c: Ctx) => c.state.get<Entry[]>("history", []);
+/** Entries whose per-file digests are kept, the newest first. */
+const DETAILED = 20;
+/**
+ * The newest 100 entries and every older one that still needs a decision.
+ * Digests of each file are heavy: only new entries and those with stored
+ * content keep them.
+ */
+export const trim = (list: Entry[]) =>
+  list
+    .filter((e, i) => i < 100 || isOpen(e) || e.uncertain.length)
+    .map((e, i) =>
+      i < DETAILED || e.snapshot?.state === "complete" || !e.files
+        ? e
+        : { ...e, files: undefined },
+    );
 const requests = (c: Ctx) => c.state.get<Transport[]>("requests", []);
 /** The plan on screen; its comparison content goes with it. */
 function replace(c: Ctx, p: Preview | undefined) {
@@ -913,6 +951,7 @@ type UploadIn = Pick<
   | "configured"
   | "selection"
   | "checks"
+  | "folder"
 >;
 /** What choosing the request and writer reads. */
 type WriterIn = Pick<
@@ -944,6 +983,7 @@ type WriterIn = Pick<
   | "id"
   | "now"
   | "source"
+  | "folder"
 >;
 /** What the journal of a deployment reads. */
 type JournalIn = Pick<
@@ -958,6 +998,8 @@ type JournalIn = Pick<
   | "root"
   | "source"
   | "target"
+  | "fresh"
+  | "tx"
 >;
 /** What running and recording a deployment reads. */
 type RecordIn = Pick<
@@ -2002,6 +2044,7 @@ function readiness(
     Planned,
     | "base"
     | "bundle"
+    | "c"
     | "config"
     | "direct"
     | "fresh"
@@ -2014,8 +2057,10 @@ function readiness(
   >,
   phase: Phase,
   check?: TransportCheck,
+  usable?: boolean,
 ) {
   const { bundle, live, p } = x;
+  const copies = p.upload.filter((n) => Object.hasOwn(x.remoteIndex, n)).length;
   const manifest = bundle.files.get("manifest.json");
   return evaluate(
     {
@@ -2035,6 +2080,12 @@ function readiness(
       base: Boolean(x.base) && !x.direct,
       fresh: x.fresh,
       plan: p,
+      recovery: {
+        off: captures(policyOf(x.c.g), x.c.remote),
+        usable,
+        copies,
+        creates: p.upload.length - copies,
+      },
       index: !live
         ? "simulation"
         : x.config.appIndex === false
@@ -2185,7 +2236,7 @@ async function showPlan(x: ShowIn) {
       plural(p.remoteChanged.length, "file") +
       " changed on SAP, listed under Remote changes."
     : bsp + " is up to date with your " + local + ".";
-  return { where, summary, blocked, id, upToDate, checks };
+  return { where, summary, blocked, id, upToDate, checks, folder };
 }
 /** The review a Deploy button of this plan refers to. */
 function keepReview(
@@ -2340,6 +2391,7 @@ async function upload(x: UploadIn) {
     await remember(x);
     const j = await newJournal(x);
     journal = j;
+    j.snapshot = await keepPrevious(x, j);
     await record({ ...x, checks }, writer, where, j);
   } finally {
     // Whatever ended the run: a request made for it and never written to.
@@ -2357,6 +2409,67 @@ async function upload(x: UploadIn) {
       ui.log(text);
       ui.notify("info", text);
     }
+  }
+}
+/** Copies of what the run overwrites, when the user keeps them. */
+async function keepPrevious(
+  x: Pick<
+    Displayed,
+    | "bsp"
+    | "c"
+    | "canon"
+    | "folder"
+    | "live"
+    | "p"
+    | "remoteIndex"
+    | "sim"
+    | "target"
+  >,
+  j: Entry,
+) {
+  const { ui, g, storage, remote, secrets } = x.c;
+  const { live, sim } = x;
+  const policy = policyOf(g);
+  const take = (o: Pick<CaptureIn, "isCancelled" | "report">) =>
+    capture({
+      policy,
+      remote,
+      storage,
+      secrets,
+      runId: j.id,
+      target: x.target,
+      root: x.canon,
+      upload: x.p.upload,
+      index: x.remoteIndex,
+      read: async (n) =>
+        live
+          ? readRemote(live.client, x.bsp, (x.folder ?? "") + n)
+          : sim!.body(n),
+      now: Date.now(),
+      log: (s) => ui.log(s),
+      ...o,
+    });
+  if (captures(policy, remote)) return take({});
+  try {
+    return await ui.progress(
+      {
+        title: "Storing SAP's previous versions of " + x.bsp,
+        cancellable: true,
+      },
+      (progress, token) =>
+        take({
+          isCancelled: () => token.isCancellationRequested,
+          report: (done, all) => progress.report({ message: done + "/" + all }),
+        }),
+    );
+  } catch (e) {
+    if (!(e instanceof Shown)) throw e;
+    ui.fail(e);
+    ui.notify("info", "Recovery snapshots are on for this editor.", {
+      label: "Configure Recovery Snapshots",
+      command: "fdm.snapshots",
+    });
+    throw cancel;
   }
 }
 /** Request, writing repository and the user's confirmation. */
@@ -2422,6 +2535,11 @@ async function chooseWriter(x: WriterIn) {
     x,
     "execute",
     live && (await x.tx.seen.check?.catch(() => undefined)),
+    captures(policyOf(g), x.c.remote) === undefined &&
+      (await SnapshotStore.open(x.c.storage, x.c.secrets, true).then(
+        Boolean,
+        () => false,
+      )),
   );
   const stop = firstBlocking(checks);
   // Before the question: nothing is confirmed that cannot be done. A full
@@ -2457,6 +2575,7 @@ async function chooseWriter(x: WriterIn) {
           ". Check the request in SE09 or SE10 afterwards; FioriOps never releases it."
         : "") +
       (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "") +
+      copiesNote(x.c, p, x.remoteIndex) +
       readinessDetail(checks);
   if (x.repeat) await confirmRepeat(x, checks);
   else if (p.conflicts.length) {
@@ -2469,6 +2588,16 @@ async function chooseWriter(x: WriterIn) {
   // Deployed from its preview: that review is used up.
   forgetPreview(x.c, canon);
   return { writer, where, checks };
+}
+/** What a confirmation says about recovery snapshots that are on. */
+function copiesNote(c: Ctx, p: Plan, index: Index) {
+  if (captures(policyOf(c.g), c.remote)) return "";
+  const n = p.upload.filter((f) => Object.hasOwn(index, f)).length;
+  return n
+    ? "\n\nSAP's current version of " +
+        plural(n, "file") +
+        " is stored on this computer first (recovery snapshot)."
+    : "";
 }
 const warned = (checks: Check[]) =>
   checks.filter((c) => c.status === "Warning");
@@ -2488,6 +2617,7 @@ async function confirmRepeat(
     | "pkg"
     | "source"
     | "target"
+    | "remoteIndex"
   >,
   checks: Check[],
 ) {
@@ -2502,6 +2632,9 @@ async function confirmRepeat(
     upload: p.upload,
     preload: preloadName,
     bytes: p.upload.reduce((n, f) => n + (bundle.files.get(f)?.length ?? 0), 0),
+    copies: captures(policyOf(x.c.g), x.c.remote)
+      ? undefined
+      : p.upload.filter((n) => Object.hasOwn(x.remoteIndex, n)).length,
     index: !live
       ? "simulation"
       : x.config.appIndex === false
@@ -2519,6 +2652,16 @@ async function confirmRepeat(
   if (answer === "Compare") ui.focus();
   if (answer !== "Deploy") throw cancel;
 }
+/** The folders of `created` that hold none of the files already there. */
+export function newFolders(created: string[], there: string[]) {
+  const of = (names: string[]) =>
+    names.flatMap((n) => {
+      const parts = n.split("/").slice(0, -1);
+      return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+    });
+  const old = new Set(of(there));
+  return [...new Set(of(created))].filter((d) => !old.has(d)).sort();
+}
 /** The history entry of this deployment, before its first write. */
 async function newJournal(x: JournalIn) {
   const { root, target, mode, source, p } = x;
@@ -2531,6 +2674,8 @@ async function newJournal(x: JournalIn) {
       (r) => r.stdout.trim().split("\n")[0],
       () => "-",
     );
+  const held = (n: string) => Object.hasOwn(x.remoteIndex, n);
+  const created = p.upload.filter((n) => !held(n));
   const j: Entry = {
     target,
     root,
@@ -2555,6 +2700,20 @@ async function newJournal(x: JournalIn) {
     profile: x.live?.p.id ?? "",
     canon: x.canon,
     ...(x.bundle.selected ? { selection: x.bundle.selected.names } : {}),
+    schema: 2,
+    files: Object.fromEntries(
+      p.upload.map((n) => [
+        n,
+        {
+          before: held(n) ? x.remoteIndex[n] : null,
+          intended: p.next.index[n],
+        },
+      ]),
+    ),
+    created,
+    folders: newFolders(created, Object.keys(x.remoteIndex)),
+    bspCreated: x.fresh,
+    requestCreated: Boolean(target.request) && x.tx.made === target.request,
   };
   return j;
 }
@@ -2658,7 +2817,7 @@ async function record(
     }
     await state.update(
       "history",
-      [j, ...history(x.c).filter((x) => x.id !== j.id)].slice(0, 100),
+      trim([j, ...history(x.c).filter((x) => x.id !== j.id)]),
     );
   };
   try {

@@ -332,11 +332,21 @@ export function confirmed(base: Base, asked: Overwrites): Base {
     else index.set(n, h);
   return { ...base, index: Object.fromEntries(index) };
 }
+export type FileRecord = {
+  before: string | null;
+  intended: string;
+  observed?: string;
+};
 export type Journal = {
   completed: string[];
   failed: string[];
   uncertain: string[];
   result: string;
+  /**
+   * Digests of each planned file: on SAP before the run (null: not there),
+   * as uploaded, and as read back, or "unknown" when SAP did not answer.
+   */
+  files?: Record<string, FileRecord>;
   /** Verified, but these files, not part of the run, changed on SAP meanwhile. */
   drift?: string[];
 };
@@ -372,6 +382,9 @@ export async function deploy(
     "Remote conflict. Inspect before explicit full deployment.",
   );
   // Saved before it is thrown, so the record is there whatever happens next.
+  const observed = (n: string, d = "unknown") => {
+    if (j.files?.[n]) j.files[n].observed = d;
+  };
   const stop = async () => {
     j.result = "Cancelled";
     await save();
@@ -396,10 +409,12 @@ export async function deploy(
         Object.hasOwn(p.remote, n) ? p.remote[n] : undefined,
       );
       ensure((await repo.digest(n)) === digest(b), "Readback mismatch");
+      observed(n, digest(b));
       j.completed.push(n);
       j.uncertain = [];
     } catch (cause) {
       const actual = await repo.digest(n).catch(() => "unknown");
+      observed(n, actual ?? "missing");
       if (actual === p.next.index[n]) {
         j.completed.push(n);
         j.uncertain = [];

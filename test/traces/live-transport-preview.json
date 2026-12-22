@@ -26,7 +26,7 @@
     "  Not applicable  Concurrency · The BSP is new",
     "  Unknown         Write permission · Not tested. SAP decides at the first write.",
     "  Pass            Retained files and index · No other file on SAP · the application index is asked to refresh after verification",
-    "  Not applicable  Recovery · Recovery snapshots are not available in this version"
+    "  Not applicable  Recovery · Recovery snapshots are off"
   ],
   "tree": [
     {
@@ -64,7 +64,7 @@
         },
         {
           "label": "Recovery",
-          "description": "Not applicable · Recovery snapshots are not available in this version"
+          "description": "Not applicable · Recovery snapshots are off"
         }
       ]
     },

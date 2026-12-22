@@ -7,7 +7,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { Secrets } from "./connections";
 import { digest, hash, isText, preload, safe } from "./build";
-import { keyOf, seal, unseal } from "./vault";
+import { keyOf, readRegular as read, seal, unseal } from "./vault";
 
 export const CONTENT_DIR = "content-v1";
 export const QUOTA = 100 * 1024 * 1024;
@@ -236,17 +236,3 @@ export function keeps(n: string, b: Buffer) {
   return n !== preload && b.length <= MAX_FILE && isText(n, b);
 }
 const names = (dir: string) => fs.readdir(dir).catch(() => [] as string[]);
-/** A regular file's bytes; a link in its place is refused. */
-async function read(file: string) {
-  const h = await fs.open(
-    file,
-    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
-  );
-  try {
-    if (!(await h.stat()).isFile() || (await fs.lstat(file)).isSymbolicLink())
-      throw Error("Not a regular file");
-    return await h.readFile();
-  } finally {
-    await h.close();
-  }
-}

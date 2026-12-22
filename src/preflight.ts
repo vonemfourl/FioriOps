@@ -53,6 +53,14 @@ export type Evidence = {
   plan: PlanFacts;
   /** Whether the application index will be asked to refresh. */
   index: "requested" | "off" | "simulation";
+  /** What is done with the files that will be overwritten. */
+  recovery?: {
+    off?: "policy" | "remote";
+    /** The store can be written; known once the run executes. */
+    usable?: boolean;
+    copies: number;
+    creates: number;
+  };
   /** SAP refused write access. Nothing sets it before a write. */
   denied?: boolean;
 };
@@ -164,6 +172,33 @@ function retained(e: Evidence): Verdict {
     kept + " · " + INDEX[e.index],
   );
 }
+function recovery(e: Evidence, phase: Phase): Verdict {
+  const r = e.recovery;
+  if (!r || r.off === "policy")
+    return is("Not applicable", "Recovery snapshots are off");
+  if (r.off)
+    return is("Warning", "Recovery snapshots are off in this remote window");
+  const text =
+    plural(r.copies, "file") +
+    " copied before " +
+    (r.copies === 1 ? "it is" : "they are") +
+    " overwritten" +
+    (r.creates
+      ? " · " +
+        plural(r.creates, "new file") +
+        (r.creates === 1 ? " has" : " have") +
+        " no earlier version"
+      : "");
+  if (phase === "preview")
+    return is("Unknown", text + " · done when you deploy");
+  return r.usable
+    ? is("Pass", text)
+    : is(
+        "Fail",
+        "The recovery snapshot cannot be stored",
+        "Run Configure Recovery Snapshots",
+      );
+}
 /** The seven checks in their fixed order. */
 export function evaluate(e: Evidence, phase: Phase, now: Date): Check[] {
   const make = (
@@ -235,12 +270,9 @@ export function evaluate(e: Evidence, phase: Phase, now: Date): Check[] {
     make(
       "recovery",
       "Recovery",
-      false,
+      phase === "execute" && e.recovery !== undefined && !e.recovery.off,
       "snapshot policy",
-      is(
-        "Not applicable",
-        "Recovery snapshots are not available in this version",
-      ),
+      recovery(e, phase),
     ),
   ];
 }

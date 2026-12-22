@@ -1721,3 +1721,104 @@ test("live repeat: an edited or deleted connection asks for the system (mock)", 
     a.equal(history(ed).length, 1);
   }
 });
+
+// Recovery snapshots (src/snapshots.ts; test/snapshotflow.test.cjs).
+async function snapshots(t, folder = "") {
+  const x = await setup(t);
+  const { ed, root, sap } = x;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  if (folder) {
+    // The application is in a folder of its BSP.
+    const all = [...sap.files];
+    sap.files.clear();
+    sap.folders.add(folder.slice(0, -1));
+    for (const [n, f] of all) sap.files.set(folder + n, f);
+  }
+  await ed.ctx.globalState.update("snapshotPolicy", {
+    mode: "content",
+    quotaMiB: 256,
+    days: 30,
+  });
+  editCode(root);
+  x.seen.length = sap.log.length = ed.messages.length = 0;
+  x.runs = () => {
+    const d = path.join(ed.ctx.globalStorageUri.fsPath, "snapshots", "v1");
+    return fs.existsSync(d) ? fs.readdirSync(d) : [];
+  };
+  return x;
+}
+const isWrite = (x) => /^(PUT|POST) .*\/filestore\//.test(x);
+test("live snapshot: SAP's versions are read after Continue and before the first write (mock)", async (t) => {
+  const { ed, root, seen, sap, runs } = await snapshots(t);
+  const old = sap.files.get("Component.js").bytes;
+  let asked;
+  ed.answers.push(() => {
+    asked = seen.length;
+    a.deepEqual(runs(), []);
+    return "Continue";
+  });
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.ok(!seen.slice(0, asked).some(isWrite));
+  const first = seen.findIndex(isWrite);
+  const reads = seen
+    .slice(asked, first)
+    .filter((s) => /^GET .*Component\.js\/content/.test(decodeURIComponent(s)));
+  a.ok(reads.length > 0, seen.slice(asked, first).join("\n"));
+  a.equal(runs().length, 1);
+  const { SnapshotStore } = require("../out/snapshots");
+  const { store } = await SnapshotStore.open(
+    ed.ctx.globalStorageUri.fsPath,
+    ed.ctx.secrets,
+    false,
+  );
+  const h = history(ed)[0];
+  const run = await store.read(h.id, {
+    target: h.target,
+    root: h.canon,
+    files: Object.keys(h.files),
+  });
+  a.ok((await run.body("Component.js")).equals(old), "SAP's exact bytes");
+});
+test("live snapshot: a change on SAP after the question writes nothing (mock)", async (t) => {
+  const { ed, root, seen, sap, runs } = await snapshots(t);
+  ed.answers.push(() => {
+    sap.files.set("Component.js", {
+      ...sap.files.get("Component.js"),
+      bytes: Buffer.from("// teammate"),
+      etag: "20261217999999",
+    });
+    return "Continue";
+  });
+  await ed.run("fdm.deploy", { label: "", root });
+  a.ok(
+    ed.messages.some((m) =>
+      /^SAP changed since the preview \(Component\.js\)\. Nothing was uploaded/.test(
+        m.text,
+      ),
+    ),
+  );
+  a.ok(!seen.some(isWrite));
+  a.deepEqual(runs(), []);
+  a.equal(history(ed).length, 1);
+});
+test("live snapshot: an application in webapp/ of its BSP is copied from there (mock)", async (t) => {
+  const { ed, root, sap, runs } = await snapshots(t, "webapp/");
+  ed.answers.push("Continue");
+  await ed.run("fdm.full", { label: "", root });
+  const h = history(ed)[0];
+  a.deepEqual([h.result, h.snapshot.state], ["Verified", "complete"]);
+  a.equal(runs().length, 1);
+  a.ok(sap.files.has("webapp/Component.js"));
+  a.ok(!sap.files.has("Component.js"));
+});

@@ -150,7 +150,7 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 
 - **Sign-in:** SAP user name and password only. Outbound proxies are not supported.
 - **Full deployments overwrite.** Deploy All Files (Full) replaces every file, including files changed on SAP. The first incremental deployment to an existing application replaces every file that differs. Review the preview before you confirm.
-- **Nothing is deleted on SAP.** Files you remove locally stay on SAP and are listed under **Kept on SAP**. There is no rollback.
+- **Nothing is deleted on SAP.** Files you remove locally stay on SAP and are listed under **Kept on SAP**. There is no automatic rollback.
 - **Transports:** FioriOps does not release requests. Release them in SE09 or SE10, and check there that the request holds your objects.
 - **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
 - **Import and pull** skip files that local tools would run or read as configuration, such as `package.json` and `*.config.js`: they stay on SAP and the log lists them. Pulling one such file from its row is refused. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).

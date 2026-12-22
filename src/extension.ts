@@ -1,4 +1,10 @@
 import * as v from "vscode";
+import {
+  compareVersions,
+  configure,
+  exportReport,
+  purgeSnapshots,
+} from "./snapshotflow";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { layout } from "./ui5project";
 import { realpath } from "node:fs/promises";
@@ -439,7 +445,13 @@ async function showRows(c: Ctx, views: View[]) {
         " from " +
         h.root +
         (h.failed.length ? "\nFailed: " + h.failed.join(", ") : "") +
-        (h.drift?.length ? "\n" + driftText(h.drift) : ""),
+        (h.drift?.length ? "\n" + driftText(h.drift) : "") +
+        (h.snapshot?.state === "complete"
+          ? "\nRecovery content stored"
+          : "\nNo recovery content"),
+      root: h.root,
+      journal: h.id,
+      context: "run",
       icon:
         h.result === "Verified"
           ? "pass"
@@ -504,7 +516,7 @@ function dispatch(
   output: v.OutputChannel,
   refresh: () => Promise<void>,
 ) {
-  const commands: Record<string, () => unknown> = {
+  const commands: Record<string, (arg?: Row) => unknown> = {
     logs: () => output.show(),
     refresh,
     history: () => {
@@ -517,13 +529,16 @@ function dispatch(
     diagnostics: async () => deepDiagnostics(cx, await choose(cx)),
     import: async () => importApp(cx, await choose(cx)),
     commonVersions: () => commonVersions(cx),
+    snapshots: () => configure(cx),
+    exportReport: (row) => exportReport(cx, row),
+    compareVersions: (row) => compareVersions(cx, row),
     fresh: async () => {
       await startFresh(cx);
       await refresh();
     },
   };
   return async (op: string, arg?: Row) => {
-    if (Object.hasOwn(commands, op)) return void (await commands[op]());
+    if (Object.hasOwn(commands, op)) return void (await commands[op](arg));
     if (isDeployOp(op)) return deployRun(cx, op, arg);
     output.appendLine("Unknown command: fdm." + op);
   };
@@ -692,6 +707,7 @@ export function activate(ctx: v.ExtensionContext) {
     told,
     apps: new Map(),
     storage,
+    remote: v.env.remoteName,
     content: new ContentStore(storage, ctx.secrets),
     // Read at each use: a change of the setting counts at once.
     keep: () =>
@@ -705,6 +721,9 @@ export function activate(ctx: v.ExtensionContext) {
     merges: new Map(),
   };
   void cx.content.purge().catch(() => undefined);
+  void purgeSnapshots(cx).catch(() =>
+    output.appendLine("Recovery snapshots: cleanup failed"),
+  );
   void dropOldDrafts(storage).catch(() => undefined);
   const refresh = () => cleaned.then(() => showRows(cx, views));
   const edits = watchEdits(ctx, cx, views, () => busy.on);

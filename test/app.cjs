@@ -31,6 +31,7 @@ async function setup(t, o = {}) {
   const st = ed.ctx.workspaceState;
   ed.settings["fdm.keepCommonVersions"] = o.keep ?? false;
   if (o.remote) ed.vscode.env.remoteName = o.remote;
+  if (o.policy) await ed.ctx.globalState.update("snapshotPolicy", o.policy);
   ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;

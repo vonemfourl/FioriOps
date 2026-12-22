@@ -64,10 +64,18 @@ test("the question names the target, the files and what follows", () => {
   a.deepEqual(q.detail.split("\n"), [
     "ZAPP · ZPKG · D01K9" + "00123 · source files",
     "2 files (1 changed + Component-preload.js) · 3.1 KB · 0 conflicts",
-    "Application index refresh after verification",
+    "Application index refresh after verification · Recovery snapshots off",
   ]);
-  const one = repeatQuestion({ ...o, upload: ["a.js"], index: "off" }).detail;
-  a.match(one, /\n1 file · .*\nApplication index refresh switched off$/);
+  const one = repeatQuestion({
+    ...o,
+    upload: ["a.js"],
+    index: "off",
+    copies: 1,
+  });
+  a.match(
+    one.detail,
+    /\n1 file · .*\nApplication index refresh switched off · Recovery snapshots on \(1 file\)$/,
+  );
 });
 
 const JS = "webapp/Component.js";

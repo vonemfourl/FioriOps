@@ -24,7 +24,7 @@
     "  Warning         Concurrency · No common baseline. Concurrent edits cannot be identified.",
     "  Not applicable  Write permission · Simulation",
     "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
-    "  Not applicable  Recovery · Recovery snapshots are not available in this version",
+    "  Not applicable  Recovery · Recovery snapshots are off",
     "Deploy from the preview refused: the remote is not what the preview showed. Nothing was sent."
   ],
   "tree": [

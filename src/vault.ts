@@ -2,6 +2,7 @@
 // the user's request (src/content.ts, src/snapshots.ts). The key is in the
 // editor's secret storage only: the folder alone, copied or backed up, tells
 // nothing but counts, sizes and dates.
+import * as fs from "node:fs/promises";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Secrets } from "./connections";
 import { ensure } from "./build";
@@ -50,4 +51,18 @@ export async function keyOf(secrets: Secrets, name: string, create: boolean) {
   const key = randomBytes(KEY);
   await secrets.store(name, key.toString("base64"));
   return { key, created: true };
+}
+/** A regular file's bytes; a link in its place is refused. */
+export async function readRegular(file: string) {
+  const h = await fs.open(
+    file,
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
+  );
+  try {
+    if (!(await h.stat()).isFile() || (await fs.lstat(file)).isSymbolicLink())
+      throw Error("Not a regular file");
+    return await h.readFile();
+  } finally {
+    await h.close();
+  }
 }
