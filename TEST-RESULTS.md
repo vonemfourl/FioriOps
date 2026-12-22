@@ -137,7 +137,7 @@ Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8
 | `bash factory/checks.sh`                 | `0.7.0`: exit 0, 644 tests, 643 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.8.0`: exit 0, 664 tests, 663 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.9.0`: exit 0, 687 tests, 686 passed, 0 failed, 1 skipped (Windows-only junction test) |
-| `bash factory/checks.sh`                 | `1.0.0`: exit 0, 733 tests, 732 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `1.0.0`: exit 0, 735 tests, 734 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
 
 ## 0.4.0 benchmark (loopback mock) • 2026-12-22
