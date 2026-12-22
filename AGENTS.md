@@ -12,7 +12,7 @@ npm run package           # builds the VSIX
 bash factory/checks.sh    # everything the factory gate runs, with the 150-line function check; CI runs it too (.github/workflows/ci.yml)
 ```
 
-`npm run host` needs a desktop VS Code in `CODE_BIN`; it cannot run headless without one. `npm run host -- --repeat 10` runs it ten times, each in a new profile. `node test/bench.cjs` measures requests and time against the loopback mock. Format changed files with `npx prettier --write <file>`.
+`npm run host` and `npm run firstrun` (the packaged demo in a clean profile) need a desktop VS Code in `CODE_BIN`; both also run in CI, so look at the CI result of every push; it cannot run headless without one. `npm run host -- --repeat 10` runs it ten times, each in a new profile. `node test/bench.cjs` measures requests and time against the loopback mock. Format changed files with `npx prettier --write <file>`.
 
 ## Layout
 
@@ -21,6 +21,7 @@ bash factory/checks.sh    # everything the factory gate runs, with the 150-line 
 - `samples/playground/` is the demo as shipped, byte for byte. After any change to it run `node test/playground-fixtures.cjs` and keep `TUTORIAL.md` in step with `states.json`.
 - `test/commands.test.cjs` runs the registered commands in an in-memory editor (`test/vscode-fake.cjs`) against Simulation.
 - `docs/live-test-prompt.md` is the prompt for the live SAP test on the owner's laptop; its results stay outside the repository.
+- `docs/ux-study.md` is the protocol for watching people use FioriOps for the first time.
 - `docs/live-qualification.md` is the checklist of a live run and `docs/live-result-template.md` the only form in which its results become public; `test/evidence.test.cjs` scans the public documents for system details.
 - `docs/scorecard.md` is the fixed quality rubric; `specs/021-quality-plan/plan.md` the current quality plan.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.

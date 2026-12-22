@@ -10,6 +10,15 @@ One section per version, newest first. Everything that talks to SAP is covered b
 
 Apart from those reports, everything that talks to SAP (preview, deployment to `$TMP` and to transportable packages, compare, pull, import, transport requests and the application index) is covered by `node:test` against local HTTPS mocks, and by Simulation where Simulation offers it. Try it on a development system first.
 
+## First run
+
+| Kind                                                       | Result                                                                                                                                |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Scripted editor (`npm test`), empty window and demo        | No request, no secret storage call, no process but `git`; nothing stored before a target is complete; every warning names a next step |
+| Packaged extension in a clean VS Code (`npm run firstrun`) | FIRSTRUN-PENDING                                                                                                                      |
+| People (`docs/ux-study.md`)                                | No session held yet                                                                                                                   |
+| Accessibility checklist (`docs/ux-study.md`)               | Not run by hand yet. Automated: every status row says its status in words, and no colour is set                                       |
+
 ## Limits of this evidence
 
 - The editor test answers the confirmation dialogs itself, because the editor refuses modal dialogs under test automation.

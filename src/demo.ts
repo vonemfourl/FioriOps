@@ -28,7 +28,8 @@ export const SAMPLE_BUILD = "Simulation · sample build";
 export const isSample = (build: string) => build.startsWith("sample:");
 export const OUTSIDE =
   "This change is outside the demo's guided steps. The sample build covers the tutorial's edits only; use your own project with UI5 tooling for other changes, or reset the demo.";
-export const ONLY_DEMO = "This command works only in the demo folder.";
+export const ONLY_DEMO =
+  "This command works only in the demo folder. Open it with Try the Interactive Demo.";
 export const NO_SYSTEM =
   "The demo uses Simulation only. Use Add SAP Connection in your own project.";
 

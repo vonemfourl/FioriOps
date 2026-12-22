@@ -11,6 +11,10 @@ async function clean(t, wire) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-first-"));
   t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
   const ed = editor(ws);
+  // Outside the workspace, as in the editor.
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-storage-"));
+  t.after(() => fs.rmSync(storage, { recursive: true, force: true }));
+  ed.ctx.globalStorageUri = ed.vscode.Uri.file(storage);
   wire?.watch(ed);
   await load(ed).api.refresh;
   return ed;

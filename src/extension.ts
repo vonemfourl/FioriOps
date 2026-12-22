@@ -36,6 +36,7 @@ import {
 } from "./deployment";
 import { Ui, cancel } from "./ui";
 import { diff, keepLocal, openLocal, pull, selectFiles } from "./rowcommands";
+import type { Secrets } from "./connections";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
@@ -113,7 +114,7 @@ export async function projects() {
       .sort(),
   );
 }
-const openFolder = (path: string) =>
+let openFolder = (path: string): PromiseLike<unknown> =>
   v.commands.executeCommand("vscode.openFolder", v.Uri.file(path), {
     forceNewWindow: true,
   });
@@ -167,7 +168,7 @@ function editorUi(o: {
     explain: (title, detail) =>
       void w.showInformationMessage(title, { modal: true, detail }),
     open: (f) => v.commands.executeCommand("vscode.open", v.Uri.file(f)),
-    openFolder,
+    openFolder: (f) => openFolder(f),
     diff(ref, sap, local, title, as = {}) {
       const doc = (scheme: string, text: string) => {
         cache.set(scheme, ref, text);
@@ -734,12 +735,13 @@ export function activate(ctx: v.ExtensionContext) {
     fail: (e) => fail(e),
   });
   const storage = ctx.globalStorageUri.fsPath;
+  const { secrets, asked } = secretsOf(ctx);
   const cx: Ctx = {
     ui,
     state,
     g,
     profiles,
-    secrets: ctx.secrets,
+    secrets,
     session: (p) => session(cx, p),
     roots: projects,
     canonical,
@@ -752,7 +754,7 @@ export function activate(ctx: v.ExtensionContext) {
     storage,
     samples: join(ctx.extensionPath, "samples", FOLDER),
     remote: v.env.remoteName,
-    content: new ContentStore(storage, ctx.secrets),
+    content: new ContentStore(storage, secrets),
     // Read at each use: a change of the setting counts at once.
     keep: (canon) =>
       canon && inDemo({ storage }, canon)
@@ -830,11 +832,28 @@ export function activate(ctx: v.ExtensionContext) {
       inject: (ui: Partial<typeof v.window>) => {
         w = guard(v.window, ui);
       },
+      /** Takes the place of opening a folder in a new window. */
+      openWith: (f: typeof openFolder) => {
+        openFolder = f;
+      },
+      secrets: asked,
       profiles,
       history,
       edits: edits.settled,
     }),
   };
+}
+/** The secret storage; an editor started for tests also counts its calls. */
+function secretsOf(ctx: v.ExtensionContext) {
+  const { secrets: s } = ctx;
+  const asked: string[] = [];
+  if (ctx.extensionMode !== v.ExtensionMode.Test) return { secrets: s, asked };
+  const secrets: Secrets = {
+    get: (k) => (asked.push("get"), s.get(k)),
+    store: (k, x) => (asked.push("store"), s.store(k, x)),
+    delete: (k) => (asked.push("delete"), s.delete(k)),
+  };
+  return { secrets, asked };
 }
 /** What the tests may reach, only in an editor started for tests. */
 function testApi<T extends object>(ctx: v.ExtensionContext, api: T) {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Readiness says "not applicable" in words when no check applies, instead of a green icon alone.
 - Starting the editor no longer reads the secret storage when no common versions or recovery snapshots were ever kept.
 - **Try the Interactive Demo**: a small application with a tutorial, deployed to Simulation without an SAP system, UI5 tooling or network. **Demo: Simulate a Teammate's Change** and **Demo: Reset the Sample** belong to it.
 - **Transports view**: your modifiable requests on the active connection with tasks and applications, and which request each deployment used. **Inspect Objects** compares the two and says confirmed, missing, partial or unknown. **Check BSP Transport Lock** shows the package and the lock. Read-only; the list service is not live-tested yet.

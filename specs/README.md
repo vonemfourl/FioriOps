@@ -58,6 +58,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 045 | [Is SAP serving my change?](045-app-health/spec.md)                                           | Roadmap 0.8.0 (080-A)           | v0.8.0                                                 | B     | 044                                                                          |
 | 046 | [Was it recorded in my request?](046-transport-inspector-read-only/spec.md)                   | Roadmap 0.8.0 (080-B)           | v0.8.0                                                 | B     | 045                                                                          |
 | 047 | [Try FioriOps in a minute](047-offline-playground/spec.md)                                    | Roadmap 0.9.0 (090-A)           | v0.9.0                                                 | B     | 043, 046                                                                     |
+| 048 | [Is the first run quick and clear?](048-first-run-ux-test/spec.md)                            | Roadmap 0.9.0 (090-B)           | v0.9.0                                                 | B     | 047                                                                          |
 
 ## Groups
 

@@ -1,0 +1,11 @@
+{
+  "id": "048-first-run-ux-test",
+  "spec": "specs/048-first-run-ux-test/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "low",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.9.0",
+  "base": "0.9.0"
+}

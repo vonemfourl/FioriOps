@@ -296,17 +296,20 @@ export function readinessRow(cs: Check[], root: string): Row {
   ] as const;
   return {
     label: "Readiness",
-    description: counts
-      .filter(([k]) => k)
-      .map((x) => x.join(" "))
-      .join(" · "),
+    description:
+      counts
+        .filter(([k]) => k)
+        .map((x) => x.join(" "))
+        .join(" · ") || "not applicable",
     icon: firstBlocking(cs)
       ? "error"
       : n("Warning")
         ? "warning"
         : n("Unknown")
           ? "info"
-          : "pass",
+          : n("Pass")
+            ? "pass"
+            : "circle-slash",
     root,
     expanded: false,
     children: cs.map((c) => ({
