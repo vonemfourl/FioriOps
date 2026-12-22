@@ -117,6 +117,7 @@ exports.run = async () => {
   answers.push("T", "https://example.invalid", "100", "", "demo", "2000", "");
   answers.push(require("node:crypto").randomUUID());
   await v.commands.executeCommand("fdm.add");
+  answers.push(0); // which connection
   await v.commands.executeCommand("fdm.test");
   if (!seen.network.length || !api.secrets.length)
     throw Error("The watch saw no request: " + JSON.stringify([seen, errors]));
