@@ -2881,7 +2881,7 @@ async function chooseWriter(x: WriterIn) {
           : "Run the simulated deployment?",
     detail =
       (x.alone
-        ? "Only this generated file is written. Every other file is the same here and on SAP.\n\nSystem: " +
+        ? "Only this generated file is written. Every other file of your project is the same on SAP.\n\nSystem: " +
           (live ? live.p.name + " · client " + live.p.client : "Simulation") +
           "\nBSP application: " +
           bsp +
