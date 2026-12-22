@@ -1130,3 +1130,24 @@ test("live: keeping the last conflicting file does not wave a missing module thr
   a.equal(history(ed)[0].result, "Verified");
   a.deepEqual(puts(sap), ["PUT Component.js", "PUT Component-preload.js"]);
 });
+
+test("live: a teammate added only a module: after pulling it the view still shows their preload as a conflict, as the next run does", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external(NEW, Buffer.from(MODULE));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(conflictRow(ed, "Component-preload.js"));
+  const row = ed
+    .rows()
+    .find((r) => /^Kept on SAP/.test(r.label))
+    ?.children.find((r) => r.label === NEW);
+  a.ok(row, "listed under Kept on SAP");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.ok(conflictRow(ed, "Component-preload.js"), "not shown as an upload");
+  sap.log.length = ed.messages.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(puts(sap), []);
+  a.ok(says(ed, /choose Full to overwrite/), JSON.stringify(ed.messages));
+});
