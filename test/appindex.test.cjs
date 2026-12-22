@@ -164,11 +164,17 @@ test("the editor asks only after a verified live deployment, and says so first",
     path.join(__dirname, "../src/deployment.ts"),
     "utf8",
   );
-  const gate = "if (live && config.appIndex !== false)";
+  const call = "await indexAfter(x.c, j, live?.client, config, rows)";
+  a.equal(src.split(call).length, 2);
   a.equal(src.split("recalculateAppIndex(client, bsp)").length, 2);
   // After the success message, so that a slow answer does not hold it back.
   a.ok(src.indexOf('"Deployed and verified "') > 0);
-  a.ok(src.indexOf(gate) > src.indexOf('"Deployed and verified "'));
+  a.ok(src.indexOf(call) > src.indexOf('"Deployed and verified "'));
+  // Not in Simulation, and not when fdm.config.json switches it off.
+  const [, body] = src.split("export async function indexAfter(");
+  const ask = body.indexOf("recalculateAppIndex(client, bsp)");
+  for (const stop of ["if (!client) return;", "if (config.appIndex === false)"])
+    a.ok(body.indexOf(stop) > 0 && body.indexOf(stop) < ask, stop);
   // The deploy flow is the only caller.
   a.doesNotMatch(
     fs.readFileSync(path.join(__dirname, "../src/extension.ts"), "utf8"),
