@@ -9,6 +9,7 @@ import { printable } from "./names";
 import {
   collect,
   listing,
+  localPath,
   LocalChanged,
   patched,
   Pulled,
@@ -143,6 +144,8 @@ async function compareLocal(c: Ctx, r: Row) {
   const { ui } = c;
   const root = String(r.root),
     name = String(r.file);
+  if (!(await c.roots()).includes(root)) return outdated(c);
+  const disk = localPath(root, name);
   const t = localTarget(c, root, await c.canonical(root));
   if (!t || t.system === "SIM") {
     ui.notify(
@@ -162,7 +165,6 @@ async function compareLocal(c: Ctx, r: Row) {
       ) ??
     c.profiles().find((x) => x.url === t.system && x.client === t.client);
   ensure(p, "Add a connection first");
-  const disk = root + "/webapp/" + name;
   const [local, sap] = await ui.progress(
     { title: "Reading " + name + " from SAP" },
     async () => {
@@ -175,6 +177,7 @@ async function compareLocal(c: Ctx, r: Row) {
       ] as const;
     },
   );
+  if (!c.profiles().some((x) => x.id === p.id)) return;
   const d = compare(name, local, sap, sap && digest(sap));
   if (d.kind === "binary") {
     ui.explain(
@@ -558,6 +561,7 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
           .join("\n") +
         (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
     );
+  if (c.preview !== pv) return outdated(c);
   await resolved(
     c,
     pv,
