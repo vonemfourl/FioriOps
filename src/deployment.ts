@@ -2208,9 +2208,6 @@ async function record(
     pkg,
     catalog,
     p,
-    live,
-    target,
-    bundle,
   } = x;
   const save = async () => {
     if (sim) {
