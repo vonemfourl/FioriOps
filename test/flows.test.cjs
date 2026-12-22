@@ -790,3 +790,529 @@ test("Open in New Window after an import: the first edit, its comparison and its
   ]);
   a.ok(!ed.ctx.globalState.keys().some((k) => k.startsWith("handoff")));
 });
+
+/** The rows, and the names listed in the group whose label matches. */
+const inGroup = (ed, re) =>
+  (ed.rows().find((r) => re.test(r.label))?.children ?? []).map((r) => r.label);
+/** The watcher saw `files`; waits until the edit is shown. */
+async function saved(ed, api, ...files) {
+  for (const f of files) ed.touch("change", f);
+  await new Promise((r) => setTimeout(r, 650));
+  await api.edits();
+  await ed.idle();
+}
+/** The app moved to WebContent/ with other content, and the project has it. */
+async function movedAndAligned(t) {
+  const x = await deployed(t);
+  const { root, sap } = x;
+  asProject(sap, "WebContent");
+  const web = (n) => path.join(root, "webapp", n);
+  for (const n of ["Component.js", "manifest.json"]) {
+    const text = fs.readFileSync(web(n), "utf8");
+    const b = Buffer.from(
+      n === "Component.js" ? "// theirs\n" + text : text + "\n\n",
+    );
+    fs.writeFileSync(web(n), b);
+    const at = "WebContent/" + n;
+    sap.files.set(at, {
+      ...sap.files.get(at),
+      bytes: Buffer.from(b.toString().replace(/\n/g, "\r\n")),
+      etag: "20261218000050",
+    });
+  }
+  // On SAP only: neither uploaded nor deleted here.
+  sap.external("WebContent/old/legacy.js", Buffer.from("// legacy\r\n"));
+  return { ...x, web };
+}
+test("a baseline of another SAP folder is not counted: after a preview one edit is one change", async (t) => {
+  const { root, ed, api, seen, web } = await movedAndAligned(t);
+  const before = JSON.stringify(
+    ed.ctx.workspaceState.get(
+      key({ ...ed.ctx.workspaceState.get("history")[0].target }, root),
+    ),
+  );
+  await ed.run("fdm.preview", { label: "", root });
+  seen.length = 0;
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].label, /^1 file /, JSON.stringify(ed.rows()));
+  a.match(ed.rows("fdm0")[0].description, /^1 local file changed/);
+  a.ok(!JSON.stringify(ed.rows()).includes("deleted here"));
+  a.deepEqual(seen, [], "SAP is not asked");
+  a.equal(
+    JSON.stringify(
+      ed.ctx.workspaceState.get(
+        key({ ...ed.ctx.workspaceState.get("history")[0].target }, root),
+      ),
+    ),
+    before,
+    "the verified baseline is not replaced by an observation",
+  );
+  await ed.run("fdm.preview", { label: "", root });
+  a.deepEqual(
+    inGroup(ed, /^Upload/).filter((n) => n !== "Component-preload.js"),
+    ["Component.js"],
+    "the preview agrees with the count",
+  );
+});
+test("a baseline of another SAP folder says nothing after a reload", async (t) => {
+  const { root, ed, web } = await movedAndAligned(t);
+  await ed.run("fdm.preview", { label: "", root });
+  // A new window: the preview is gone, the workspace state is not.
+  const { api } = load(ed);
+  await api.refresh;
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  await saved(ed, api, web("Component.js"));
+  a.equal(ed.rows()[0].label, "Local files changed", JSON.stringify(ed.rows()));
+  a.match(ed.rows()[0].description, /preview to compare with SAP/);
+  a.ok(!/\d local file/.test(ed.rows("fdm0")[0].description));
+});
+
+/** Component.js and manifest.json changed on SAP since the deployment. */
+function theirs(sap) {
+  for (const [n, text] of [
+    ["Component.js", "// their revision\r\n"],
+    ["manifest.json", '{"sap.app":{"id":"demo.app","title":"SAP"}}\r\n'],
+  ])
+    sap.files.set(n, {
+      ...sap.files.get(n),
+      bytes: Buffer.from(text),
+      etag: "20261218000061",
+    });
+}
+const leaves = (ed) => ed.rows().flatMap((r) => r.children ?? []);
+const rowOf = (ed, n) => leaves(ed).find((r) => r.file === n);
+
+test("a saved merge keeps every conflict actionable: one row each, Pull and Keep Local work on", async (t) => {
+  const { root, ed, api, sap, seen } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  seen.length = ed.progress.length = 0;
+  fs.appendFileSync(web("Component.js"), "\n// manual merge\n");
+  await saved(ed, api, web("Component.js"));
+  const listed = leaves(ed).filter((r) => r.file === "Component.js");
+  a.equal(listed.length, 1, JSON.stringify(ed.rows()));
+  a.match(listed[0].context, / conflict pull$/);
+  a.match(rowOf(ed, "manifest.json").context, / pull$/);
+  a.match(ed.rows()[0].description, /out of date/);
+  a.ok(!ed.rows().some((r) => r.command === "fdm.deploy"));
+  a.deepEqual(seen, []);
+  a.ok(!ed.progress.some((x) => /^Building /.test(x)));
+  // The other file is pulled without a new preview: one read.
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "manifest.json"));
+  await saved(ed, api, web("manifest.json"));
+  a.equal(seen.length, 1, seen.join("\n"));
+  a.match(fs.readFileSync(web("Component.js"), "utf8"), /manual merge/);
+  a.deepEqual(
+    leaves(ed)
+      .filter((r) => r.file === "Component.js")
+      .map((r) => / conflict/.test(r.context)),
+    [true],
+  );
+  a.ok(!/ pull$/.test(rowOf(ed, "manifest.json")?.context ?? ""));
+  // Edited once more, not yet seen by the watcher: the bytes on disk count.
+  fs.appendFileSync(web("Component.js"), "// last touch\n");
+  await ed.run("fdm.keepLocal", rowOf(ed, "Component.js"));
+  a.deepEqual(inGroup(ed, /^Conflicts/), []);
+  await saved(ed, api, web("Component.js"));
+  a.deepEqual(inGroup(ed, /^Conflicts/), [], "the watcher keeps it settled");
+  await ed.run("fdm.preview", { label: "", root });
+  const go = ed.rows().find((r) => r.command === "fdm.deploy");
+  a.ok(go, JSON.stringify(ed.rows()));
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run(go.command, ...go.args);
+  a.deepEqual(sap.log, ["PUT Component.js", "PUT Component-preload.js"]);
+  a.match(sap.files.get("Component.js").bytes.toString(), /last touch/);
+});
+
+test("a merge that equals SAP's version is no conflict any more; its undo brings the preview back", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const before = JSON.stringify(ed.rows()),
+    was = fs.readFileSync(file);
+  fs.writeFileSync(file, "// their revision\n");
+  await saved(ed, api, file);
+  a.ok(!inGroup(ed, /^Conflicts/).includes("Component.js"));
+  a.ok(inGroup(ed, /^Unchanged/).includes("Component.js"));
+  a.match(rowOf(ed, "manifest.json").context, / pull$/);
+  fs.writeFileSync(file, was);
+  await saved(ed, api, file);
+  a.equal(JSON.stringify(ed.rows()), before);
+});
+
+test("Keep Local Version refuses unsaved editors and a save during the question", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js");
+  theirs(sap);
+  fs.appendFileSync(file, "\n// mine\n");
+  fs.appendFileSync(path.join(root, "webapp", "manifest.json"), "\n\n");
+  await ed.run("fdm.preview", { label: "", root });
+  const st = ed.ctx.workspaceState;
+  const k = key(st.get("history")[0].target, root),
+    base = JSON.stringify(st.get(k));
+  const group = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  const doc = { uri: Uri.file(file), isDirty: true, version: 1 };
+  ed.vscode.workspace.textDocuments.push(doc);
+  await ed.run("fdm.keepAllLocal", group);
+  a.ok(ed.messages.some((m) => /^Save or revert your changes/.test(m.text)));
+  doc.isDirty = false;
+  ed.answers.push(() => {
+    fs.appendFileSync(file, "// during\n");
+    return "Continue";
+  });
+  await ed.run("fdm.keepAllLocal", group);
+  a.ok(
+    ed.messages.some((m) =>
+      /^Local files changed since the confirmation: webapp\/Component\.js/.test(
+        m.text,
+      ),
+    ),
+    JSON.stringify(ed.messages.map((m) => m.text)),
+  );
+  a.equal(JSON.stringify(st.get(k)), base, "nothing was settled");
+  a.ok(inGroup(ed, /^Conflicts/).includes("Component.js"));
+});
+
+test("a manifest that cannot be read keeps the comparison, without its actions", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "manifest.json");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  fs.writeFileSync(file, "{ half a merge");
+  await saved(ed, api, file);
+  a.match(ed.rows()[0].description, /^preview to see what can be deployed/);
+  a.ok(rowOf(ed, "Component.js"), "still listed");
+  a.ok(!JSON.stringify(ed.rows()).match(/"context":"[^"]*(pull|conflict)/));
+});
+
+test("the Deploy button of an earlier preview's message leaves the comparison on screen", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// v2\n");
+  await ed.run("fdm.preview", { label: "", root });
+  const old = ed.messages.find((m) => /^Ready to deploy/.test(m.text));
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const rows = JSON.stringify(ed.rows());
+  sap.log.length = 0;
+  await ed.click(old, old.buttons[0]);
+  a.ok(ed.messages.some((m) => /^The deployment plan changed/.test(m.text)));
+  a.equal(JSON.stringify(ed.rows()), rows);
+  a.ok(!sap.log.some((l) => /^(PUT|POST)/.test(l)));
+});
+
+/** What is read below webapp/ from now on: files, and folders as "dir/". */
+function reads(t, root) {
+  const web = path.join(root, "webapp"),
+    seen = [];
+  for (const name of ["readFile", "readdir"]) {
+    const real = fs.promises[name];
+    fs.promises[name] = function (p, ...rest) {
+      const rel = path.relative(web, String(p)).split(path.sep).join("/");
+      if (!rel.startsWith("..") && !path.isAbsolute(rel))
+        seen.push(name === "readdir" ? rel + "/" : rel);
+      return real.call(this, p, ...rest);
+    };
+    t.after(() => (fs.promises[name] = real));
+  }
+  return seen;
+}
+
+test("a pull reads only the pulled file here, and its echo from the watcher reads no other", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  fs.appendFileSync(web("manifest.json"), "\n");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const seen = reads(t, root);
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  await saved(ed, api, web("Component.js"));
+  a.ok(seen.includes("Component.js"), "the spy sees the reads there are");
+  // The folder is listed once: a name that differs only in case is refused.
+  a.deepEqual([...new Set(seen)].sort(), ["/", "Component.js"]);
+  a.match(ed.rows()[0].label, /^Pulled 1 file/, "the echo is no edit");
+  a.ok(!sap.log.some((l) => /^(PUT|POST|DELETE)/.test(l)));
+  // A real save right after the pull is one, also of line ends only.
+  const pulled = fs.readFileSync(web("Component.js"), "utf8");
+  fs.writeFileSync(web("Component.js"), pulled + "// mine\n");
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].description, /out of date/);
+  a.deepEqual(inGroup(ed, /^Local changes/).includes("Component.js"), true);
+  // Back to the pulled bytes: that is an edit too, and the view follows it.
+  fs.writeFileSync(web("Component.js"), pulled);
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].label, /^Pulled 1 file/);
+});
+
+test("a pull while manifest.json is being edited still moves the baseline of the file", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const st = ed.ctx.workspaceState;
+  const [k] = st.keys().filter((x) => st.get(x)?.index && st.get(x)?.build);
+  sap.files.set("fresh.js", {
+    ...sap.files.get("Component.js"),
+    bytes: Buffer.from("sap.ui.define([], () => 1);\n"),
+    etag: "20261218000077",
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  fs.writeFileSync(path.join(root, "webapp", "manifest.json"), "{ half");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "fresh.js"));
+  a.ok(fs.existsSync(path.join(root, "webapp", "fresh.js")));
+  a.ok(st.get(k).index["fresh.js"], "a new module of the project is recorded");
+});
+
+test("a second preview of unchanged files uses the build of the first and still reads SAP", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    config = path.join(root, "fdm.config.json"),
+    original = fs.readFileSync(file);
+  const builds = () => {
+    const n = ed.progress.filter((x) => /^Building /.test(x)).length;
+    ed.progress.length = 0;
+    return n;
+  };
+  const again = async () => {
+    sap.log.length = 0;
+    await ed.run("fdm.preview", { label: "", root });
+    a.ok(
+      ed.progress.some((x) => /^Reading ZAPP from SAP/.test(x)),
+      "SAP is read each time",
+    );
+    a.ok(!sap.log.some((l) => /^(PUT|POST|DELETE)/.test(l)));
+    return builds();
+  };
+  // The rows without the id of their preview.
+  const plan = () =>
+    JSON.stringify(ed.rows().slice(1)).replace(/"preview":"[^"]+"/g, "");
+  fs.appendFileSync(file, "\n// mine\n");
+  builds();
+  a.equal(await again(), 1);
+  const rows = plan();
+  a.equal(await again(), 0, "nothing changed: no second build");
+  a.equal(plan(), rows, "the same plan");
+  // A teammate's change is seen although the build is not repeated.
+  theirs(sap);
+  a.equal(await again(), 0);
+  a.ok(inGroup(ed, /^Conflicts/).includes("Component.js"));
+  // Pulled, then undone on disk: the build holds the files of before, and
+  // the pull did not change it.
+  ed.answers.push("Continue");
+  const mine = fs.readFileSync(file);
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  fs.writeFileSync(file, mine);
+  await saved(ed, api, file);
+  a.equal(await again(), 0);
+  a.ok(inGroup(ed, /^Upload/).includes("Component.js"), "still differs");
+  // Every other input builds again, line ends included.
+  fs.writeFileSync(file, original.toString().replace(/\r?\n/g, "\r\n"));
+  a.equal(await again(), 1, "raw bytes");
+  fs.writeFileSync(config, JSON.stringify({ preloadExclude: ["x/"] }));
+  a.equal(await again(), 1, "settings");
+  fs.appendFileSync(path.join(root, "ui5.yaml"), "\n# note\n");
+  a.equal(await again(), 1, "ui5.yaml");
+  a.equal(await again(), 0);
+  // A deployment without a preview's Deploy button always builds.
+  fs.appendFileSync(file, "// more\r\n");
+  a.equal(await again(), 1);
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(builds(), 1);
+  a.ok(!sap.log.some((l) => /^PUT/.test(l)), "blocked by the conflict");
+  // Start Fresh forgets the build too.
+  a.equal(await again(), 0, "the files are still those of the last preview");
+  ed.answers.push(0, "Continue");
+  await ed.run("fdm.fresh");
+  ed.answers.push("DEV 100", 0, "Existing BSP application", "ZAPP", "$TMP");
+  a.equal(await again(), 1);
+});
+
+test("an edit of a file only SAP changed turns it into a conflict; undone, it is a remote change again", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    original = fs.readFileSync(file);
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const group = () =>
+    ed.rows().find((r) => r.children?.some((x) => x.label === "Component.js"))
+      ?.label;
+  const before = JSON.stringify(ed.rows());
+  a.match(group(), /^Remote changes/);
+  fs.appendFileSync(file, "\n// mine\n");
+  await saved(ed, api, file);
+  a.match(group(), /^Conflicts/);
+  a.match(rowOf(ed, "Component.js").description, /changed here and on SAP/);
+  a.equal(leaves(ed).filter((r) => r.file === "Component.js").length, 1);
+  fs.writeFileSync(file, original);
+  await saved(ed, api, file);
+  a.equal(JSON.stringify(ed.rows()), before);
+});
+
+test("a preview of selected files follows edits of those files only", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  // A second file to leave out, deployed first.
+  fs.writeFileSync(web("other.js"), "sap.ui.define([], () => 1);\n");
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  fs.appendFileSync(web("Component.js"), "\n// one\n");
+  const kept = fs.readFileSync(web("other.js"));
+  await ed.run("fdm.preview", {
+    label: "",
+    root,
+    selection: ["Component.js"],
+  });
+  const before = JSON.stringify(ed.rows());
+  fs.appendFileSync(web("other.js"), "// two\n");
+  await saved(ed, api, web("other.js"));
+  a.equal(JSON.stringify(ed.rows()), before, "it is not part of this preview");
+  fs.writeFileSync(web("other.js"), kept);
+  fs.appendFileSync(web("Component.js"), "// more\n");
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].description, /out of date/);
+  a.equal(leaves(ed).filter((r) => r.file === "Component.js").length, 1);
+  a.ok(!sap.log.some((l) => /^DELETE/.test(l)));
+});
+
+/** SAP's preload changed and nothing else did. */
+const theirPreload = (sap, text = "// their bundle\n") =>
+  sap.files.set("Component-preload.js", {
+    ...sap.files.get("Component-preload.js"),
+    bytes: Buffer.from(text),
+    etag: "2026121800007" + text.length,
+  });
+const writes = (sap) => sap.log.filter((l) => /^(PUT|POST|DELETE)/.test(l));
+
+test("only SAP's preload differs: the row command writes that file and no other", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const row = () => rowOf(ed, "Component-preload.js");
+  const built = Buffer.from(sap.files.get("Component-preload.js").bytes);
+  const state = ed.ctx.workspaceState;
+  const record = () =>
+    state
+      .keys()
+      .map((k) => state.get(k))
+      .find((v) => v?.index?.["Component-preload.js"]);
+  const before = record();
+  theirPreload(sap);
+  sap.log.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(writes(sap).length, 0, "Incremental still stops at the conflict");
+  a.match(ed.messages.at(-1).text, /can regenerate and replace it/);
+  a.match(ed.rows()[0].description, /only the generated file/);
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(row().context, "file preload");
+  // Dismissed: nothing is written.
+  ed.answers.push(undefined);
+  await ed.run("fdm.replacePreload", row());
+  a.equal(writes(sap).length, 0);
+  await ed.run("fdm.preview", { label: "", root });
+  ed.messages.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.replacePreload", row());
+  a.equal(ed.answers.length, 0, "it asked once");
+  const asked = JSON.stringify(ed.messages.find((m) => m.detail));
+  for (const part of [
+    /Replace Component-preload\.js on SAP\?/,
+    /System: DEV · client 100/,
+    /BSP application: ZAPP/,
+    /Package: \$TMP/,
+    /File: Component-preload\.js/,
+  ])
+    a.match(asked, part);
+  a.equal(writes(sap).length, 1, writes(sap).join());
+  a.match(writes(sap)[0], /^PUT .*Component-preload\.js/);
+  a.deepEqual(sap.files.get("Component-preload.js").bytes, built);
+  const [run] = state.get("history");
+  a.equal(run.result, "Verified");
+  a.deepEqual(run.planned, ["Component-preload.js"]);
+  a.deepEqual(record().index, before.index);
+  sap.log.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.rows()[0].label, "Up to date");
+});
+
+test("the preload alone is not replaced when the proof is gone since the preview", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    original = fs.readFileSync(file);
+  const row = () => rowOf(ed, "Component-preload.js");
+  const preview = () => ed.run("fdm.preview", { label: "", root });
+  const ours = { ...sap.files.get("Component-preload.js") };
+  const refused = async (why) => {
+    ed.messages.length = 0;
+    await ed.run("fdm.replacePreload", row());
+    a.match(JSON.stringify(ed.messages), why);
+    a.equal(writes(sap).length, 0, String(why));
+  };
+  theirPreload(sap);
+  sap.log.length = 0;
+  await preview();
+  // Another revision than the one compared.
+  theirPreload(sap, "// their second bundle\n");
+  await refused(/changed on SAP since that comparison/);
+  // A module only SAP has, added after the preview.
+  await preview();
+  const extra = { ...sap.files.get("Component.js") };
+  sap.files.set("theirs.js", extra);
+  await refused(/modules your project does not have.*theirs\.js/);
+  await preview();
+  a.notEqual(row().context, "file preload", "not offered");
+  sap.files.delete("theirs.js");
+  // A local edit takes it away until undone.
+  await preview();
+  a.equal(row().context, "file preload");
+  fs.appendFileSync(file, "\n// mine\n");
+  await saved(ed, api, file);
+  a.notEqual(row()?.context, "file preload");
+  fs.writeFileSync(file, original);
+  await saved(ed, api, file);
+  a.equal(row().context, "file preload");
+  // An edit the editor has not reported yet.
+  fs.appendFileSync(file, "\n// mine\n");
+  await refused(/not the same: Component\.js/);
+  fs.writeFileSync(file, original);
+  // SAP holds the built file again: nothing to write, nothing asked.
+  await preview();
+  const last = row();
+  a.equal(last.context, "file preload");
+  sap.files.set("Component-preload.js", ours);
+  ed.messages.length = 0;
+  await ed.run("fdm.replacePreload", last);
+  a.match(ed.messages[0].text, /up to date/);
+  a.equal(writes(sap).length, 0);
+});
+
+test("Readiness stays in view after a local change, every check marked for a recheck", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    original = fs.readFileSync(file);
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const ready = () => ed.rows().filter((r) => r.label === "Readiness");
+  const before = JSON.stringify(ready());
+  a.doesNotMatch(before, /Recheck required/);
+  const marked = () => {
+    a.equal(ready().length, 1);
+    a.match(ready()[0].description, /^Recheck required/);
+    a.equal(ready()[0].children.length, 7);
+    for (const c of ready()[0].children)
+      a.match(c.description, /^Recheck required · was: (?!Recheck)/);
+  };
+  fs.appendFileSync(file, "\n// mine\n");
+  await saved(ed, api, file);
+  marked();
+  fs.appendFileSync(file, "// more\n");
+  await saved(ed, api, file);
+  marked();
+  fs.writeFileSync(file, original);
+  await saved(ed, api, file);
+  a.equal(JSON.stringify(ready()), before, "undone: as the preview said");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "manifest.json"));
+  marked();
+});
