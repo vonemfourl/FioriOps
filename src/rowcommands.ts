@@ -233,6 +233,16 @@ function detail(from: string, items: Pulled[], left: number) {
       : "")
   );
 }
+/**
+ * Whether these files settle the last conflicting source, so that only the
+ * generated preload is left: recorded in the baseline. Modules the project
+ * lacks do not count; plan() finds them again while they are missing.
+ */
+function settles(pv: Preview, done: readonly string[]) {
+  const all = pv.conflicts.filter((n) => !pv.plan.unbundled.includes(n));
+  const open = all.filter((n) => !done.includes(n));
+  return all.length > 1 && open.length === 1 && open[0] === preload;
+}
 /** The baseline after a pull: only the entries of the written files change. */
 async function advance(
   c: Ctx,
@@ -247,12 +257,9 @@ async function advance(
     () => new Map(),
   );
   const next = patched(base, items, written, staged);
-  const open = pv.conflicts.filter((x) => !written.includes(x));
-  const resolved =
-    pv.conflicts.length > 1 && open.length === 1 && open[0] === preload;
   await c.state.update(
     pv.base,
-    resolved ? { ...next, preload: pv.index[preload] } : next,
+    settles(pv, written) ? { ...next, preload: pv.index[preload] } : next,
   );
 }
 /** Redraw Changes to Deploy in place from the updated preview without re-reading SAP. */
@@ -482,7 +489,7 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
       else delete index[n];
     await c.state.update(
       pv.base,
-      resolvedPreload
+      settles(pv, names)
         ? { ...base, index, preload: pv.index[preload] }
         : { ...base, index },
     );
@@ -508,6 +515,7 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
   if (
     pv.plan.upload.length &&
     pv.files.has(preload) &&
+    !pv.plan.conflicts.includes(preload) &&
     !pv.plan.upload.includes(preload)
   )
     pv.plan.upload.push(preload);

@@ -1022,3 +1022,111 @@ test("live: a module SAP already had at the last deployment does not hold their 
   a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
   a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
 });
+
+test("live: pulling their file lets the preload be replaced on an application with an old file only on SAP", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external("Old.js", Buffer.from(MODULE));
+  fs.appendFileSync(webapp(root, "Component.js"), "\n// edit\n");
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(conflictRow(ed, "Old.js"), undefined);
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", conflictRow(ed, "Component.js"));
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+});
+
+test("live: a missing module can be compared; keeping another file leaves their preload only under Conflicts", async (t) => {
+  const { ed, root } = await teammate(t, { [NEW]: MODULE });
+  await ed.run("fdm.preview", { label: "", root });
+  ed.executed.length = 0;
+  await ed.run("fdm.diff", conflictRow(ed, NEW));
+  const [d] = ed.executed;
+  a.equal(d?.name, "vscode.diff", JSON.stringify(ed.messages));
+  a.match(d.args[2], /New\.controller\.js \(SAP ↔ Not in project\)$/);
+  await ed.run("fdm.keepLocal", conflictRow(ed, "Component.js"));
+  a.ok(conflictRow(ed, "Component-preload.js"));
+  a.ok(conflictRow(ed, NEW));
+  const upload = ed.rows().find((r) => /^Upload/.test(r.label));
+  a.deepEqual(
+    upload?.children.map((r) => r.label),
+    ["Component.js"],
+  );
+});
+
+test("live: with build files a missing module is listed without Pull and nothing is sent", async (t) => {
+  const { prepare } = require("../out/build");
+  const { ed, root, sap } = await setup(t);
+  for (const [n, b] of (await prepare(root, "webapp")).files) {
+    const f = path.join(root, "dist", n);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, b);
+  }
+  fs.writeFileSync(path.join(root, "fdm.config.json"), '{"source":"dist"}');
+  ed.answers.push(
+    "DEV 100",
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0]?.result, "Verified", JSON.stringify(ed.messages));
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.external(NEW, Buffer.from(MODULE));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  sap.log.length = ed.messages.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(puts(sap), []);
+  a.ok(
+    says(ed, /choose Full to overwrite them.* SAP has modules/),
+    JSON.stringify(ed.messages),
+  );
+  const row = conflictRow(ed, NEW);
+  a.ok(row);
+  a.doesNotMatch(row.context ?? "", /pull|conflict/);
+});
+
+test("live: Pull All brings a missing module in one go; the next deployment is not blocked again", async (t) => {
+  const { ed, root, sap } = await teammate(t, { [NEW]: MODULE });
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(says(ed, /^3 files changed on SAP/), JSON.stringify(ed.messages));
+  ed.answers.push("Continue");
+  await ed.run(
+    "fdm.pullConflicts",
+    ed.rows().find((r) => /^Conflicts/.test(r.label)),
+  );
+  a.equal(fs.readFileSync(webapp(root, NEW), "utf8"), MODULE);
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+});
+
+test("live: keeping the last conflicting file does not wave a missing module through", async (t) => {
+  const { ed, root, sap } = await teammate(t, { [NEW]: MODULE });
+  await ed.run("fdm.preview", { label: "", root });
+  await ed.run("fdm.keepLocal", conflictRow(ed, "Component.js"));
+  sap.log.length = ed.messages.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(puts(sap), []);
+  a.ok(says(ed, /SAP has modules/), JSON.stringify(ed.messages));
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", conflictRow(ed, NEW));
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component.js", "PUT Component-preload.js"]);
+});

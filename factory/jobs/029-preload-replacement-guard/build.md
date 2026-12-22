@@ -12,3 +12,8 @@
 
 ## Not run
 - `npm run host` (needs a desktop VS Code), any real SAP system.
+
+## After the first commit
+- A review found gaps in the tests, not covered by the first build: the real Pull path with an old file only on SAP, Compare on a missing module, build files, and Pull All.
+- `bash factory/checks.sh` after these changes: passed.
+- Changed: beside another conflict the missing modules are listed at once (before, Pull All looked complete and the next run blocked again). Keeping one of several conflicts no longer lists the preload under both Conflicts and Upload.

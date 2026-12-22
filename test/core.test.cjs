@@ -874,6 +874,18 @@ test("confirmed(): every confirmed file is planned against the value given for i
     a.deepEqual(x.replaced, []);
   });
 
+  test("preload: beside another conflict a missing module is listed at once, a changed one only once", () => {
+    const b = { index: { ...now, "Gone.js": h("g1") }, build: "b1" };
+    const x = p({ "A.js": h("theirs"), "New.js": h("n") }, b);
+    a.deepEqual(x.conflicts, ["A.js", P, "New.js"]);
+    const y = p({ "A.js": h("theirs"), "Gone.js": h("g2") }, b);
+    a.deepEqual(y.conflicts, ["A.js", P, "Gone.js"]);
+    a.deepEqual(y.unbundled, []);
+    // A preload that changed alone has no such reason: it stays as it was.
+    const z = p({ "New.js": h("n") }, { index: now, build: "b1" });
+    a.deepEqual([z.conflicts, z.unbundled], [[P], []]);
+  });
+
   test("preload: files that are never bundled do not block", () => {
     const inBundle = build.bundleInput("webapp", {
       exclude: ["ext/"],

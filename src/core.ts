@@ -104,27 +104,33 @@ export function plan(
   // it is the only conflict and SAP has other sources that equal the
   // project's, or the last conflicting source was just pulled, the one
   // built here replaces it, named in the confirmation.
-  // A module that SAP got since the last deployment and the project lacks may
-  // be in SAP's preload, and would be missing in the one built here: then
-  // the preload stays a conflict, with that module.
-  const replaced: string[] = [],
-    unbundled: string[] = [];
-  if (
-    !full &&
-    !approved.includes(preload) &&
+  const theirs =
+    !full && !approved.includes(preload) && conflicts.includes(preload);
+  const replaceable =
+    theirs &&
     conflicts.length === 1 &&
-    conflicts[0] === preload &&
     ((base?.preload && current.get(preload) === base.preload) ||
       Object.entries(index).some(
         ([n, h]) => n !== preload && current.get(n) === h && old.get(n) !== h,
-      ))
-  ) {
+      ));
+  // A module that SAP got since the last deployment and the project lacks may
+  // be in SAP's preload, and would be missing in the one built here: then the
+  // preload stays a conflict, with that module. It is listed beside other
+  // conflicting sources too, so that pulling them all is enough.
+  const replaced: string[] = [],
+    unbundled: string[] = [];
+  if (replaceable || (theirs && conflicts.length > 1)) {
     const kept = new Map(Object.entries(base?.kept ?? {}));
     for (const [n, h] of current)
-      if (!files.has(n) && inBundle(n) && h !== (old.get(n) ?? kept.get(n)))
+      if (
+        !files.has(n) &&
+        !conflicts.includes(n) &&
+        inBundle(n) &&
+        h !== (old.get(n) ?? kept.get(n))
+      )
         unbundled.push(n);
     if (unbundled.length) conflicts.push(...unbundled.sort());
-    else replaced.push(conflicts.pop()!);
+    else if (replaceable) replaced.push(conflicts.pop()!);
   }
   // Any other preload changed on SAP is a conflict: only Full writes it.
   if (!full && conflicts.includes(preload)) return result();
