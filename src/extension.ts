@@ -16,7 +16,7 @@ import {
 } from "./deployment";
 import { Activity } from "./activity";
 import { Ui, cancel } from "./ui";
-import { diff, keepLocal, openLocal, pull } from "./rowcommands";
+import { diff, echo, keepLocal, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
@@ -323,8 +323,10 @@ function watchEdits(
   async function apply() {
     await folders.ready();
     while (edited.size && !busy()) {
-      const paths = [...edited];
+      const all = [...edited];
       edited.clear();
+      const same = await Promise.all(all.map((f) => echo(cx, f)));
+      const paths = all.filter((_, i) => !same[i]);
       const at = runs();
       for (const root of await projects())
         if (

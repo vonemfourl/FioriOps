@@ -918,3 +918,65 @@ test("the Deploy button of an earlier preview's message leaves the comparison on
   a.equal(JSON.stringify(ed.rows()), rows);
   a.ok(!sap.log.some((l) => /^(PUT|POST)/.test(l)));
 });
+
+/** What is read below webapp/ from now on: files, and folders as "dir/". */
+function reads(t, root) {
+  const web = path.join(root, "webapp"),
+    seen = [];
+  for (const name of ["readFile", "readdir"]) {
+    const real = fs.promises[name];
+    fs.promises[name] = function (p, ...rest) {
+      const rel = path.relative(web, String(p)).split(path.sep).join("/");
+      if (!rel.startsWith("..") && !path.isAbsolute(rel))
+        seen.push(name === "readdir" ? rel + "/" : rel);
+      return real.call(this, p, ...rest);
+    };
+    t.after(() => (fs.promises[name] = real));
+  }
+  return seen;
+}
+
+test("a pull reads only the pulled file here, and its echo from the watcher reads no other", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  fs.appendFileSync(web("manifest.json"), "\n");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  const seen = reads(t, root);
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  await saved(ed, api, web("Component.js"));
+  a.ok(seen.includes("Component.js"), "the spy sees the reads there are");
+  // The folder is listed once: a name that differs only in case is refused.
+  a.deepEqual([...new Set(seen)].sort(), ["/", "Component.js"]);
+  a.match(ed.rows()[0].label, /^Pulled 1 file/, "the echo is no edit");
+  a.ok(!sap.log.some((l) => /^(PUT|POST|DELETE)/.test(l)));
+  // A real save right after the pull is one, also of line ends only.
+  const pulled = fs.readFileSync(web("Component.js"), "utf8");
+  fs.writeFileSync(web("Component.js"), pulled + "// mine\n");
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].description, /out of date/);
+  a.deepEqual(inGroup(ed, /^Changed locally/).includes("Component.js"), true);
+  // Back to the pulled bytes: that is an edit too, and the view follows it.
+  fs.writeFileSync(web("Component.js"), pulled);
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].label, /^Pulled 1 file/);
+});
+
+test("a pull while manifest.json is being edited still moves the baseline of the file", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const st = ed.ctx.workspaceState;
+  const [k] = st.keys().filter((x) => st.get(x)?.index && st.get(x)?.build);
+  sap.files.set("fresh.js", {
+    ...sap.files.get("Component.js"),
+    bytes: Buffer.from("sap.ui.define([], () => 1);\n"),
+    etag: "20261218000077",
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  fs.writeFileSync(path.join(root, "webapp", "manifest.json"), "{ half");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "fresh.js"));
+  a.ok(fs.existsSync(path.join(root, "webapp", "fresh.js")));
+  a.ok(st.get(k).index["fresh.js"], "a new module of the project is recorded");
+});

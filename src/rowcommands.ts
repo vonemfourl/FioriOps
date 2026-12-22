@@ -8,9 +8,12 @@ import {
   digest,
   digests,
   ensure,
+  hash,
+  includedSource,
   preload,
   snapshot,
 } from "./build";
+import { loadConfig } from "./config";
 import { Base, Index, Simulator, approvals, approvedNow } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import { appName, keepable, planRows, plural, Row } from "./flow";
@@ -267,15 +270,38 @@ async function advance(
 ) {
   const base = baseAt(c, pv.base, pv.folder ?? "");
   if (!base) return;
-  const staged = await snapshot(pv.root).then(
-    (x) => x.files,
-    () => new Map(),
+  // By name alone: the project is not read again for it. With a settings file
+  // that cannot be read, only files the baseline already knows move on.
+  const config = await loadConfig(pv.root).catch(() => undefined);
+  const staged = new Set(
+    written.filter((n) => config && includedSource(n, config.exclude)),
   );
   const next = patched(base, items, written, staged);
+  const local = written.filter(
+    (n) => config && !staged.has(n) && !Object.hasOwn(base.index, n),
+  );
+  if (local.length)
+    c.ui.log(
+      "Local only, never deployed · " +
+        local.map((n) => printable(n)).join(", "),
+    );
   await c.state.update(
     pv.base,
     settles(pv, written) ? { ...next, preload: pv.index[preload] } : next,
   );
+}
+/**
+ * Whether a changed path is only the echo of a pull that is already on
+ * screen: the file still holds the bytes written then. The first other
+ * content ends that, so a save is never taken for one.
+ */
+export async function echo(c: Ctx, file: string) {
+  const wrote = c.pulled?.get(file);
+  if (!wrote) return false;
+  const now = await readFile(file).then(hash, () => undefined);
+  if (now === wrote) return true;
+  c.pulled?.delete(file);
+  return false;
 }
 /** Redraw Changes to Deploy in place from the updated preview without re-reading SAP. */
 async function redraw(c: Ctx, pv: Preview, headline: string) {
@@ -378,6 +404,11 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
   const done = await write(pv.root, items, undefined, busy);
   const n = done.written.length;
   if (n) {
+    // What the file watcher reports for them is no edit: see echo().
+    const wrote = new Set(done.written);
+    c.pulled ??= new Map();
+    for (const i of items)
+      if (wrote.has(i.name)) c.pulled.set(i.file, hash(i.body));
     await advance(c, pv, items, done.written);
     c.cache.clear(pv.conn, pv.ts);
     applyPulled(pv, items, done.written);

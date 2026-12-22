@@ -225,6 +225,8 @@ export type Ctx = {
   told: Set<string>;
   /** Each connection's application list, for the import picker. */
   apps: Catalogue;
+  /** Files the last pulls wrote, by path, with the hash of their raw bytes. */
+  pulled?: Map<string, string>;
   /** The rows of the preview on screen, for a local edit undone. */
   planned?: { root: string; rows: Row[]; local?: Local };
 };
