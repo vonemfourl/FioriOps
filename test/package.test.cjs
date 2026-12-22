@@ -225,13 +225,14 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
   a.deepEqual(imports, [
     ["build", ["isText", "snapshot"]],
     ["core", ["Base", "key"]],
-    ["deployment", ["Ctx", "Selection", "history"]],
+    ["deployment", ["Ctx", "Preview", "Selection", "history"]],
     ["flow", ["localChanges", "localRows", "preloadName", "sameFiles"]],
     ["retry", ["sameApp"]],
     [
       "status",
       [
         "asTarget",
+        "baseAt",
         "committed",
         "openRun",
         "previewRow",

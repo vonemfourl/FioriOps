@@ -26,6 +26,7 @@ import {
   type Facts,
   forgetEvidence,
   incompleteText,
+  sawFolder,
   setEvidence,
   statusKey,
   withOpen,
@@ -1553,6 +1554,7 @@ async function planStage(
     },
   );
   const folder = "folder" in repo ? (repo.folder ?? "") : "";
+  if (live && !fresh) await sawFolder(x.c, k, folder);
   const { effective, movedFrom, direct, approved, ref } = planBaseline(
     base,
     fresh,

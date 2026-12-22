@@ -20,7 +20,14 @@ import {
 import { Ctx, forgetPreview, history, Preview } from "./deployment";
 import { APP_DIRS } from "./filestore";
 import { localTarget } from "./local";
-import { openRun, setEvidence, setLocal, withOpen } from "./status";
+import {
+  baseAt,
+  folderSeen,
+  openRun,
+  setEvidence,
+  setLocal,
+  withOpen,
+} from "./status";
 import type { ByteReader } from "./filestore";
 import { confirm } from "./ui";
 
@@ -159,7 +166,9 @@ async function compareLocal(c: Ctx, r: Row) {
     async () => {
       const s = await c.session(p);
       const folder =
-        c.state.get<Base>(t.k)?.folder ?? (await folderOf(s, t.bsp));
+        folderSeen(c, t.k) ??
+        c.state.get<Base>(t.k)?.folder ??
+        (await folderOf(s, t.bsp));
       return [
         await readFile(disk).catch(() => undefined),
         await readRemote(s, t.bsp, folder + name),
@@ -253,7 +262,7 @@ async function advance(
   items: Pulled[],
   written: string[],
 ) {
-  const base = c.state.get<Base>(pv.base);
+  const base = baseAt(c, pv.base, pv.folder ?? "");
   if (!base) return;
   const staged = await snapshot(pv.root).then(
     (x) => x.files,
@@ -485,7 +494,7 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
         (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
     );
   if (c.preview !== pv) return outdated(c);
-  const base = c.state.get<Base>(pv.base);
+  const base = baseAt(c, pv.base, pv.folder ?? "");
   const open = pv.conflicts.filter((x) => !names.includes(x));
   const resolvedPreload = open.length === 1 && open[0] === preload;
   if (base) {

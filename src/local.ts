@@ -4,13 +4,14 @@
 // deployment's own checks, still decide what is uploaded.
 import { isText, snapshot } from "./build";
 import { Base, key } from "./core";
-import { Ctx, Selection, history } from "./deployment";
+import { Ctx, Preview, Selection, history } from "./deployment";
 import type { Row } from "./flow";
 import { localChanges, localRows, preloadName, sameFiles } from "./flow";
 import { sameApp } from "./retry";
 import {
   type Local,
   asTarget,
+  baseAt,
   committed,
   openRun,
   previewRow,
@@ -37,9 +38,10 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   const last = lastOf(c, root, canon);
   const saved = pv || last ? undefined : savedKey(c, root);
   const k = pv?.base ?? (last ? key(last.target, root) : saved?.k);
-  // A preview without a deployment from here compared with SAP's files.
-  const deployed = k ? state.get<Base>(k) : undefined;
-  const base = deployed ?? (pv ? { index: pv.index, build: "" } : undefined);
+  // A preview without a deployment from here, or of an application that moved
+  // to another folder on SAP, compared with SAP's files.
+  const deployed = k ? baseAt(c, k, pv && (pv.folder ?? "")) : undefined;
+  const base = deployed ?? (pv ? asSeen(pv) : undefined);
   const source = pv?.source ?? last?.source ?? sel?.source ?? "webapp";
   const preview = { command: "fdm.preview", args: [{ label: "", root }] };
   const open = openRun(c, root, canon);
@@ -116,6 +118,16 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   });
   return show(open && !n ? [previewRow(root), ...rows] : rows);
 }
+
+/**
+ * SAP's files as the preview read them, for counting edits. Files that were
+ * only on SAP then are none: nobody deleted them here.
+ */
+const asSeen = (pv: Preview) => ({
+  index: Object.fromEntries(
+    Object.entries(pv.index).filter(([n]) => pv.files.has(n)),
+  ),
+});
 
 /** The newest deployment to the remembered target, or without one, of all. */
 function lastOf(c: Ctx, root: string, canon: string) {

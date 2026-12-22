@@ -704,3 +704,80 @@ test("a pull and Keep Local Version keep the unfinished deployment first", async
   await ed.run("fdm.keepLocal", conflict("manifest.json"));
   first();
 });
+
+/** The rows, and the names listed in the group whose label matches. */
+const inGroup = (ed, re) =>
+  (ed.rows().find((r) => re.test(r.label))?.children ?? []).map((r) => r.label);
+/** The watcher saw `files`; waits until the edit is shown. */
+async function saved(ed, api, ...files) {
+  for (const f of files) ed.touch("change", f);
+  await new Promise((r) => setTimeout(r, 650));
+  await api.edits();
+  await ed.idle();
+}
+/** The app moved to WebContent/ with other content, and the project has it. */
+async function movedAndAligned(t) {
+  const x = await deployed(t);
+  const { root, sap } = x;
+  asProject(sap, "WebContent");
+  const web = (n) => path.join(root, "webapp", n);
+  for (const n of ["Component.js", "manifest.json"]) {
+    const text = fs.readFileSync(web(n), "utf8");
+    const b = Buffer.from(
+      n === "Component.js" ? "// theirs\n" + text : text + "\n\n",
+    );
+    fs.writeFileSync(web(n), b);
+    const at = "WebContent/" + n;
+    sap.files.set(at, {
+      ...sap.files.get(at),
+      bytes: Buffer.from(b.toString().replace(/\n/g, "\r\n")),
+      etag: "20261218000050",
+    });
+  }
+  // On SAP only: neither uploaded nor deleted here.
+  sap.external("WebContent/old/legacy.js", Buffer.from("// legacy\r\n"));
+  return { ...x, web };
+}
+test("a baseline of another SAP folder is not counted: after a preview one edit is one change", async (t) => {
+  const { root, ed, api, seen, web } = await movedAndAligned(t);
+  const before = JSON.stringify(
+    ed.ctx.workspaceState.get(
+      key({ ...ed.ctx.workspaceState.get("history")[0].target }, root),
+    ),
+  );
+  await ed.run("fdm.preview", { label: "", root });
+  seen.length = 0;
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].label, /^1 file /, JSON.stringify(ed.rows()));
+  a.match(ed.rows("fdm0")[0].description, /^1 local file changed/);
+  a.ok(!JSON.stringify(ed.rows()).includes("deleted here"));
+  a.deepEqual(seen, [], "SAP is not asked");
+  a.equal(
+    JSON.stringify(
+      ed.ctx.workspaceState.get(
+        key({ ...ed.ctx.workspaceState.get("history")[0].target }, root),
+      ),
+    ),
+    before,
+    "the verified baseline is not replaced by an observation",
+  );
+  await ed.run("fdm.preview", { label: "", root });
+  a.deepEqual(
+    inGroup(ed, /^Upload/).filter((n) => n !== "Component-preload.js"),
+    ["Component.js"],
+    "the preview agrees with the count",
+  );
+});
+test("a baseline of another SAP folder says nothing after a reload", async (t) => {
+  const { root, ed, web } = await movedAndAligned(t);
+  await ed.run("fdm.preview", { label: "", root });
+  // A new window: the preview is gone, the workspace state is not.
+  const { api } = load(ed);
+  await api.refresh;
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  await saved(ed, api, web("Component.js"));
+  a.equal(ed.rows()[0].label, "Local files changed", JSON.stringify(ed.rows()));
+  a.match(ed.rows()[0].description, /preview to compare with SAP/);
+  a.ok(!/\d local file/.test(ed.rows("fdm0")[0].description));
+});
