@@ -65,7 +65,7 @@ Each application in **Applications** shows one status, the first of these that a
 | Unchanged     | Files that are the same on both sides now, including files you changed that SAP already has             |
 | Cannot deploy | Empty files, or files too large for FioriOps to read back. Nothing is uploaded until they are fixed     |
 
-**Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/`, the view updates within a second, without asking SAP:
+**Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 
 - After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
 - After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
@@ -122,6 +122,8 @@ FioriOps remembers your choice for each application. To change it, run **Deployâ
 For build files:
 
 - FioriOps builds into a temporary folder. It does not read or change your `dist/` folder.
+- FioriOps reads the source folder from `resources.configuration.paths.webapp` in `ui5.yaml` (default `webapp/`). It must be a folder inside the project, spelled as on disk, without links.
+- Deploy from a preview normally uses the preview's build. It builds again, and stops if the result differs from the preview, if the project has custom build tasks, a second document in `ui5.yaml`, a `tsconfig.json` that extends another file, or a `ui5-workspace.yaml`. The log says why. While the confirmation is open, do not change files that only a custom build task reads: FioriOps cannot see that change. Preview again if you did.
 - `-dbg.js` copies are deployed and source maps are not. You can change both in `fdm.config.json`.
 - When you switch an application from one choice to the other, FioriOps shows a preview first. Files left over from the earlier choice stay on SAP. Delete them in SE80 if you no longer need them.
 

@@ -68,6 +68,12 @@ class ThemeIcon {
   }
 }
 class TabInputTextDiff {}
+class RelativePattern {
+  constructor(base, pattern) {
+    this.baseUri = typeof base === "string" ? Uri.file(base) : base;
+    this.pattern = pattern;
+  }
+}
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -182,6 +188,7 @@ function editor(folder, global = new Memento()) {
     TreeItem,
     ThemeIcon,
     TabInputTextDiff,
+    RelativePattern,
     ProgressLocation: { Notification: 15 },
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     ExtensionMode: { Production: 1, Development: 2, Test: 3 },
@@ -216,15 +223,21 @@ function editor(folder, global = new Memento()) {
           .map((p) => Uri.file(p));
       },
       // The pattern is not matched: every event reaches every watcher.
-      createFileSystemWatcher: () => {
-        const w = { create: [], change: [], delete: [] };
+      createFileSystemWatcher: (pattern) => {
+        const w = {
+          pattern,
+          disposed: false,
+          create: [],
+          change: [],
+          delete: [],
+        };
         watchers.push(w);
         const on = (k) => (f) => (w[k].push(f), { dispose() {} });
         return {
           onDidCreate: on("create"),
           onDidChange: on("change"),
           onDidDelete: on("delete"),
-          dispose() {},
+          dispose: () => (w.disposed = true),
         };
       },
       registerTextDocumentContentProvider: (scheme, p) => {
@@ -265,6 +278,7 @@ function editor(folder, global = new Memento()) {
     cancel,
     messages,
     log,
+    watchers,
     /** Titles of the progress notifications, in order. */
     progress,
     trees,
@@ -286,7 +300,8 @@ function editor(folder, global = new Memento()) {
     },
     /** Tell the file watchers that `file` was created, changed or deleted. */
     touch(kind, file) {
-      for (const w of watchers) for (const f of w[kind]) f(Uri.file(file));
+      for (const w of watchers)
+        if (!w.disposed) for (const f of w[kind]) f(Uri.file(file));
     },
     rows(view = "fdm2") {
       return trees[view].getChildren();

@@ -1,5 +1,6 @@
 import * as v from "vscode";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { layout } from "./ui5project";
 import { realpath } from "node:fs/promises";
 import { check, Shown, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
@@ -201,7 +202,65 @@ function editorUi(o: {
   };
 }
 /**
- * Files created, changed or deleted in an application's webapp/ update
+ * Watches each listed application's UI5 source folder other than webapp/,
+ * as its ui5.yaml names it, and follows changes of ui5.yaml. The list is
+ * replaced in one step; one refresh runs at a time.
+ */
+function sourceFolders(edit: (u: v.Uri) => void) {
+  let dirs = new Map<string, string>(),
+    watchers: v.FileSystemWatcher[] = [],
+    ready: Promise<void> = Promise.resolve(),
+    disposed = false;
+  const drop = () => watchers.forEach((w) => w.dispose());
+  async function read() {
+    const next = new Map<string, string>();
+    for (const root of await projects()) {
+      // An unsafe folder is refused by the build; here it is not watched.
+      const { web } = await layout(root).catch(() => ({ web: undefined }));
+      if (web && web !== "webapp")
+        next.set(root, join(root, ...web.split("/")));
+    }
+    if (disposed) return;
+    drop();
+    dirs = next;
+    watchers = [...next.values()].map((d) => {
+      const w = v.workspace.createFileSystemWatcher(
+        new v.RelativePattern(v.Uri.file(d), "**/*"),
+      );
+      w.onDidCreate(edit);
+      w.onDidChange(edit);
+      w.onDidDelete(edit);
+      return w;
+    });
+  }
+  const refresh = () => {
+    ready = ready.then(read).catch(() => undefined);
+  };
+  const changed = (u: v.Uri) => {
+    if (
+      u.scheme === "file" &&
+      basename(u.fsPath) === "ui5.yaml" &&
+      !/[\\/](node_modules|\.git)[\\/]/.test(u.fsPath)
+    )
+      refresh();
+  };
+  const yaml = v.workspace.createFileSystemWatcher("**/ui5.yaml");
+  yaml.onDidCreate(changed);
+  yaml.onDidChange(changed);
+  yaml.onDidDelete(changed);
+  refresh();
+  return {
+    ready: () => ready,
+    of: (root: string) => dirs.get(root),
+    dispose() {
+      disposed = true;
+      yaml.dispose();
+      drop();
+    },
+  };
+}
+/**
+ * Files created, changed or deleted in an application's sources update
  * Changes to Deploy from local files alone, after a short pause. While a
  * command runs it owns the view: the update waits for its end.
  */
@@ -215,11 +274,14 @@ function watchEdits(
   let timer: ReturnType<typeof setTimeout> | undefined,
     last: Promise<void> = Promise.resolve(),
     flushing = false;
-  const inside = (root: string, f: string) => {
-    const r = relative(join(root, "webapp"), f);
-    return r !== "" && !r.startsWith("..") && !isAbsolute(r);
-  };
+  const folders = sourceFolders((u) => edit(u));
+  const inside = (root: string, f: string) =>
+    [join(root, "webapp"), folders.of(root)].some((d) => {
+      const r = d ? relative(d, f) : "";
+      return r !== "" && !r.startsWith("..") && !isAbsolute(r);
+    });
   async function apply() {
+    await folders.ready();
     while (edited.size && !busy()) {
       const paths = [...edited];
       edited.clear();
@@ -257,6 +319,7 @@ function watchEdits(
   };
   const watcher = v.workspace.createFileSystemWatcher("**/webapp/**");
   ctx.subscriptions.push(
+    folders,
     watcher,
     watcher.onDidCreate(edit),
     watcher.onDidChange(edit),

@@ -11,6 +11,10 @@ import * as path from "node:path";
  */
 export class Shown extends Error {}
 
+/** One segment of a relative path that names nothing outside its folder. */
+export const safeSegment = (s: string) =>
+  s !== "" && s !== "." && s !== ".." && !/[\\:%?#\x00-\x1f]/.test(s);
+
 /**
  * Characters that change how a name is displayed without being visible:
  * Unicode format characters (direction marks and overrides, zero-width

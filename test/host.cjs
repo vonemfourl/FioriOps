@@ -134,6 +134,7 @@ async function exercise(api) {
     ),
     JSON.stringify({ errors, warnings }),
   );
+  await sourceFolder(api);
   await exec("logs");
   await exec("refresh");
   await exec("history");
@@ -160,6 +161,40 @@ async function exercise(api) {
   );
 }
 
+const untilIn = (api) => async (ok, what) => {
+  for (let i = 0; i < 50 && !ok(); i++)
+    await new Promise((r) => setTimeout(r, 200));
+  assert.ok(ok(), what + ": " + JSON.stringify(api.views[2].rows));
+};
+
+// The editor's watcher for the source folder that ui5.yaml names (spec 027).
+// A build-files preview is open. The fixture is restored at the end.
+async function sourceFolder(api) {
+  const fs = require("node:fs"),
+    path = require("node:path");
+  const root = api.history()[0].root,
+    ui = path.join(root, "ui"),
+    yaml = path.join(root, "ui5.yaml");
+  assert.ok(!fs.existsSync(ui), "the fixture has no ui/ folder");
+  const before = fs.readFileSync(yaml);
+  const edited = () =>
+    api.views[2].rows.some((r) => /^Local files changed/.test(r.label));
+  try {
+    fs.cpSync(path.join(root, "webapp"), ui, { recursive: true });
+    fs.appendFileSync(
+      yaml,
+      "\nresources:\n  configuration:\n    paths:\n      webapp: ui\n",
+    );
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.ok(!edited(), "nothing in the source folder was edited yet");
+    fs.writeFileSync(path.join(ui, "fdm-host-ui.js"), "// new\n");
+    await untilIn(api)(edited, "the edit in ui/ is noticed");
+  } finally {
+    fs.writeFileSync(yaml, before);
+    fs.rmSync(ui, { recursive: true, force: true });
+  }
+}
+
 // The editor's own file watcher: a file created in webapp/ shows under
 // Changed locally, and is gone from it once deleted. No SAP request.
 async function localEdit(api) {
@@ -170,11 +205,7 @@ async function localEdit(api) {
     api.views[2].rows.some((r) =>
       r.children?.some((c) => c.label === "fdm-host-edit.js"),
     );
-  const until = async (ok, what) => {
-    for (let i = 0; i < 50 && !ok(); i++)
-      await new Promise((r) => setTimeout(r, 200));
-    assert.ok(ok(), what + ": " + JSON.stringify(api.views[2].rows));
-  };
+  const until = untilIn(api);
   fs.writeFileSync(file, "sap.ui.define([], function () {});\n");
   try {
     await until(listed, "the new file is listed");

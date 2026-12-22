@@ -1582,3 +1582,198 @@ for (const [name, now, blocked] of [
       a.equal(st.get("history")[0].result, "Verified");
     }
   });
+
+// Spec 027: the preview's build is reused only when its inputs are known.
+const { STAMP_TASK, STAMP_YAML } = require("./stamp.cjs");
+/** test/dist-app with build files, changed by `change`, SAP one file behind. */
+async function distWorkspace(change) {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-dist-"));
+  const root = path.join(ws, "dist-app");
+  fs.cpSync(path.resolve("test/dist-app"), root, { recursive: true });
+  fs.symlinkSync(
+    path.resolve("node_modules"),
+    path.join(root, "node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  fs.writeFileSync(path.join(root, "fdm.config.json"), '{"source":"dist"}');
+  change(root);
+  const ed = editor(ws),
+    st = ed.ctx.workspaceState,
+    remote = {};
+  for (const [n, b] of (await prepare(root, "dist")).files)
+    remote[n] = digest(b);
+  await st.update("catalog", [
+    { label: BSP, description: "Dist app", pkg: "$TMP" },
+  ]);
+  await st.update(remoteKey, { ...remote, "Component.js": "teammate-1" });
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test;
+  const { api } = load(ed);
+  await api.refresh;
+  return { ed, root, st, api };
+}
+async function distPreview(ed, root) {
+  ed.answers.push("Simulation", "$TMP", BSP);
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  const row = deployRow(ed);
+  a.ok(row, "the tree offers Deploy");
+  return row;
+}
+const uiYaml = "\nresources:\n  configuration:\n    paths:\n      webapp: ui\n";
+const copyUi = (root) =>
+  fs.cpSync(path.join(root, "webapp"), path.join(root, "ui"), {
+    recursive: true,
+  });
+const useUi = (root) => {
+  copyUi(root);
+  fs.appendFileSync(path.join(root, "ui5.yaml"), uiYaml);
+};
+const useStamp = (root) => {
+  fs.mkdirSync(path.join(root, "lib"));
+  fs.writeFileSync(path.join(root, "lib/stamp.js"), STAMP_TASK);
+  fs.writeFileSync(path.join(root, "stamp.txt"), "one\n");
+  fs.writeFileSync(path.join(root, "ui5.yaml"), STAMP_YAML);
+};
+const useExtends = (root) => {
+  fs.writeFileSync(
+    path.join(root, "tsconfig.json"),
+    '{"extends":"./tsconfig.base.json"}',
+  );
+  fs.writeFileSync(
+    path.join(root, "tsconfig.base.json"),
+    '{"compilerOptions":{"target":"ES2022"}}',
+  );
+};
+/** Clicks the preview's Deploy row; how many builds that took. */
+async function clickDeploy(ed, row, answers = 0) {
+  const count = () => ed.progress.filter((x) => /^Building /.test(x)).length;
+  const before = count();
+  ed.messages.length = 0;
+  ed.answers.push(...Array(answers).fill("Continue"));
+  await ed.run(row.command, ...row.args);
+  return count() - before;
+}
+const stale = (ed) => ed.messages.some((m) => m.text === STALE);
+const loaded = () =>
+  Object.keys(require.cache).filter((f) =>
+    /[\\/]node_modules[\\/]|js-yaml|@ui5/.test(f),
+  );
+
+test("build files from ui/: an edit after the preview builds again and is refused", async () => {
+  const { ed, root, st } = await distWorkspace(useUi);
+  const row = await distPreview(ed, root);
+  const before = st.get(remoteKey);
+  fs.appendFileSync(path.join(root, "ui/i18n/i18n.properties"), "\nx=1\n");
+  a.equal(await clickDeploy(ed, row), 1);
+  a.ok(stale(ed));
+  a.equal(st.get("history", []).length, 0);
+  a.deepEqual(st.get(remoteKey), before);
+  a.equal(st.get(key({ ...target }, root)), undefined, "no baseline");
+  // The preview is void: refused again without a build.
+  a.equal(await clickDeploy(ed, row), 0);
+  a.ok(stale(ed));
+  a.equal(st.get("history", []).length, 0);
+});
+
+test("build files from ui/: without an edit the preview's build is deployed", async () => {
+  const { ed, root, st } = await distWorkspace(useUi);
+  a.equal(await clickDeploy(ed, await distPreview(ed, root), 1), 0);
+  a.equal(st.get("history")[0].result, "Verified");
+});
+
+for (const [what, use, reason, edit] of [
+  [
+    "a custom task",
+    useStamp,
+    "ui5.yaml has custom build tasks",
+    (root) => fs.writeFileSync(path.join(root, "stamp.txt"), "two\n"),
+  ],
+  [
+    "an extended tsconfig",
+    useExtends,
+    "tsconfig.json extends another configuration",
+    (root) =>
+      fs.writeFileSync(
+        path.join(root, "tsconfig.base.json"),
+        '{"compilerOptions":{"target":"ES2020","strict":true}}',
+      ),
+  ],
+]) {
+  test("build files with " + what + ": Deploy builds again", async () => {
+    const before = loaded();
+    const { ed, root, st } = await distWorkspace(use);
+    a.equal(await clickDeploy(ed, await distPreview(ed, root), 1), 1);
+    a.equal(st.get("history")[0].result, "Verified");
+    const line =
+      "Deploy from this preview builds the application again: " + reason + ".";
+    a.ok(ed.log.some((x) => x.includes(line)));
+    a.deepEqual(loaded(), before, "no project module in this process");
+  });
+  test(
+    "build files with " + what + ": its changed input is refused",
+    async () => {
+      const { ed, root, st } = await distWorkspace(use);
+      const row = await distPreview(ed, root);
+      const remote = st.get(remoteKey);
+      edit(root);
+      a.equal(await clickDeploy(ed, row), 1);
+      a.ok(stale(ed));
+      a.equal(st.get("history", []).length, 0);
+      a.deepEqual(st.get(remoteKey), remote);
+    },
+  );
+}
+
+test("a stored bundle that is not reusable is never taken", () => {
+  const { keptBuild } = require("../out/deployment");
+  const c = (bundle) => ({ built: new Map([["c", { id: "r", bundle }]]) });
+  a.equal(keptBuild(c({ rebuild: "x" }), "c"), undefined);
+  a.equal(keptBuild(c({}), "c").id, "r");
+  a.equal(keptBuild({}, "c"), undefined);
+});
+
+test("build files from ui/: an edit there updates Changes to Deploy", async () => {
+  for (const [use, seen] of [
+    [useUi, true],
+    [copyUi, false],
+  ]) {
+    const { ed, root, api } = await distWorkspace(use);
+    await distPreview(ed, root);
+    const label = ed.rows()[0].label;
+    const file = path.join(root, "ui/i18n/i18n.properties");
+    fs.appendFileSync(file, "\nx=1\n");
+    ed.touch("change", file);
+    await settled(api);
+    const now = ed.rows()[0].label;
+    if (seen) a.match(now, /^Local files changed/);
+    else a.equal(now, label);
+  }
+});
+
+test("the source folder named by ui5.yaml is watched and follows ui5.yaml", async () => {
+  const { ed, root } = await distWorkspace(useUi);
+  const live = () =>
+    ed.watchers.filter(
+      (w) =>
+        !w.disposed &&
+        w.pattern.pattern === "**/*" &&
+        w.pattern.baseUri.fsPath === path.join(root, "ui"),
+    );
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const poll = async (ok) => {
+    for (let i = 0; i < 100 && !ok(); i++) await pause(20);
+    a.ok(ok());
+  };
+  await poll(() => live().length === 1);
+  const [w] = live(),
+    n = ed.watchers.length;
+  for (const d of ["node_modules/x", ".git"])
+    ed.touch("change", path.join(root, d, "ui5.yaml"));
+  await pause(300);
+  a.equal(ed.watchers.length, n);
+  a.equal(live()[0], w);
+  const yaml = path.join(root, "ui5.yaml");
+  fs.copyFileSync("test/dist-app/ui5.yaml", yaml);
+  ed.touch("change", yaml);
+  await poll(() => !live().length);
+});

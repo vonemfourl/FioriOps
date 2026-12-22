@@ -14,7 +14,8 @@ import {
   matcher,
   ui5Pattern,
 } from "./config";
-import { projectName, Shown } from "./names";
+import { projectName, safeSegment, Shown } from "./names";
+import { layout } from "./ui5project";
 export const hash = (b: string | Buffer) =>
   createHash("sha256").update(b).digest("hex");
 export const preload = "Component-preload.js";
@@ -59,14 +60,7 @@ export class Cancelled extends Error {
 }
 export type IsCancelled = () => boolean;
 export function safe(p: string) {
-  check(
-    p
-      .split("/")
-      .every(
-        (s) => s && s !== "." && s !== ".." && !/[\\:%?#\x00-\x1f]/.test(s),
-      ),
-    "Unsafe file path",
-  );
+  check(p.split("/").every(safeSegment), "Unsafe file path");
 }
 export type Files = Map<string, Buffer>;
 export function digests(files: Files) {
@@ -162,10 +156,10 @@ async function walk(
     }
   }
 }
-/** Build inputs in "dist" mode: every file under webapp/, unfiltered. */
-async function sources(root: string) {
+/** Build inputs for build files: every file under the UI5 source folder, unfiltered. */
+async function sources(root: string, web: string) {
   const files: Files = new Map();
-  await walk(path.join(root, "webapp"), "source", () => true, files);
+  await walk(path.join(root, ...web.split("/")), "source", () => true, files);
   const id = appId(files);
   ensure(id, "Invalid manifest");
   return { files, id };
@@ -258,6 +252,103 @@ export function buildFailure(e: unknown, aborted?: boolean) {
     { cause: e },
   );
 }
+/** The root tsconfig files besides tsconfig.json, which one may extend. */
+const tsconfigs = async (root: string) =>
+  (await fs.readdir(root))
+    .filter((n) => /^tsconfig.+\.json$/i.test(n))
+    .sort()
+    .map((n) => path.join(root, n));
+/** The regular files, and what exists but is none; a missing one is dropped. */
+async function sortOut(paths: string[]) {
+  const files: string[] = [],
+    others: string[] = [];
+  for (const p of paths) {
+    const st = await fs.lstat(p).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+    if (st) (st.isFile() ? files : others).push(p);
+  }
+  return [files, others];
+}
+/** File contents byte for byte, unlike digests(): line ends count. */
+const raw = (files: Files) =>
+  JSON.stringify([...files].map(([n, b]) => [n, hash(b), b.length]));
+/** The build fingerprint: Node version, deployment source, and the files that steer the build. */
+async function fingerprint(
+  root: string,
+  dist: boolean,
+  from: Source,
+  version: string,
+  tool: string[],
+  web: string,
+) {
+  const [files, others] = await sortOut([
+    ...(dist ? await tsconfigs(root) : []),
+    path.join(root, "ui5-workspace.yaml"),
+  ]);
+  const keys = [
+    ...tool,
+    ...[
+      "ui5.yaml",
+      "ui5-local.yaml",
+      ...(dist ? ["tsconfig.json"] : []),
+      CONFIG_FILE,
+      "package.json",
+      "package-lock.json",
+      "npm-shrinkwrap.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+    ].map((n) => path.join(root, n)),
+    ...files,
+  ];
+  const values = dist ? [version, from] : [version];
+  if (web !== "webapp") values.push("web", web);
+  for (const k of others) values.push(k, "not a regular file");
+  for (const k of keys) {
+    try {
+      await regular(k);
+      values.push(k, hash(await fs.readFile(k)));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+  }
+  return hash(JSON.stringify(values));
+}
+/** The finished build's preload, checked; for build files also the staged files. */
+async function output(
+  dest: string,
+  dist: boolean,
+  id: string,
+  config: DeployConfig,
+  files: Files,
+  skipped: string[],
+) {
+  const ns = id.replaceAll(".", "/");
+  const built = dist ? await stage(dest, config) : undefined;
+  ensure(
+    !built || appId(built.files) === id,
+    "Build output has another application id",
+  );
+  const file = path.join(dest, preload);
+  await regular(file);
+  const data = built?.files.get(preload) ?? (await fs.readFile(file));
+  new Script(data.toString());
+  ensure(
+    data.includes(id.replaceAll(".", "/") + "/Component"),
+    "Invalid preload: " + preload + " does not define the component",
+  );
+  const keptOut = matcher(config.preloadExclude);
+  const leaked = [...(built ?? { files }).files.keys()]
+    .filter((n) => keptOut(n))
+    .concat((built?.skipped ?? skipped).filter((n) => !n.endsWith("/")))
+    .filter((n) => /\.(js|xml|json|properties)$/.test(n))
+    .filter((n) => bundled(data, ns + "/" + n));
+  ensure(
+    !leaked.length,
+    "Preload exclusion not applied: " + leaked.slice(0, 5).join(", "),
+  );
+  return { built, data };
+}
 /**
  * Stages the files to deploy. `source` is the caller's choice and applies
  * when fdm.config.json does not set one. "webapp": the source files plus the
@@ -281,12 +372,18 @@ export async function prepare(
     "Deployment source changed in " + CONFIG_FILE + ". Preview again.",
   );
   const dist = from === "dist";
+  const lay = await layout(root);
+  const web = lay.web ?? "webapp";
+  ensure(
+    dist || web === "webapp",
+    "The UI5 sources of this project are not in webapp/ (see resources.configuration.paths.webapp in ui5.yaml). Choose Build files (output of ui5 build) instead of source files.",
+  );
   const read = async (): Promise<{
     files: Files;
     id: string;
     skipped?: string[];
     left?: string[];
-  }> => (dist ? sources(root) : snapshot(root));
+  }> => (dist ? sources(root, web) : snapshot(root));
   const { files, id, skipped = [], left = [] } = await read();
   const req = createRequire(path.resolve(root, "package.json"));
   let pkg: string;
@@ -301,44 +398,16 @@ export async function prepare(
     path.dirname(pkg),
     JSON.parse(await fs.readFile(pkg, "utf8")).bin.ui5,
   );
-  const inputs = async () => {
-    const keys = [
-      pkg,
-      cli,
-      ...[
-        "ui5.yaml",
-        "ui5-local.yaml",
-        ...(dist ? ["tsconfig.json"] : []),
-        CONFIG_FILE,
-        "package.json",
-        "package-lock.json",
-        "npm-shrinkwrap.json",
-        "yarn.lock",
-        "pnpm-lock.yaml",
-      ].map((n) => path.join(root, n)),
-    ];
-    const values = dist ? [version, from] : [version];
-    for (const k of keys) {
-      try {
-        await regular(k);
-        values.push(k, hash(await fs.readFile(k)));
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      }
-    }
-    return hash(JSON.stringify(values));
-  };
   await regular(path.join(root, "ui5.yaml"));
   const node = await nodeBinary();
   const version = (
     await promisify(execFile)(node, ["--version"])
   ).stdout.trim();
+  const inputs = () => fingerprint(root, dist, from, version, [pkg, cli], web);
   const build = await inputs();
   const verify = async () =>
     ensure(
-      build === (await inputs()) &&
-        JSON.stringify(digests(files)) ===
-          JSON.stringify(digests((await read()).files)),
+      build === (await inputs()) && raw(files) === raw((await read()).files),
       "Sources or tooling changed. Preview again.",
     );
   const dir = await fs.mkdtemp(path.join(tmpdir(), "fiori-"));
@@ -365,28 +434,13 @@ export async function prepare(
         env: { ...process.env, UI5_CLI_NO_LOCAL: "1" },
         signal,
       });
-      const built = dist ? await stage(dest, config) : undefined;
-      ensure(
-        !built || appId(built.files) === id,
-        "Build output has another application id",
-      );
-      const file = path.join(dest, preload);
-      await regular(file);
-      const data = built?.files.get(preload) ?? (await fs.readFile(file));
-      new Script(data.toString());
-      ensure(
-        data.includes(id.replaceAll(".", "/") + "/Component"),
-        "Invalid preload: " + preload + " does not define the component",
-      );
-      const keptOut = matcher(config.preloadExclude);
-      const leaked = [...(built ?? { files }).files.keys()]
-        .filter((n) => keptOut(n))
-        .concat((built?.skipped ?? skipped).filter((n) => !n.endsWith("/")))
-        .filter((n) => /\.(js|xml|json|properties)$/.test(n))
-        .filter((n) => bundled(data, ns + "/" + n));
-      ensure(
-        !leaked.length,
-        "Preload exclusion not applied: " + leaked.slice(0, 5).join(", "),
+      const { built, data } = await output(
+        dest,
+        dist,
+        id,
+        config,
+        files,
+        skipped,
       );
       await verify();
       return {
@@ -394,6 +448,8 @@ export async function prepare(
         build,
         verify,
         source: from,
+        /** Why this build must not be reused later; absent when it may be. */
+        rebuild: lay.rebuild,
         omitted: built?.omitted ?? [],
         /** Left out by the name rule or as secret-type files. */
         left: built?.left ?? left,

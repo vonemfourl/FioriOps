@@ -1,0 +1,1 @@
+{"id":"027-ui5-input-fingerprint","spec":"specs/027-ui5-input-fingerprint/spec.md","stage":"review","round":1,"risk":"medium","surfaces":["code","security"],"reviewers":["code","security"],"branch":"0.3.7","base":"0.3.7"}

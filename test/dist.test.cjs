@@ -584,3 +584,282 @@ test("source files of a TypeScript application: the message names the right choi
     /^Error: This is a TypeScript application\. Choose Build files \(output of ui5 build\) instead of source files\.$/,
   );
 });
+
+// Spec 027: a build is reused only when FioriOps knows its inputs.
+const { execFileSync } = require("node:child_process");
+const os = require("node:os");
+const UI = "resources:\n  configuration:\n    paths:\n      webapp: ui\n";
+const yamlOf = (dir) => path.join(dir, "ui5.yaml");
+/** The sources also in ui/, and ui5.yaml naming that folder. */
+async function inUi(dir) {
+  await fs.cp(path.join(dir, "webapp"), path.join(dir, "ui"), {
+    recursive: true,
+  });
+  await fs.appendFile(yamlOf(dir), "\n" + UI);
+}
+const { STAMP_TASK, STAMP_YAML, STAMP_EXTENSION } = require("./stamp.cjs");
+async function stamped(dir, text = STAMP_YAML) {
+  await fs.mkdir(path.join(dir, "lib"), { recursive: true });
+  await fs.writeFile(path.join(dir, "stamp.txt"), "one\n");
+  await fs.writeFile(path.join(dir, "lib", "stamp.js"), STAMP_TASK);
+  await fs.writeFile(yamlOf(dir), text);
+}
+const CHANGED = { name: "Error", message: /^Sources or tooling changed/ };
+const OUTSIDE =
+  "ui5.yaml: resources.configuration.paths.webapp must name an existing folder inside the project, spelled as on disk and reached without links.";
+
+test("dist mode: the source folder named in ui5.yaml is the build input", async (t) => {
+  const dir = await fixture(t);
+  await inUi(dir);
+  const p = await prepare(dir, "dist");
+  a.equal(p.rebuild, undefined);
+  await p.verify();
+  await fs.appendFile(path.join(dir, "ui/i18n/i18n.properties"), "\nx=1\n");
+  await a.rejects(p.verify(), CHANGED);
+});
+
+test("dist mode: an unsafe source folder is refused before the build", async (t) => {
+  const dir = await fixture(t);
+  await inUi(dir);
+  const text = await fs.readFile(yamlOf(dir), "utf8");
+  await fs.symlink(path.join(dir, "ui"), path.join(dir, "ui-link"), "junction");
+  const before = await fs.readdir(path.dirname(dir));
+  for (const value of [
+    "../outside",
+    JSON.stringify(os.tmpdir()),
+    "nope",
+    "ui-link",
+    "a//b",
+    "ui5.yaml",
+    "[ui]",
+    ...(process.platform === "linux" ? [] : ["UI"]),
+  ]) {
+    await fs.writeFile(
+      yamlOf(dir),
+      text.replace("webapp: ui", "webapp: " + value),
+    );
+    for (const source of ["dist", "webapp"])
+      await a.rejects(
+        prepare(dir, source),
+        (e) => e instanceof Shown && e.message === OUTSIDE,
+        value,
+      );
+  }
+  a.ok(!(await fs.readdir(path.dirname(dir))).includes("outside"));
+  a.ok(before.length);
+});
+
+test("source files: another source folder is refused with a pointer to build files", async (t) => {
+  const dir = await fixture(t);
+  await inUi(dir);
+  await a.rejects(
+    prepare(dir, "webapp"),
+    (e) =>
+      e instanceof Shown &&
+      e.message ===
+        "The UI5 sources of this project are not in webapp/ (see resources.configuration.paths.webapp in ui5.yaml). Choose Build files (output of ui5 build) instead of source files.",
+  );
+});
+
+test("layout: inputs FioriOps cannot list make the build not reusable", async (t) => {
+  const { layout, REBUILD } = require("../out/ui5project");
+  const plainYaml = await fs.readFile("test/dist-app/ui5.yaml", "utf8");
+  const text = (x) => (d) => fs.writeFile(yamlOf(d), x);
+  const web = "webapp";
+  const folder = (x) =>
+    text(plainYaml + UI.replace("webapp: ui", "webapp: " + x));
+  const rows = [
+    [async () => {}, { web }],
+    [stamped, { web, rebuild: REBUILD.tasks }],
+    [
+      async (d) => {
+        await inUi(d);
+        await stamped(d, STAMP_YAML.replace("---\n", UI + "---\n"));
+      },
+      { web: "ui", rebuild: REBUILD.tasks },
+    ],
+    [
+      text(plainYaml + "---\n" + STAMP_EXTENSION),
+      { web, rebuild: REBUILD.documents },
+    ],
+    [text("metadata:\n  name: &a demo\n"), { rebuild: REBUILD.yaml }],
+    [text("%YAML 1.1\n---\n" + plainYaml), { rebuild: REBUILD.yaml }],
+    [text("--- {}\n"), { rebuild: REBUILD.yaml }],
+    [(d) => fs.rm(yamlOf(d)), { rebuild: REBUILD.yaml }],
+    [text("# nothing\n"), { rebuild: REBUILD.project }],
+    [
+      text(plainYaml + "---\nkind: project\ntype: application\n"),
+      { rebuild: REBUILD.project },
+    ],
+    [
+      text(plainYaml + "---\nkind: extension\ntype: project-shim\n"),
+      { rebuild: REBUILD.project },
+    ],
+    [
+      text(plainYaml.replace("application", "library")),
+      { rebuild: REBUILD.project },
+    ],
+    [
+      (d) => fs.writeFile(path.join(d, "ui5-workspace.yaml"), ""),
+      { web, rebuild: REBUILD.workspace },
+    ],
+    [
+      (d) =>
+        fs.writeFile(
+          path.join(d, "tsconfig.json"),
+          '{"extends":"./tsconfig.base.json"}',
+        ),
+      { web, rebuild: REBUILD.extends },
+    ],
+    [
+      (d) =>
+        fs.writeFile(
+          path.join(d, "tsconfig.json"),
+          '{"\\u0065xtends":"./x.json"}',
+        ),
+      { web, rebuild: REBUILD.extends },
+    ],
+    [
+      (d) =>
+        fs.writeFile(path.join(d, "tsconfig.json"), '{"compilerOptions":{}}'),
+      { web },
+    ],
+    [
+      (d) => fs.mkdir(path.join(d, "tsconfig.x.json")),
+      { web, rebuild: REBUILD.tsconfig },
+    ],
+    [folder('""'), { web }],
+    [folder("./webapp/"), { web }],
+    [text(plainYaml + "builder:\n  customTasks: []\n"), { web }],
+  ];
+  for (const [i, [change, want]] of rows.entries()) {
+    const dir = await fixture(t);
+    await change(dir);
+    a.deepEqual(await layout(dir), want, "row " + i);
+  }
+});
+
+test("layout() reads paths.webapp as the UI5 CLI's js-yaml does", async (t) => {
+  const { layout } = require("../out/ui5project");
+  const dir = await fixture(t);
+  await inUi(dir);
+  const plainYaml = await fs.readFile("test/dist-app/ui5.yaml", "utf8");
+  // A child process: js-yaml is a module of the project.
+  const script = `
+    const [file, cli] = process.argv.slice(1);
+    const yaml = require("node:module").createRequire(cli)("js-yaml");
+    const docs = yaml.loadAll(require("node:fs").readFileSync(file, "utf8"));
+    const app = docs.find((d) => d && (d.kind ?? "project") === "project");
+    const raw = app.resources?.configuration?.paths?.webapp || "webapp";
+    process.stdout.write(raw.replace(/^\\.\\//, "").replace(/\\/+$/, ""));`;
+  const cli = require.resolve("@ui5/cli/package.json", { paths: [dir] });
+  const first = STAMP_YAML.replace("---\n", UI + "---\n");
+  for (const text of [
+    ...["ui", '"ui"', "'ui'", "ui # c", "./ui/", '""'].map(
+      (x) => plainYaml + UI.replace("webapp: ui", "webapp: " + x),
+    ),
+    first,
+    first.split("---\n").reverse().join("---\n"),
+    (plainYaml + UI).replaceAll("\n", "\r\n"),
+  ]) {
+    await fs.writeFile(yamlOf(dir), text);
+    const want = execFileSync(process.execPath, [
+      "-e",
+      script,
+      yamlOf(dir),
+      cli,
+    ]);
+    a.equal((await layout(dir)).web, want.toString(), text);
+  }
+});
+
+for (const source of ["dist", "webapp"])
+  test(
+    source + ": verify() sees an edit that changes line ends only",
+    async (t) => {
+      const dir = await fixture(t);
+      const p = await prepare(dir, source);
+      const file = path.join(dir, "webapp/view/Main.view.xml");
+      const text = await fs.readFile(file, "utf8");
+      a.ok(text.includes("\n") && !text.includes("\r"));
+      await fs.writeFile(file, text.replaceAll("\n", "\r\n"));
+      await a.rejects(p.verify(), CHANGED);
+      await fs.writeFile(file, text);
+      await p.verify();
+      await fs.writeFile(file, text.replace("<", " "));
+      await a.rejects(p.verify(), CHANGED);
+    },
+  );
+
+test("dist mode: root tsconfig files are fingerprinted, the standard fingerprint is unchanged", async (t) => {
+  const { hash } = require("../out/build");
+  const one = await fixture(t);
+  const base = path.join(one, "tsconfig.base.json");
+  await fs.writeFile(base, "{}");
+  const p = await prepare(one, "dist");
+  await fs.writeFile(base, '{"compilerOptions":{}}');
+  await a.rejects(p.verify(), CHANGED);
+
+  const two = await fixture(t);
+  const q = await prepare(two, "dist");
+  await q.verify();
+  const extra = path.join(two, "tsconfig.x.json");
+  await fs.writeFile(extra, "{}");
+  await a.rejects(q.verify(), CHANGED);
+  await fs.rm(extra);
+  await q.verify();
+  await fs.symlink(
+    path.join(two, "webapp"),
+    path.join(two, "ui5-workspace.yaml"),
+    "junction",
+  );
+  await a.rejects(q.verify(), CHANGED);
+
+  // The rule of 0.3.4, written out: the value of a standard project is kept,
+  // so its next Incremental deployment uploads no preload for this reason.
+  const pkg = require.resolve("@ui5/cli/package.json", { paths: [two] });
+  const values = [process.version, "dist"];
+  for (const f of [
+    pkg,
+    path.join(path.dirname(pkg), require(pkg).bin.ui5),
+    ...[
+      "ui5.yaml",
+      "ui5-local.yaml",
+      "tsconfig.json",
+      "fdm.config.json",
+      "package.json",
+      "package-lock.json",
+      "npm-shrinkwrap.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+    ].map((n) => path.join(two, n)),
+  ]) {
+    const bytes = await fs.readFile(f).catch(() => undefined);
+    if (bytes) values.push(f, hash(bytes));
+  }
+  a.equal(q.build, hash(JSON.stringify(values)));
+});
+
+test("the layout and the build load no project module into this process", async (t) => {
+  const { layout } = require("../out/ui5project");
+  const dir = await fixture(t);
+  await inUi(dir);
+  const before = new Set(Object.keys(require.cache));
+  await layout(dir);
+  await prepare(dir, "dist");
+  a.deepEqual(
+    Object.keys(require.cache).filter(
+      (f) => !before.has(f) && /[\\/]node_modules[\\/]|js-yaml|@ui5/.test(f),
+    ),
+    [],
+  );
+});
+
+test("the modules on the build path each load first", () => {
+  for (const m of "config build names ui5project yaml ui5deploy cts core deployment".split(
+    " ",
+  ))
+    execFileSync(process.execPath, ["-e", 'require("./out/' + m + '")'], {
+      cwd: path.resolve("."),
+    });
+});

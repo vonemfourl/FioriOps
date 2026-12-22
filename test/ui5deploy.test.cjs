@@ -936,3 +936,22 @@ test("the line that names the proposals is logged only on a run that asks", () =
   a.deepEqual(logged(unread, false), unread);
   a.deepEqual(logged([], false), []);
 });
+
+test("readSmall: missing, folder, link, too large and readable files", async (t) => {
+  const { readSmall, MAX_YAML_BYTES } = require("../out/yaml");
+  const nfs = require("node:fs/promises"),
+    npath = require("node:path");
+  const dir = await nfs.mkdtemp(
+    npath.join(require("node:os").tmpdir(), "fdm-"),
+  );
+  t.after(() => nfs.rm(dir, { recursive: true, force: true }));
+  const at = (n) => npath.join(dir, n);
+  a.equal(await readSmall(at("none")), "missing");
+  a.equal(await readSmall(dir), "not a regular file");
+  await nfs.symlink(dir, at("link"), "junction");
+  a.equal(await readSmall(at("link")), "not a regular file");
+  await nfs.writeFile(at("max"), "x".repeat(MAX_YAML_BYTES));
+  a.equal((await readSmall(at("max"))).length, MAX_YAML_BYTES);
+  await nfs.writeFile(at("big"), "x".repeat(MAX_YAML_BYTES + 1));
+  a.equal(await readSmall(at("big")), "larger than 64 KiB");
+});

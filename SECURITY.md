@@ -34,7 +34,7 @@ Logs. The output channel gets selected fields, static failure texts, HTTP status
 
 XML from SAP is read with one linear tokenizer (`src/xml.ts`); no regular expression with more than linear running time is applied to text from SAP. Exclude patterns from `fdm.config.json` are matched by a state machine, not by a generated expression.
 
-Workspace code. The project's own UI5 CLI runs only in a child Node process, and so does the rewrite of `ui5.yaml` for preload exclusions, which loads the CLI's `js-yaml` (SA-07, fixed after 0.3.3). No code from the workspace is loaded into the extension host.
+Workspace code. The project's own UI5 CLI runs only in a child Node process, and so does the rewrite of `ui5.yaml` for preload exclusions, which loads the CLI's `js-yaml` (SA-07, fixed after 0.3.3). No code from the workspace is loaded into the extension host. FioriOps reads `ui5.yaml` with its built-in YAML subset reader to find the source folder, and searches `tsconfig.json` for `"extends"`. For this check each is read as text of at most 64 KiB, without following links; the other root `tsconfig*.json` files are checked the same way.
 
 ## Accepted, not fixed
 

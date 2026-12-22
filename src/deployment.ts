@@ -797,6 +797,11 @@ type StoppedIn = Pick<
   Displayed,
   "bsp" | "c" | "live" | "p" | "remoteIndex" | "root"
 >;
+/** The preview's stored bundle, when it may be deployed without a new build. */
+export function keptBuild(c: Pick<Ctx, "built">, canon: string) {
+  const k = c.built?.get(canon);
+  return k && !k.bundle.rebuild ? k : undefined;
+}
 /** A preview's Deploy buttons are void: its review and built files go. */
 export function forgetPreview(c: Ctx, canon: string) {
   c.reviews.delete(canon);
@@ -1391,7 +1396,7 @@ async function resolveBundle(
 ): Promise<Bundle> {
   const { ui } = x.c;
   const { canon, root, source } = x;
-  const kept = review && x.c.built?.get(canon);
+  const kept = review && keptBuild(x.c, canon);
   const reused =
     kept &&
     kept.id === review.id &&
@@ -1726,7 +1731,13 @@ async function previewEnd(x: PreviewIn) {
     ui.notify("info", upToDate);
     return;
   }
-  x.c.built?.set(canon, { id, bundle });
+  if (!bundle.rebuild) x.c.built?.set(canon, { id, bundle });
+  else
+    ui.log(
+      "Deploy from this preview builds the application again: " +
+        bundle.rebuild +
+        ".",
+    );
   reviews.set(
     canon,
     Object.freeze({
