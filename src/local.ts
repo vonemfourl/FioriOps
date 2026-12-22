@@ -2,9 +2,9 @@
 // last deployment, from the baseline held in workspace state. It reads local
 // files only: no build, no request to SAP, no sign-in. The preview, and the
 // deployment's own checks, still decide what is uploaded.
-import { isText, snapshot } from "./build";
+import { hash, isText, snapshot } from "./build";
 import { Base, key } from "./core";
-import { Ctx, Selection, history } from "./deployment";
+import { Ctx, Selection, history, validHandoff } from "./deployment";
 import type { Row } from "./flow";
 import { localChanges, localRows, preloadName, sameFiles } from "./flow";
 import { sameApp } from "./retry";
@@ -14,9 +14,11 @@ import {
   committed,
   openRun,
   previewRow,
+  savedBase,
   setLocal,
   statusKey,
   statusOf,
+  targetOf,
   withOpen,
 } from "./status";
 
@@ -33,9 +35,12 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   const pv = other ? undefined : c.preview;
   const canon = await c.canonical(root);
   const sel = state.get<Selection>("sel" + root);
-  const { target } = committed(sel, c.profiles());
   const last = lastOf(c, root, canon);
-  const saved = pv || last ? undefined : savedKey(c, root);
+  const saved =
+    pv || last
+      ? undefined
+      : (savedBase(c, root) ?? (await importedBase(c, root, canon)));
+  const { target } = targetOf(c, root, canon);
   const k = pv?.base ?? (last ? key(last.target, root) : saved?.k);
   // A preview without a deployment from here compared with SAP's files.
   const deployed = k ? state.get<Base>(k) : undefined;
@@ -131,32 +136,35 @@ function lastOf(c: Ctx, root: string, canon: string) {
 }
 
 /**
- * The baseline key of `root` without a deployment in History: the target of
- * its last choices, or of an import into it, when a baseline is saved there
- * (Use SAP Version as Baseline and Import record none in History).
+ * The baseline an import into this folder recorded in another window (global
+ * state, see importApp()), taken over by this workspace: only a well-formed,
+ * unexpired record whose address and client name one saved connection, or the
+ * one last chosen here, and only when nothing here names another target. A
+ * stored baseline is never replaced. The record stays for the deployment.
  */
-function savedKey(c: Ctx, root: string) {
-  const { state } = c;
+async function importedBase(c: Ctx, root: string, canon: string) {
+  const { state, g, ui } = c;
+  const h = g.get<unknown>("handoff" + hash(canon));
+  if (!validHandoff(h, Date.now())) return undefined;
+  const { system, client, bsp, index } = h;
   const sel = state.get<Selection>("sel" + root);
-  const at = (system: string, client: string, bsp: string) => ({
-    k: key({ system, client, user: "", pkg: "", bsp, request: "" }, root),
-    bsp,
-    system,
-    client,
-    user: "",
-  });
-  const keys = [
-    ...(sel?.profile === "" ? [at("SIM", "000", sel.bsp)] : []),
-    ...c
-      .profiles()
-      .flatMap((p) =>
-        [
-          p.id === sel?.profile ? sel.bsp : undefined,
-          state.get<string>("bsp" + p.id + root),
-        ].flatMap((b) => (b ? [at(p.url, p.client, b)] : [])),
-      ),
-  ];
-  return keys.find((x) => state.get<Base>(x.k));
+  const same = c
+    .profiles()
+    .filter((p) => p.url === system && p.client === client);
+  const p =
+    same.length === 1 ? same[0] : same.find((x) => x.id === sel?.profile);
+  if (!p || (sel && (sel.profile !== p.id || sel.bsp !== bsp)))
+    return undefined;
+  const pointer = "bsp" + p.id + root;
+  if ((state.get<string>(pointer) ?? bsp) !== bsp) return undefined;
+  const k = key(asTarget({ system, client, bsp }), root);
+  if (!state.get<Base>(k)) {
+    const base: Base = { index, build: "", folder: h.folder ?? "" };
+    await state.update(k, base);
+    ui.log("Baseline from the import of " + bsp + " used.");
+  }
+  await state.update(pointer, bsp);
+  return savedBase(c, root);
 }
 
 /**
@@ -165,7 +173,7 @@ function savedKey(c: Ctx, root: string) {
  */
 export function localTarget(c: Ctx, root: string, canon: string) {
   const last = lastOf(c, root, canon);
-  if (!last) return savedKey(c, root);
+  if (!last) return savedBase(c, root);
   const { system, client, user, bsp } = last.target;
   return { k: key(last.target, root), bsp, system, client, user };
 }

@@ -54,7 +54,13 @@ import {
 import { logged, readTarget } from "./ui5deploy";
 import { INDEX_NOTE, recalculateAppIndex } from "./appindex";
 import { launchOptions } from "./launch";
-import { bspName, bspPackage, list, FILESTORE_TERM } from "./filestore";
+import {
+  APP_DIRS,
+  bspName,
+  bspPackage,
+  list,
+  FILESTORE_TERM,
+} from "./filestore";
 import { FilestoreRepository, Lookups } from "./sap";
 import {
   createTransport as createSapTransport,
@@ -192,6 +198,30 @@ export type Handoff = {
   folder?: string;
   ts: number;
 };
+/** Days an import's baseline waits for its folder (global state). */
+export const HANDOFF_DAYS = 30;
+/** An import's record that may be used: well formed and not expired. */
+export function validHandoff(h: unknown, now: number): h is Handoff {
+  if (!h || typeof h !== "object") return false;
+  const { system, client, bsp, index, folder = "", ts } = h as Handoff;
+  const age = now - ts;
+  return (
+    typeof system === "string" &&
+    typeof client === "string" &&
+    typeof bsp === "string" &&
+    /^(\/[A-Z0-9_]{1,10}\/)?[A-Z0-9_]{1,15}$/.test(bsp) &&
+    ["", ...APP_DIRS].includes(folder) &&
+    typeof ts === "number" &&
+    age >= 0 &&
+    age <= HANDOFF_DAYS * 864e5 &&
+    !!index &&
+    typeof index === "object" &&
+    !Array.isArray(index) &&
+    Object.entries(index).every(
+      ([n, d]) => n && typeof d === "string" && /^[0-9a-f]{64}$/.test(d),
+    )
+  );
+}
 /**
  * The editor, the stored state and what the commands share, made once by
  * activate(). `preview` is the one plan on screen: the row commands compare
@@ -748,6 +778,7 @@ type AdoptIn = Pick<
   | "canon"
   | "fresh"
   | "k"
+  | "live"
   | "p"
   | "repo"
   | "root"
@@ -1872,6 +1903,7 @@ async function adopt(x: AdoptIn) {
     folder: "folder" in repo ? (repo.folder ?? "") : "",
   });
   await state.update("src" + k, source);
+  if (x.live) await state.update("bsp" + x.live.p.id + root, bsp);
   // SAP holds these files: the unfinished runs of this target are over.
   const at = new Date().toISOString();
   await state.update(

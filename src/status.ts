@@ -2,10 +2,10 @@
 // Deploy: from the target its last plan was made for, History, and what this
 // session's comparisons and local edits found. Headless; asks SAP nothing.
 import type { Source } from "./config";
-import { Target, key } from "./core";
+import { Base, Target, key } from "./core";
 import type { Ctx, Entry, Selection } from "./deployment";
 import { type Row, SOURCES, continueRow, plural } from "./flow";
-import { openFor, openRuns, runName } from "./retry";
+import { openFor, openRuns, runName, sameApp } from "./retry";
 import type { Profile } from "./session";
 
 /** What the last comparison with SAP found, or a verified deployment left. */
@@ -67,6 +67,56 @@ export function committed(
         where: bsp + " on " + p.name + " " + p.client,
       }
     : { target: undefined, where: bsp + " on removed connection" };
+}
+
+/**
+ * The baseline key of `root` without a deployment in History: the target of
+ * its last choices, or of an import into it, when a baseline is saved there
+ * (Use SAP Version as Baseline and Import record none in History).
+ */
+export function savedBase(c: Ctx, root: string) {
+  const { state } = c;
+  const sel = state.get<Selection>("sel" + root);
+  const at = (system: string, client: string, bsp: string, name = "") => ({
+    k: key({ system, client, user: "", pkg: "", bsp, request: "" }, root),
+    bsp,
+    system,
+    client,
+    user: "",
+    where: bsp + " on " + name + " " + client,
+  });
+  const keys = [
+    ...(sel?.profile === "" ? [at("SIM", "000", sel.bsp)] : []),
+    ...c
+      .profiles()
+      .flatMap((p) =>
+        [
+          p.id === sel?.profile ? sel.bsp : undefined,
+          state.get<string>("bsp" + p.id + root),
+        ].flatMap((b) => (b ? [at(p.url, p.client, b, p.name)] : [])),
+      ),
+  ];
+  return keys.find((x) => state.get<Base>(x.k));
+}
+
+/**
+ * The target an application's status is about: its remembered choices, else,
+ * before any deployment from here, the one its saved baseline belongs to.
+ */
+export function targetOf(
+  c: Ctx,
+  root: string,
+  canon: string,
+): { target?: At; where: string } {
+  const sel = c.state.get<Selection>("sel" + root);
+  const runs = c.state.get<Entry[]>("history", []);
+  const saved =
+    sel || runs.some((e) => sameApp(e, root, canon))
+      ? undefined
+      : savedBase(c, root);
+  return saved
+    ? { target: saved, where: saved.where }
+    : committed(sel, c.profiles());
 }
 
 /** The first that applies, in both views. */
@@ -188,7 +238,7 @@ export async function appStatus(c: Ctx, root: string) {
   const canon = await c.canonical(root);
   const sel = c.state.get<Selection>("sel" + root);
   const source = sel?.source ?? "webapp";
-  const { target, where } = committed(sel, c.profiles());
+  const { target, where } = targetOf(c, root, canon);
   const open = openRun(c, root, canon);
   const others = openRuns(
     c.state.get<Entry[]>("history", []),

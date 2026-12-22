@@ -595,7 +595,7 @@ test("Override SAP: Keep All Local Versions resolves every conflict and uploads 
   );
 });
 
-test("Changed locally: Compare with SAP reads that one file from SAP, without a preview", async (t) => {
+test("Local changes: Compare with SAP reads that one file from SAP, without a preview", async (t) => {
   const { root, ed, sap, seen, api } = await deployed(t);
   const web = path.join(root, "webapp", "Component.js");
   fs.appendFileSync(web, "\n// mine\n");
@@ -728,4 +728,41 @@ test("a BSP folder: files and folders beside the application count towards the l
   a.ok(Object.keys(repo.layout().sizes).includes("Component.js"));
   await ed.run("fdm.preview", { label: "", root });
   a.ok(!ed.messages.some((m) => /Cannot deploy/.test(m.text)));
+});
+
+test("Open in New Window after an import: the first edit and its comparison use the import's baseline and folder", async (t) => {
+  const one = await deployed(t);
+  asProject(one.sap, "WebContent");
+  const parent = path.join(one.ws, "imports");
+  fs.mkdirSync(parent);
+  one.ed.answers.push("DEV 100", "ZAPP", [Uri.file(parent)], "Continue");
+  const done = one.ed.run("fdm.import");
+  await answer(one.ed, /^Imported ZAPP/);
+  await done;
+  // The new window: its own workspace state, the same global state.
+  const root = path.join(parent, "zapp");
+  const ed = editor(root, one.ed.ctx.globalState);
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test;
+  ed.ctx.secrets = one.ed.ctx.secrets;
+  const { api } = load(ed);
+  await api.refresh;
+  one.seen.length = 0;
+  editCode(root);
+  ed.touch("change", path.join(root, "webapp", "Component.js"));
+  await new Promise((r) => setTimeout(r, 450));
+  await api.edits();
+  a.deepEqual(one.seen, [], "nothing is sent to SAP");
+  a.deepEqual(
+    ed.rows().map((r) => r.label),
+    ["1 file changed since the baseline", "Local changes (1)"],
+  );
+  a.equal(
+    ed.rows("fdm0")[0].description,
+    "1 local file changed · not checked with SAP · ZAPP on DEV 100",
+  );
+  // Compare with SAP finds the file in WebContent/.
+  ed.executed.length = 0;
+  await ed.run("fdm.diff", ed.rows()[1].children[0]);
+  a.equal(ed.executed[0]?.name, "vscode.diff", JSON.stringify(ed.messages));
+  a.ok(one.seen.some((x) => x.includes("WebContent%2FComponent.js")));
 });

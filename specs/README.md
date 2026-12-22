@@ -42,6 +42,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 029 | [A preload is replaced only when nothing is missing](029-preload-replacement-guard/spec.md)   | Review of 0.3.4, R5 (035-G)     | v0.3.7           | B     | 025                                                                          |
 | 030 | [An identical preload is not uploaded again](030-skip-unchanged-preload/spec.md)              | Review of 0.3.4, R6 (036-A)     | v0.3.8           | B     | 025, 029                                                                     |
 | 031 | [The application after a deployment must fit](031-projected-capacity/spec.md)                 | Review of 0.3.4, R7 (036-B)     | v0.3.8           | B     | 030                                                                          |
+| 032 | [The first edit after an import is compared with it](032-import-handoff-first-edit/spec.md)   | Review of 0.3.4, R11 (036-C)    | v0.3.8           | B     | 024, 026                                                                     |
 
 ## Groups
 

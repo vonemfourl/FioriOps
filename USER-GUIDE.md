@@ -69,7 +69,7 @@ Each application in **Applications** shows one status, the first of these that a
 
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 
-- After a deployment from this workspace, **Changed locally** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
+- After a deployment from this workspace, **Local changes** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
 - After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
 - After a cancelled or interrupted deployment, **Continue Deployment** stays first; it continues with your current files.
 - For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.
@@ -86,7 +86,7 @@ Select **Deploy … files** in the message or in **Changes to Deploy** to deploy
 
 **The first incremental deployment to an existing application** has no earlier deployment to compare with. It uploads every file that differs from SAP, including files a colleague changed. Review the list before you confirm. Started from the preview's **Deploy … files** button, it uploads only if SAP still holds what the preview showed.
 
-An application imported with **Import BSP Application from SAP** keeps the state of the import as its baseline, also when you open it in a new window or add it to the workspace.
+An application imported with **Import BSP Application from SAP** keeps the state of the import as its baseline, also when you open it in a new window or add it to the workspace: your first edit there is compared with it, without signing in. If two connections have the same address and client, the baseline is used once you have chosen one of them for the folder.
 
 If your files already match SAP, **Use SAP Version as Baseline (No Upload)** records that state as your last deployment without uploading anything.
 

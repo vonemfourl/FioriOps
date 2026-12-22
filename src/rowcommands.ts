@@ -45,7 +45,7 @@ export async function diff(c: Ctx, r?: Row) {
   const { ui } = c;
   const pv = c.preview,
     f = rowFile(pv, r);
-  // A row of Changed locally with no preview of it: compared with SAP now.
+  // A row of Local changes with no preview of it: compared with SAP now.
   if (!pv || !f) return r?.root && r.file ? compareLocal(c, r) : outdated(c);
   const name = f.name;
   const sap = await ui.progress(

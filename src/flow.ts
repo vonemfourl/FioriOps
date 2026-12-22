@@ -753,7 +753,7 @@ export function localRows(x: {
     ...(n || !x.incomplete ? [head] : []),
     ...group(
       root,
-      "Changed locally",
+      "Local changes",
       [
         ...ch.modified.map((m) => file(m, "changed", "diff-modified", true)),
         ...ch.added.map((m) => file(m, "new", "diff-added", true)),

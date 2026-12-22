@@ -501,7 +501,7 @@ test("after a deployment, local edits show in Changes to Deploy at once, without
   await settled(api);
   a.deepEqual(labels(ed), [
     "2 files changed since the last deployment",
-    "Changed locally (2)",
+    "Local changes (2)",
     "  Component.js · changed",
     "  extra.js · new",
   ]);
@@ -518,7 +518,7 @@ test("after a deployment, local edits show in Changes to Deploy at once, without
   await settled(api);
   a.deepEqual(labels(ed), [
     "3 files changed since the last deployment",
-    "Changed locally (3)",
+    "Local changes (3)",
     "  Component.js · changed",
     "  extra.js · new",
     "  util.js · deleted here, stays on SAP",
@@ -614,7 +614,7 @@ test("after Use SAP Version as Baseline, an edit is compared with that baseline"
   await settled(reopened);
   a.deepEqual(labels(again), [
     "1 file changed since the baseline",
-    "Changed locally (1)",
+    "Local changes (1)",
     "  Component.js · changed",
   ]);
 });

@@ -1241,3 +1241,194 @@ test("live: a preview after an import with a file kept on SAP is Up to date", as
   a.deepEqual(writes(seen), []);
   a.equal(stored(ed).base.build, "", "a preview records nothing");
 });
+
+// Spec 032: a folder imported in another window has its baseline at once.
+const { prepare, digests, hash } = require("../out/build");
+const { key } = require("../out/core");
+/**
+ * A folder imported from ZAPP in another window: global state has the
+ * connections and the import's record, this window's workspace state only
+ * what `state` gives. Returns after one local edit of Component.js.
+ */
+async function secondWindow(t, { connections = (p) => [p], record, state }) {
+  const { ws, root } = workspace();
+  t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
+  const pass = randomUUID();
+  const srv = await serve(t, undefined, { password: pass });
+  const p = srv.profile,
+    g = new Memento();
+  await g.update("connections", connections(p));
+  const ed = editor(ws, g),
+    st = ed.ctx.workspaceState;
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test;
+  const index = digests((await prepare(root, "webapp")).files);
+  for (const [k, v] of Object.entries(state?.(p, root, index) ?? {}))
+    await st.update(k, v);
+  await ed.ctx.secrets.store(p.id, pass);
+  const { api } = load(ed);
+  await api.refresh;
+  // Written after activation, so that its cleanup leaves an old one alone.
+  const hk = "handoff" + hash(fs.realpathSync.native(root));
+  await g.update(hk, {
+    system: p.url,
+    client: p.client,
+    bsp: "ZAPP",
+    index,
+    folder: "webapp/",
+    ts: Date.now(),
+    ...record,
+  });
+  srv.seen.length = 0;
+  const file = webapp(root, "Component.js");
+  fs.appendFileSync(file, "\n// edited\n");
+  ed.touch("change", file);
+  await new Promise((r) => setTimeout(r, 450));
+  await api.edits();
+  a.deepEqual(srv.seen, [], "nothing is sent to SAP");
+  const at = (bsp) => key({ system: p.url, client: p.client, bsp }, root);
+  return { ed, root, st, g, hk, p, index, at, pointer: "bsp" + p.id + root };
+}
+const shown = (ed) =>
+  ed
+    .rows()
+    .flatMap((r) => [
+      r.label,
+      ...(r.children ?? []).map((c) => c.label + " · " + c.description),
+    ]);
+const SINCE = [
+  "1 file changed since the baseline",
+  "Local changes (1)",
+  "Component.js · changed",
+];
+const chosen = (bsp, more) => (p, root) => ({
+  ["sel" + root]: {
+    profile: p.id,
+    pkg: "$TMP",
+    bsp,
+    description: "",
+    source: "webapp",
+  },
+  ...more?.(p, root),
+});
+const twins = (p) => [p, { ...p, id: "c2", name: "DEV2" }];
+
+test("a folder imported in another window: the first edit is compared with the import, without SAP", async (t) => {
+  const x = await secondWindow(t, {});
+  a.deepEqual(shown(x.ed), SINCE);
+  a.deepEqual(x.st.get(x.at("ZAPP")), {
+    index: x.index,
+    build: "",
+    folder: "webapp/",
+  });
+  a.equal(x.st.get(x.pointer), "ZAPP");
+  a.ok(x.g.get(x.hk), "the record stays for the deployment");
+  a.ok(x.ed.log.some((l) => /Baseline from the import of ZAPP used/.test(l)));
+  a.equal(
+    app(x.ed),
+    "1 local file changed · not checked with SAP · ZAPP on DEV 100",
+  );
+  a.ok(!x.st.keys().some((k) => k.startsWith("sel")), "no choice is made");
+});
+
+test("an import's baseline is not guessed between two equal connections; the chosen one takes it", async (t) => {
+  const x = await secondWindow(t, { connections: twins });
+  a.equal(shown(x.ed)[0], "Local files changed");
+  a.ok(!x.st.keys().some((k) => /^(sel|bsp)/.test(k)));
+  a.equal(x.st.get(x.at("ZAPP")), undefined);
+  const y = await secondWindow(t, {
+    connections: twins,
+    state: chosen("ZAPP"),
+  });
+  a.deepEqual(shown(y.ed), SINCE);
+});
+
+test("an expired, future or malformed import record is not used", async (t) => {
+  for (const record of [
+    { ts: Date.now() - 31 * 864e5 },
+    { ts: Date.now() + 864e5 },
+    { index: { "Component.js": "teammate" } },
+    { bsp: "../ZAPP" },
+    { folder: "../" },
+  ]) {
+    const x = await secondWindow(t, { record });
+    a.equal(shown(x.ed)[0], "Local files changed", JSON.stringify(record));
+    a.equal(x.st.get(x.at("ZAPP")), undefined);
+    a.equal(x.st.get(x.pointer), undefined);
+  }
+});
+
+test("another target of the folder keeps the import's baseline out", async (t) => {
+  const x = await secondWindow(t, { state: chosen("ZOTHER") });
+  a.equal(x.st.get(x.at("ZAPP")), undefined);
+  a.equal(x.st.get(x.pointer), undefined);
+  const y = await secondWindow(t, {
+    state: (p, root, index) => ({
+      ["bsp" + p.id + root]: "ZOTHER",
+      [key({ system: p.url, client: p.client, bsp: "ZOTHER" }, root)]: {
+        index,
+        build: "",
+      },
+    }),
+  });
+  a.deepEqual(shown(y.ed), SINCE, "compared with ZOTHER's baseline");
+  a.equal(y.st.get(y.at("ZAPP")), undefined);
+  a.equal(y.st.get(y.pointer), "ZOTHER");
+});
+
+test("a cancelled deployment stays first; the import's baseline is not taken", async (t) => {
+  const x = await secondWindow(t, {
+    state: (p, root) => ({
+      history: [
+        {
+          target: {
+            system: p.url,
+            client: p.client,
+            user: p.user,
+            pkg: "$TMP",
+            bsp: "ZAPP",
+            request: "",
+          },
+          root,
+          id: "j1",
+          start: new Date().toISOString(),
+          mode: "Full",
+          git: "-",
+          planned: ["Component.js", "Component-preload.js"],
+          completed: ["Component.js"],
+          failed: [],
+          uncertain: [],
+          result: "Cancelled",
+        },
+      ],
+    }),
+  });
+  a.equal(shown(x.ed)[0], "Continue Deployment");
+  a.equal(x.ed.rows()[0].args[0].journal, "j1");
+  a.equal(x.st.get(x.at("ZAPP")), undefined);
+  a.equal(x.st.get(x.pointer), undefined);
+});
+
+test("a baseline already stored for the import's target is kept", async (t) => {
+  const own = { index: { "x.js": "1".repeat(64) }, build: "b" };
+  const x = await secondWindow(t, {
+    state: (p, root) => ({
+      [key({ system: p.url, client: p.client, bsp: "ZAPP" }, root)]: own,
+    }),
+  });
+  a.deepEqual(x.st.get(x.at("ZAPP")), own);
+  a.equal(x.st.get(x.pointer), "ZAPP");
+  a.match(shown(x.ed)[0], /since the baseline$/);
+});
+
+test("live: Use SAP Version as Baseline remembers the BSP of the folder", async (t) => {
+  const { ed, root, seen, profile } = await setup(t);
+  await first(ed, root);
+  const k = "bsp" + profile.id + root;
+  await ed.ctx.workspaceState.update(k, undefined);
+  seen.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.reconcile", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(ed.ctx.workspaceState.get(k), "ZAPP");
+  a.deepEqual(writes(seen), []);
+});

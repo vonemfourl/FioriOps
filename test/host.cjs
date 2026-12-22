@@ -196,7 +196,7 @@ async function sourceFolder(api) {
 }
 
 // The editor's own file watcher: a file created in webapp/ shows under
-// Changed locally, and is gone from it once deleted. No SAP request.
+// Local changes, and is gone from it once deleted. No SAP request.
 async function localEdit(api) {
   const fs = require("node:fs"),
     path = require("node:path");

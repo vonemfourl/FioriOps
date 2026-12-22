@@ -10,6 +10,7 @@ import { Profile, message } from "./session";
 import { Review } from "./core";
 import {
   Ctx,
+  HANDOFF_DAYS,
   Handoff,
   history as entries,
   run as deployRun,
@@ -75,7 +76,6 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 /** An imported baseline waits this long for its folder to be opened. */
-const HANDOFF_DAYS = 30;
 export async function projects() {
   // A manifest inside another application's webapp/ is not an application.
   return outermost(
