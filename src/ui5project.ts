@@ -77,8 +77,7 @@ async function tsconfig(root: string) {
     const s = await readSmall(join(root, n));
     if (s === "missing") continue;
     if (typeof s === "string") return REBUILD.tsconfig;
-    if (n === "tsconfig.json" && /"extends"|\\u/.test(s.toString("latin1")))
-      return REBUILD.extends;
+    if (/"extends"|\\u/.test(s.toString("latin1"))) return REBUILD.extends;
   }
 }
 const kindOf = (d: Node) => ({

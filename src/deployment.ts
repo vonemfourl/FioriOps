@@ -1446,7 +1446,8 @@ async function targetKeys(
   // A baseline that an import in another window or workspace recorded for
   // this folder and target. An existing baseline is never replaced.
   const hk = "handoff" + hash(canon),
-    handoff = g.get<Handoff>(hk);
+    raw = g.get(hk),
+    handoff = validHandoff(raw, Date.now()) ? raw : undefined;
   if (
     handoff &&
     handoff.system === target.system &&
