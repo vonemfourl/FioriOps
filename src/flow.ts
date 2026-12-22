@@ -833,10 +833,11 @@ export function unbundledNote({ unbundled }: Pick<Plan, "unbundled">) {
     ". Its Component-preload.js may contain them."
   );
 }
-/** The one conflict that has its own command. */
+/** Added when the preload is the only file that differs. */
 export const ONLY_PRELOAD =
+  " Every other file is the same: the row of " +
   preloadName +
-  " changed on SAP; every other file is the same. Nothing was uploaded. Its row in Changes to Deploy can regenerate and replace it.";
+  " can regenerate and replace it.";
 /** Why a blocked run uploads nothing; files confirmed to overwrite first. */
 export function blockedText(
   p: Pick<Plan, "conflicts" | "needsFull" | "states" | "unbundled">,
