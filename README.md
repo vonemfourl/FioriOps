@@ -133,6 +133,9 @@ Run these from the Command Palette under **FioriOps**.
 | Run SAP Diagnostics (Read-Only)          | Writes a JSON report about the system's services                                                   |
 | Start Fresh (Forget Remembered Choices)… | Forgets the target each application used last and, if chosen, the Simulation's data                |
 | Show Deployment History as JSON          | Prints the recorded runs to the output                                                             |
+| Export Deployment Report                 | Saves a report of one run without system, user, project or transport names                         |
+| Compare Versions                         | Shows a file before and after one run, when both versions are stored                               |
+| Configure Recovery Snapshots             | Turns encrypted copies of the SAP files a deployment overwrites on or off, or deletes them         |
 | Show FioriOps Log                        | Opens the output channel                                                                           |
 | Refresh                                  | Reloads the views                                                                                  |
 
@@ -144,6 +147,7 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 - Connections use HTTPS, and certificates are always checked. You can add your own CA certificate.
 - FioriOps connects only to the SAP systems you set up. It collects no telemetry.
 - Connection details, the history and diagnostics reports stay on your computer. They can contain system addresses and user names, so review them before you share them.
+- Copies of SAP files are kept only if you turn on **Configure Recovery Snapshots**: encrypted, on this computer, for a limited time.
 - The UI5 build runs your project's own tooling with your user rights. Open only projects you trust.
 
 ## Known limits

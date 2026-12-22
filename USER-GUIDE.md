@@ -153,6 +153,21 @@ If the Launchpad still shows the previous version, ask your administrator to run
 
 The **History** view lists every deployment with its result. **Show Deployment History as JSON** prints the details, including the target, the transport request, the Git commit and the files.
 
+Right-click a run for more:
+
+- **Export Deployment Report** saves the run as Markdown or JSON, after a preview. System, client, user, project folder, BSP, package, transport request and branch are replaced; file names and digests stay.
+- **Compare Versions** shows a file before and after the run. It needs recovery snapshots of this run and of the next one that changed the file; otherwise it shows the digests.
+
+### Recovery snapshots
+
+FioriOps can keep SAP's version of each file before it overwrites it. This is off until you run **Configure Recovery Snapshots** and choose the space (256 MiB by default) and the time (30 days by default).
+
+With snapshots on, each deployment first reads the files it will overwrite and stores them, encrypted, on this computer. If that fails, nothing is uploaded. **Readiness** and the confirmation say how many files are copied.
+
+- They are SAP's previous files, not a backup of your project. Keep your project in Git.
+- The oldest copies go first when the space is used up. **Delete all stored copies now** in the same command removes them all.
+- In a remote window (SSH, container, WSL) the copies are on the remote host, so FioriOps asks for your consent again.
+
 ## Source files or build files
 
 | Choice                                | What is deployed                                                                                               | Use it for                                                   |

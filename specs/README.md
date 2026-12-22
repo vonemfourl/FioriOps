@@ -53,6 +53,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 040 | [Deploy selected files with a preload of only them](040-coherent-selection/spec.md)           | Roadmap 0.5.0 (050-D)           | v0.5.0                                                 | B     | 037, 038, 039                                                                |
 | 041 | [See what was checked, and what was not, before deploying](041-preflight-evidence/spec.md)    | Roadmap 0.6.0 (060-A)           | v0.6.0                                                 | B     | 026, 037                                                                     |
 | 042 | [Deploy again with one question](042-two-step-repeat-deploy/spec.md)                          | Roadmap 0.6.0 (060-B)           | v0.6.0                                                 | B     | 041                                                                          |
+| 043 | [Keep SAP's previous files, if asked](043-opt-in-snapshots/spec.md)                           | Roadmap 0.7.0 (070-A)           | v0.7.0                                                 | B     | 041                                                                          |
 
 ## Groups
 
@@ -127,7 +128,7 @@ The listing was reviewed with the Elephant-Goldfish Model in two rounds: `docs/r
 
 ## Not planned
 
-From `FEATURE-PLAN.md` section 5, recorded so they are not raised again: rollback, CI or headless mode (not planned for v1.0); preview export, searchable history, branch and environment profiles, build reproducibility, multi-window SAP-backed locking (later).
+From `FEATURE-PLAN.md` section 5, recorded so they are not raised again: automatic or transactional rollback (a controlled restore is specs 043 and 044), CI or headless mode (not planned for v1.0); preview export, searchable history, branch and environment profiles, build reproducibility, multi-window SAP-backed locking (later).
 
 ## Open decisions
 
