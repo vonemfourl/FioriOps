@@ -1286,3 +1286,39 @@ test("the preload alone is not replaced when the proof is gone since the preview
   a.match(ed.messages[0].text, /up to date/);
   a.equal(writes(sap).length, 0);
 });
+
+test("the preload alone: a change while its confirmation is open stops the run", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    original = fs.readFileSync(file);
+  for (const [during, why] of [
+    [
+      () => theirPreload(sap, "// their second bundle\n"),
+      /Remote changed.*Preview again/,
+    ],
+    [() => sap.files.delete("Component.js"), /Remote changed.*Preview again/],
+    [() => fs.appendFileSync(file, "\n// mine\n"), /changed/i],
+  ]) {
+    const kept = { ...sap.files.get("Component.js") };
+    theirPreload(sap);
+    await ed.run("fdm.preview", { label: "", root });
+    sap.log.length = ed.messages.length = 0;
+    ed.answers.push(() => {
+      during();
+      return "Continue";
+    });
+    await ed.run("fdm.replacePreload", rowOf(ed, "Component-preload.js"));
+    a.equal(ed.answers.length, 0, "it asked");
+    a.deepEqual(writes(sap), []);
+    a.match(ed.messages.at(-1).text, why);
+    // Nothing of that run is left to continue before the next round.
+    sap.files.set("Component.js", kept);
+    fs.writeFileSync(file, original);
+    await ed.ctx.workspaceState.update(
+      "history",
+      ed.ctx.workspaceState
+        .get("history")
+        .filter((h) => h.result === "Verified"),
+    );
+  }
+});
