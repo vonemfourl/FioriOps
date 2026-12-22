@@ -1,7 +1,8 @@
 // Import a BSP application from SAP into a new local folder. Reads only on
 // SAP. Headless: the editor is reached through Ui.
 import { join } from "node:path";
-import { check, hash, Cancelled } from "./build";
+import { check, hash, Cancelled, snapshot } from "./build";
+import { remember } from "./common";
 import { Base, key } from "./core";
 import { bspName, listApps, AppEntry, FILESTORE_TERM } from "./filestore";
 import { importBsp } from "./importer";
@@ -120,6 +121,19 @@ export async function importApp(c: Ctx, p: Profile) {
     folder: r.dir,
     ts: Date.now(),
   } satisfies Handoff);
+  if (c.keep() === "on") {
+    const files = await snapshot(folder).then(
+      (x) => x.files,
+      () => new Map<string, Buffer>(),
+    );
+    const scope = {
+      root: await c.canonical(folder),
+      system: p.url,
+      client: p.client,
+      bsp,
+    };
+    await remember(c, { scope, pkg: "", source: "webapp", files }, r.index);
+  }
   ui.reveal();
   ui.log(
     [

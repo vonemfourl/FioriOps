@@ -1584,3 +1584,38 @@ test("live: a row of client 100 does nothing after a preview of client 200; dele
   a.equal(ed.rows()[0].label, "Comparison out of date");
   await refused(current);
 });
+
+test("live: a merge reads one file and sends no change; an edited connection stops it", async (t) => {
+  const { ed, root, sap, seen, profile } = await setup(t);
+  ed.settings["fdm.keepCommonVersions"] = true;
+  const f = webapp(root, "Component.js");
+  const was = fs.readFileSync(f, "utf8");
+  await first(ed, root);
+  const mine = "// mine\n" + was;
+  const theirs = was.trimEnd() + "\n// theirs\n";
+  fs.writeFileSync(f, mine);
+  sap.external("Component.js", Buffer.from(theirs));
+  await ed.run("fdm.preview", { label: "", root });
+  seen.length = sap.log.length = 0;
+  await ed.run("fdm.merge", conflictRow(ed, "Component.js"));
+  const stored = ed.ctx.globalState.get("connections");
+  await ed.ctx.globalState.update("connections", [
+    { ...profile, client: "200" },
+  ]);
+  await ed.run("fdm.acceptMerge");
+  a.ok(says(ed, /^The connection of this merge changed/));
+  a.equal(fs.readFileSync(f, "utf8"), mine);
+  await ed.ctx.globalState.update("connections", stored);
+  await ed.run("fdm.acceptMerge");
+  a.equal(fs.readFileSync(f, "utf8"), "// mine\n" + theirs);
+  a.deepEqual(puts(sap), []);
+  a.ok(
+    seen.length && seen.every((x) => !/^(PUT|POST|DELETE)/.test(x)),
+    seen.join(),
+  );
+  // The next deployment sends the merged file.
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.equal(String(sap.files.get("Component.js").bytes), "// mine\n" + theirs);
+});

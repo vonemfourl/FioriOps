@@ -74,12 +74,16 @@ export interface Ui {
   file(path: string): unknown;
   /** Opens a local file in an editor. */
   open(path: string): PromiseLike<unknown>;
-  /** Shows SAP's text of `ref` beside the local file, or beside a text. */
+  /**
+   * Shows SAP's text of `ref` beside the local file, or beside a text.
+   * `as`: the schemes of the two texts, when they are others.
+   */
   diff(
     ref: Ref,
     sap: string,
     local: string | { path: string },
     title: string,
+    as?: { left?: string; right?: string },
   ): PromiseLike<unknown>;
   /**
    * The open text document of this local file: whether it holds unsaved

@@ -118,7 +118,7 @@ export class LocalChanged extends Shown {}
  * save that only changed line endings.
  */
 export type Held = { sha: string; size: number };
-async function held(file: string): Promise<Held> {
+export async function held(file: string): Promise<Held> {
   // inspect() refused a link just before; O_NOFOLLOW, where there is one,
   // refuses one placed since.
   const h = await fs.open(

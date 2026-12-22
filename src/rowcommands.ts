@@ -20,6 +20,7 @@ import {
   write,
 } from "./pull";
 import { Ctx, forgetPreview, history, Preview } from "./deployment";
+import { remember } from "./common";
 import { APP_DIRS } from "./filestore";
 import { localTarget } from "./local";
 import { openRun, setEvidence, setLocal, withOpen } from "./status";
@@ -28,7 +29,7 @@ import { refuseStale, showHeading } from "./surface";
 import { confirm } from "./ui";
 
 /** SAP side of one previewed file, read now; undefined when not on SAP. */
-async function sapSide(c: Ctx, pv: Preview, name: string) {
+export async function sapSide(c: Ctx, pv: Preview, name: string) {
   if (pv.sim)
     return new Simulator(
       "",
@@ -275,6 +276,19 @@ async function advance(
     () => new Map(),
   );
   const next = patched(base, items, written, staged);
+  await remember(
+    c,
+    {
+      scope: pv.scope,
+      pkg: pv.head.pkg,
+      source: pv.source,
+      files: new Map([
+        ...pv.files,
+        ...items.map((i) => [i.name, i.body] as const),
+      ]),
+    },
+    Object.fromEntries(written.map((n) => [n, next.index[n]])),
+  );
   await c.state.update(
     pv.base,
     settles(pv, written) ? { ...next, preload: pv.index[preload] } : next,
@@ -299,6 +313,7 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
     stale: headline,
     review: "",
     preview: pv.id,
+    mergeable: pv.mergeable,
     open: (f) => c.ui.file(f),
   });
   pv.remote = pulls.remote;
@@ -511,6 +526,39 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
           .join("\n") +
         (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
     );
+  await resolved(
+    c,
+    pv,
+    names,
+    "Kept local version of " + plural(names.length, "file"),
+  );
+  ui.log(
+    "Kept local version (will overwrite SAP on next deploy) · " +
+      names.join(", "),
+  );
+  ui.notify(
+    "info",
+    "Kept local version of " +
+      plural(names.length, "file") +
+      ". Preview again to deploy your changes.",
+    {
+      label: "Preview Again",
+      command: "fdm.preview",
+      arg: { label: "", root: pv.root },
+    },
+  );
+}
+/**
+ * These conflicts are settled for the version in pv.files: SAP's version is
+ * recorded in the baseline, an unfinished run confirmed anew, and the rows
+ * redrawn as an upload.
+ */
+export async function resolved(
+  c: Ctx,
+  pv: Preview,
+  names: string[],
+  headline: string,
+) {
   const base = c.state.get<Base>(pv.base);
   const open = pv.conflicts.filter((x) => !names.includes(x));
   const resolvedPreload = open.length === 1 && open[0] === preload;
@@ -552,26 +600,5 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
   )
     pv.plan.upload.push(preload);
   forgetPreview(c, await c.canonical(pv.root));
-  await redraw(
-    c,
-    pv,
-    "Kept local version of " +
-      plural(names.length, "file") +
-      " · preview to deploy",
-  );
-  ui.log(
-    "Kept local version (will overwrite SAP on next deploy) · " +
-      names.join(", "),
-  );
-  ui.notify(
-    "info",
-    "Kept local version of " +
-      plural(names.length, "file") +
-      ". Preview again to deploy your changes.",
-    {
-      label: "Preview Again",
-      command: "fdm.preview",
-      arg: { label: "", root: pv.root },
-    },
-  );
+  await redraw(c, pv, headline + " · preview to deploy");
 }

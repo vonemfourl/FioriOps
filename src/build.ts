@@ -125,7 +125,8 @@ export async function snapshot(root: string) {
   );
   return { files, id, config, skipped, left };
 }
-const appId = (files: Files) => {
+/** The application id in the manifest, when it is a plain one. */
+export const appId = (files: Files) => {
   let id: unknown;
   try {
     id = JSON.parse(files.get("manifest.json")?.toString() || "{}")["sap.app"]

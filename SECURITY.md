@@ -49,6 +49,8 @@ Workspace code. The project's own UI5 CLI runs only in a child Node process, and
 
 ## Other
 
-History contains paths, target metadata, branch and commit, which may be confidential. Protect the workstation, remove profiles when no longer needed and sanitize evidence. No encrypted source backup or rollback store.
+History contains paths, target metadata, branch and commit, which may be confidential. Protect the workstation, remove profiles when no longer needed and sanitize evidence. No rollback store.
 
 Read the audit snapshots in evidence. Development-only dependency overrides mitigate advisories and need regression testing when upstream changes. No runtime npm dependencies ship. Tests do not constitute a penetration test or SAP security sign-off.
+
+**Stored common versions** (setting `fdm.keepCommonVersions`, off by default, machine scope, never in remote windows). Text files as they were when the project and SAP last agreed are kept in the extension's global storage folder, never in the project, state, settings or log. Each copy and each list of paths is encrypted with AES-256-GCM and bound to its place; the random key is in SecretStorage. File names on disk are keyed hashes. Folders are `0700` and files `0600` where the system has modes. At most 100 MiB and 90 days, with a command to delete all. The encryption protects a copied or backed-up folder, not against a program running as the same user. A merge draft is a plain text file in the same folder until it is accepted, discarded or 7 days old.

@@ -139,10 +139,14 @@ test("import: every file into a new folder, its baseline handed over", async (t)
   const { ws, root, ed, seen, profile } = await deployed(t);
   const parent = path.join(ws, "imports");
   fs.mkdirSync(parent);
+  ed.settings["fdm.keepCommonVersions"] = true;
   ed.answers.push("DEV 100", "ZAPP", [Uri.file(parent)], "Continue");
   const done = ed.run("fdm.import");
   await answer(ed, /^Imported ZAPP/);
   await done;
+  // The imported text files are the common version of project and SAP.
+  const kept = path.join(ed.ctx.globalStorageUri.fsPath, "content-v1", "blobs");
+  a.ok(fs.readdirSync(kept).length >= 2);
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
   const folder = path.join(parent, "zapp");
   // As stored on SAP: text with CRLF line endings.
@@ -479,7 +483,7 @@ test("N3/N4: pulling one conflict keeps other conflicts on screen with zero extr
     etag: "20261218000012",
   });
   await ed.run("fdm.preview", { label: "", root });
-  const conflicts = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  const conflicts = ed.rows().find((r) => /^Remote changes/.test(r.label));
   a.equal(conflicts.children.length, 2);
   const compRow = conflicts.children.find((r) => r.label === "Component.js");
 
@@ -501,7 +505,7 @@ test("N3/N4: pulling one conflict keeps other conflicts on screen with zero extr
     "no automatic rebuild or full SAP read: " + JSON.stringify(ed.progress),
   );
   // The remaining conflict (manifest.json) is STILL visible on screen!
-  const remaining = ed.rows().find((r) => /^Conflicts/.test(r.label));
+  const remaining = ed.rows().find((r) => /^Remote changes/.test(r.label));
   a.ok(remaining, "remaining conflicts group is still shown");
   a.deepEqual(
     remaining.children.map((c) => c.label),

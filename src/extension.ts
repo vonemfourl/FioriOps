@@ -4,7 +4,15 @@ import { layout } from "./ui5project";
 import { realpath } from "node:fs/promises";
 import { check, Shown, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
-import { Cache, GONE, LOCAL, Ref, SAP, parse, uri } from "./diff";
+import { BASE, Cache, GONE, LOCAL, Ref, SAP, parse, uri } from "./diff";
+import { ContentStore } from "./content";
+import {
+  acceptMerge,
+  commonVersions,
+  discardMerge,
+  dropOldDrafts,
+  merge,
+} from "./mergeflow";
 import { Row, SOURCES, appName, driftText, isDeployOp, plural } from "./flow";
 import { Profile, message } from "./session";
 import { Review } from "./core";
@@ -138,7 +146,7 @@ function editorUi(o: {
     explain: (title, detail) =>
       void w.showInformationMessage(title, { modal: true, detail }),
     open: (f) => v.commands.executeCommand("vscode.open", v.Uri.file(f)),
-    diff(ref, sap, local, title) {
+    diff(ref, sap, local, title, as = {}) {
       const doc = (scheme: string, text: string) => {
         cache.set(scheme, ref, text);
         const u = v.Uri.from({ scheme, ...uri(ref) });
@@ -147,8 +155,10 @@ function editorUi(o: {
       };
       return v.commands.executeCommand(
         "vscode.diff",
-        doc(SAP, sap),
-        typeof local === "string" ? doc(LOCAL, local) : v.Uri.file(local.path),
+        doc(as.left ?? SAP, sap),
+        typeof local === "string"
+          ? doc(as.right ?? LOCAL, local)
+          : v.Uri.file(local.path),
         title,
       );
     },
@@ -176,7 +186,7 @@ function editorUi(o: {
           .filter(
             (t) =>
               t.input instanceof v.TabInputTextDiff &&
-              t.input.original.scheme === SAP &&
+              [SAP, BASE].includes(t.input.original.scheme) &&
               refOf(t.input.original)?.conn === conn,
           ),
       ),
@@ -462,7 +472,7 @@ function comparisons(ctx: v.ExtensionContext, cache: Cache) {
       return undefined;
     }
   };
-  for (const scheme of [SAP, LOCAL])
+  for (const scheme of [SAP, LOCAL, BASE])
     ctx.subscriptions.push(
       v.workspace.registerTextDocumentContentProvider(scheme, {
         onDidChange: docs.event,
@@ -500,6 +510,7 @@ function dispatch(
     test: async () => diagnose(cx, await choose(cx)),
     diagnostics: async () => deepDiagnostics(cx, await choose(cx)),
     import: async () => importApp(cx, await choose(cx)),
+    commonVersions: () => commonVersions(cx),
     fresh: async () => {
       await startFresh(cx);
       await refresh();
@@ -581,6 +592,10 @@ function registerRowCommands(o: {
     "fdm.pullConflicts": (r) => pull(cx, true, r),
     "fdm.keepLocal": (r) => keepLocal(cx, false, r),
     "fdm.keepAllLocal": (r) => keepLocal(cx, true, r),
+    "fdm.merge": (r) => merge(cx, r),
+    // From a button, the draft's editor or the Command Palette.
+    "fdm.acceptMerge": (r) => acceptMerge(cx, r),
+    "fdm.discardMerge": (r) => discardMerge(cx, r),
   };
   const all: Record<string, Handler> = {
     "fdm.diff": (r) => diff(cx, r),
@@ -653,6 +668,7 @@ export function activate(ctx: v.ExtensionContext) {
     refOf,
     fail: (e) => fail(e),
   });
+  const storage = ctx.globalStorageUri.fsPath;
   const cx: Ctx = {
     ui,
     state,
@@ -668,7 +684,21 @@ export function activate(ctx: v.ExtensionContext) {
     status: new Map(),
     told,
     apps: new Map(),
+    storage,
+    content: new ContentStore(storage, ctx.secrets),
+    // Read at each use: a change of the setting counts at once.
+    keep: () =>
+      v.env.remoteName !== undefined
+        ? "remote"
+        : v.workspace
+              .getConfiguration("fdm")
+              .get<boolean>("keepCommonVersions", false)
+          ? "on"
+          : "off",
+    merges: new Map(),
   };
+  void cx.content.purge().catch(() => undefined);
+  void dropOldDrafts(storage).catch(() => undefined);
   const refresh = () => cleaned.then(() => showRows(cx, views));
   const edits = watchEdits(ctx, cx, views, () => busy.on);
   const run = dispatch(cx, output, refresh);

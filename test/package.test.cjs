@@ -228,6 +228,7 @@ test("README: non-affiliation note and current command names", () => {
     "fdm.diff",
     "fdm.keepAllLocal",
     "fdm.keepLocal",
+    "fdm.merge",
     "fdm.open",
     "fdm.pullConflicts",
     "fdm.pullFile",

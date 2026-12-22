@@ -204,6 +204,7 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 - **Pull File from SAP** is on the rows under **Conflicts**, **Remote changes** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application. To pull several files, select them with Ctrl or Shift and choose it once: one confirmation lists them all, at most 20.
 - **Pull All Conflicting Files from SAP** is on the **Conflicts** and **Remote changes** groups, each for its own files.
 - **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
+- **Merge with SAP…** is on a conflicting text file whose common version is stored; see below.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 
 A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is listed for upload then when the one built from your updated files differs from SAP's. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
@@ -216,6 +217,20 @@ Good to know:
 - A file saved or edited while the confirmation is open is not overwritten either. FioriOps checks each file once more just before writing it; the files pulled before it stay pulled, the others are left as they are. Click **Preview Again** to compare again.
 - SAP stores text files with CRLF line endings, so Git may show every line of a pulled file as changed. FioriOps ignores this difference.
 - FioriOps does not write through symbolic links or directory junctions.
+
+## Merge a file changed here and on SAP
+
+Merging needs the file as it was when your project and SAP last agreed. FioriOps keeps such copies only when you turn on the setting **FioriOps: Keep Common Versions** (`fdm.keepCommonVersions`). From then on each verified deployment, pull, import and **Use SAP Version as Baseline** stores the text files involved; the first merge is possible after the next one of these.
+
+1. Preview, then choose **Merge with SAP…** on a file listed as "changed here and on SAP".
+2. FioriOps opens your change, the change on SAP and a draft that holds both. Places where the two changes meet are marked with `<<<<<<< Local`, `||||||| Base`, `=======` and `>>>>>>> SAP`; choose the text to keep and delete the marker lines.
+3. Save the draft and choose **Accept Merge Result**, on the message, above the draft's editor or in the Command Palette. **Discard Merge Draft** deletes it.
+
+Accept writes the draft into your project and lists the file as a local change. Nothing is sent to SAP until you deploy. If your file or SAP changed since the merge started, nothing is written, the draft is kept and **Merge Again** starts over with the current versions. Always read the draft: a merge without markers can still be wrong as a program.
+
+Without a stored copy, **Compare with SAP** shows the two versions side by side. Not merged: `Component-preload.js` (build it again), binary files, files over 1 MiB, build files; files with 4,000 lines or more get a draft without an automatic merge.
+
+The copies are in the extension's folder on this computer, encrypted, with the key in the editor's secret storage. They are deleted after 90 days, the oldest first above 100 MiB, or at once with **Manage Stored Common Versions…**, which also shows the folder. In remote windows nothing is stored. Merge drafts are plain files until you accept or discard them; forgotten ones are deleted after 7 days.
 
 ## Import an application from SAP
 

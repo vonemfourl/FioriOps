@@ -7,7 +7,9 @@ import { MAX_BYTES } from "./session";
 
 /** Document schemes: the SAP side, and staged local content with no file. */
 export const SAP = "fdm-sap",
-  LOCAL = "fdm-local";
+  LOCAL = "fdm-local",
+  /** The common version of a merge. */
+  BASE = "fdm-base";
 /** Connection segment of a Simulation document. */
 export const SIMULATION = "simulation";
 export const STALE = "SAP changed again since this preview. Run Preview again.";

@@ -160,6 +160,29 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "fdm.merge",
+        "title": "Merge with SAP…",
+        "category": "FioriOps",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "fdm.acceptMerge",
+        "title": "Accept Merge Result",
+        "category": "FioriOps",
+        "icon": "$(check)"
+      },
+      {
+        "command": "fdm.discardMerge",
+        "title": "Discard Merge Draft",
+        "category": "FioriOps",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "fdm.commonVersions",
+        "title": "Manage Stored Common Versions…",
+        "category": "FioriOps"
+      },
+      {
         "command": "fdm.keepLocal",
         "title": "Keep Local Version (Overwrite SAP)",
         "category": "FioriOps",
@@ -346,6 +369,16 @@
           "command": "fdm.reconcile",
           "when": "view == fdm0 && viewItem == app",
           "group": "1_more@2"
+        },
+        {
+          "command": "fdm.merge",
+          "when": "view == fdm2 && viewItem =~ /^file.* merge/",
+          "group": "inline@5"
+        },
+        {
+          "command": "fdm.merge",
+          "when": "view == fdm2 && viewItem =~ /^file.* merge/",
+          "group": "1_file@5"
         }
       ],
       "commandPalette": [
@@ -376,6 +409,22 @@
         {
           "command": "fdm.keepAllLocal",
           "when": "false"
+        },
+        {
+          "command": "fdm.merge",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "fdm.acceptMerge",
+          "when": "resourceScheme == file && resourceDirname =~ /[\\\\/]merge[\\\\/][0-9a-f]{8}-[0-9a-f-]{27}$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fdm.discardMerge",
+          "when": "resourceScheme == file && resourceDirname =~ /[\\\\/]merge[\\\\/][0-9a-f]{8}-[0-9a-f-]{27}$/",
+          "group": "navigation@2"
         }
       ]
     },
@@ -396,7 +445,18 @@
         "view": "fdm3",
         "contents": "No deployments yet."
       }
-    ]
+    ],
+    "configuration": {
+      "title": "FioriOps",
+      "properties": {
+        "fdm.keepCommonVersions": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Keep an encrypted copy of each text file as it was when your project and SAP last agreed, so that Merge with SAP can combine both changes. Stored in the extension's folder on this computer for 90 days, at most 100 MiB. Always off in remote windows."
+        }
+      }
+    }
   },
   "overrides": {
     "tar": "8.1.8",

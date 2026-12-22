@@ -1,5 +1,8 @@
 // The deploy flow: target, plan, then the preview or the deployment. Headless:
 // it reaches the editor only through the Ui of src/ui.ts.
+import { mergeable, remember as keepCommon } from "./common";
+import type { ContentStore, Scope } from "./content";
+import type { Merge } from "./mergeflow";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -198,6 +201,10 @@ export type Preview = {
   sim?: { index: string; bodies: string };
   /** Where the application is in the BSP on SAP: "" or "webapp/" or "WebContent/". */
   folder?: string;
+  /** Whose stored common versions these files use. */
+  scope: Scope;
+  /** Conflicts whose common version was stored when this was made. */
+  mergeable: ReadonlySet<string>;
 };
 export const STALE_PLAN =
   "The deployment plan changed. Review the files again.";
@@ -261,6 +268,13 @@ export type Ctx = {
   told: Set<string>;
   /** Each connection's application list, for the import picker. */
   apps: Catalogue;
+  /** The extension's own folder on this computer. */
+  storage: string;
+  /** Common versions of files, and whether they are kept here. */
+  content: ContentStore;
+  keep(): "on" | "off" | "remote";
+  /** The open merges by id. */
+  merges: Map<string, Merge>;
   /** The rows of the preview on screen, for a local edit undone. */
   planned?: { root: string; rows: Row[] };
 };
@@ -696,7 +710,7 @@ type Before = {
   Awaited<ReturnType<typeof chooseApp>> &
   Awaited<ReturnType<typeof targetKeys>>;
 type Planned = Before & NonNullable<Awaited<ReturnType<typeof planStage>>>;
-type Displayed = Planned & ReturnType<typeof showPlan>;
+type Displayed = Planned & Awaited<ReturnType<typeof showPlan>>;
 /** What planning reads: the target, never the user again. */
 type PlanIn = Pick<
   Before,
@@ -796,6 +810,7 @@ type AdoptIn = Pick<
   | "live"
   | "op"
   | "p"
+  | "pkg"
   | "repo"
   | "root"
   | "sk"
@@ -806,7 +821,18 @@ type AdoptIn = Pick<
 /** What a run with nothing to upload reads. */
 type UpToDateIn = Pick<
   Displayed,
-  "bsp" | "c" | "k" | "p" | "remoteIndex" | "repo" | "source" | "upToDate"
+  | "bsp"
+  | "bundle"
+  | "c"
+  | "canon"
+  | "k"
+  | "p"
+  | "pkg"
+  | "remoteIndex"
+  | "repo"
+  | "source"
+  | "target"
+  | "upToDate"
 >;
 /** What a deployment reads. */
 type UploadIn = Pick<
@@ -884,6 +910,7 @@ type RecordIn = Pick<
   | "bsp"
   | "bundle"
   | "c"
+  | "canon"
   | "catalog"
   | "config"
   | "description"
@@ -907,6 +934,7 @@ type DoneIn = Pick<
   | "bsp"
   | "bundle"
   | "c"
+  | "canon"
   | "config"
   | "k"
   | "live"
@@ -1060,7 +1088,7 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     if (differs) return refuse(differs);
   }
   if (cannotUpload(x)) return;
-  const y: Displayed = { ...x, ...showPlan(x) };
+  const y: Displayed = { ...x, ...(await showPlan(x)) };
   const { mode, p, blocked, bsp, remoteIndex } = y;
   if (mode === "Preview") return previewEnd(y);
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
@@ -1749,7 +1777,13 @@ function cannotUpload(x: FitIn) {
   return false;
 }
 /** Changes to Deploy, the log and the status for the plan. */
-function showPlan(x: ShowIn) {
+const scopeOf = (x: { canon: string; target: Target }): Scope => ({
+  root: x.canon,
+  system: x.target.system,
+  client: x.target.client,
+  bsp: x.target.bsp,
+});
+async function showPlan(x: ShowIn) {
   const { ui } = x.c;
   const {
     op,
@@ -1783,6 +1817,15 @@ function showPlan(x: ShowIn) {
     client: live?.p.client,
   });
   const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
+  const scope = scopeOf(x);
+  const can = await mergeable(x.c, {
+    scope,
+    pkg,
+    source,
+    files: bundle.files,
+    states: p.states,
+    base: x.c.state.get<Base>(k),
+  });
   // The Deploy buttons of this preview carry its review.
   const id = randomUUID();
   const { rows, uploads, pulls } = planRows({
@@ -1798,6 +1841,7 @@ function showPlan(x: ShowIn) {
     sim: !live,
     review: id,
     preview: id,
+    mergeable: can,
     open: (f) => ui.file(f),
   });
   replace(x.c, {
@@ -1824,6 +1868,8 @@ function showPlan(x: ShowIn) {
     status: x.sk,
     sim: sim ? { index: remote, bodies } : undefined,
     folder,
+    scope,
+    mergeable: can,
   });
   ui.changes(withOpen(x.c, root, x.canon, rows));
   showHeading(x.c);
@@ -1958,6 +2004,7 @@ async function adopt(x: AdoptIn) {
     folder: "folder" in repo ? (repo.folder ?? "") : "",
   });
   await state.update("src" + k, source);
+  await agreed(x, p.next.index);
   if (x.live) await state.update("bsp" + x.live.p.id + root, bsp);
   // SAP holds these files: the unfinished runs of this target are over.
   const at = new Date().toISOString();
@@ -1999,6 +2046,7 @@ async function upToDateRun(x: UpToDateIn) {
         " already holds every local file: baseline updated, nothing was uploaded.",
     );
   }
+  await agreed(x, p.next.index);
   await state.update("src" + k, source);
   ui.notify("info", x.upToDate);
 }
@@ -2319,6 +2367,21 @@ async function remember(x: UploadIn) {
   for (const old of dropped) await g.update("req" + live.p.id + old, undefined);
 }
 /** Verified: baseline, remembered choices, the result and the app index. */
+/** The project and SAP hold the same files now: kept as their common version. */
+const agreed = (
+  x: Pick<Displayed, "bundle" | "c" | "canon" | "pkg" | "source" | "target">,
+  index: Index,
+) =>
+  keepCommon(
+    x.c,
+    {
+      scope: scopeOf(x),
+      pkg: x.pkg,
+      source: x.source,
+      files: x.bundle.files,
+    },
+    index,
+  );
 async function deployed(
   x: DoneIn,
   where: string,
@@ -2358,6 +2421,7 @@ async function deployed(
       (others && " " + others + " Preview to review it."),
     ...links,
   );
+  await agreed(x, verified.index);
   // The deployment is verified and recorded, and the user was told:
   // whatever SAP answers here goes to the log and changes nothing.
   if (live && config.appIndex !== false) {

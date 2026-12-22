@@ -117,6 +117,7 @@ function editor(folder, global = new Memento()) {
       return new Promise((resolve) => (m.click = resolve));
     };
   const executed = [],
+    settings = {},
     providers = {};
   const window = {
     createOutputChannel: () => ({
@@ -209,7 +210,7 @@ function editor(folder, global = new Memento()) {
     ExtensionMode: { Production: 1, Development: 2, Test: 3 },
     QuickPickItemKind: { Separator: -1, Default: 0 },
     window,
-    env: { openExternal: async () => true },
+    env: { openExternal: async () => true, remoteName: undefined },
     commands: {
       registerCommand: (name, fn) => {
         commands.set(name, fn);
@@ -230,6 +231,9 @@ function editor(folder, global = new Memento()) {
       isTrusted: true,
       workspaceFolders: [{ uri: Uri.file(folder), name: "ws", index: 0 }],
       textDocuments: [],
+      getConfiguration: (section) => ({
+        get: (k, value) => settings[section + "." + k] ?? value,
+      }),
       findFiles: async (include) => {
         const files = walk(folder).map((p) => p.split(path.sep).join("/"));
         const want = include.replace(/^\*\*\//, "");
@@ -295,6 +299,8 @@ function editor(folder, global = new Memento()) {
     ctx,
     executed,
     /** The text a content provider gives for a URI. */
+    /** Values of the extension's settings. */
+    settings,
     text: (u) => providers[u.scheme].provideTextDocumentContent(u),
     answers,
     asked,
