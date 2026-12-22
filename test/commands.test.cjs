@@ -252,19 +252,20 @@ test("a file that cannot be uploaded stops the run before any request or write",
 test("an import's baseline reaches the folder's other workspace, and a teammate's edit then blocks", async () => {
   const { ed, root, st } = await setup();
   const { hash } = require("../out/build");
+  // Real digests, as an import records them: any other index is refused.
+  const at = (text) => ({
+    ...st.get(remoteKey),
+    "Component.js": digest(Buffer.from(text)),
+  });
+  const before = at("// teammate one\n"),
+    after = at("// teammate two\n");
+  for (const d of Object.values(before)) a.match(d, /^[0-9a-f]{64}$/);
   // As an import in another window records it: SAP's files at the import.
   await ed.ctx.globalState.update(
     "handoff" + hash(fs.realpathSync.native(root)),
-    {
-      ...target,
-      index: st.get(remoteKey),
-      ts: Date.now(),
-    },
+    { ...target, index: before, ts: Date.now() },
   );
-  await st.update(remoteKey, {
-    ...st.get(remoteKey),
-    "Component.js": "teammate-2",
-  });
+  await st.update(remoteKey, after);
   await preview(ed, root);
   a.ok(st.get(key(target, root)), "the imported baseline is used");
   a.equal(
@@ -279,6 +280,59 @@ test("an import's baseline reaches the folder's other workspace, and a teammate'
     "nothing to deploy while the conflict stands",
   );
   golden("sim-import-conflict", trace(ed, root));
+});
+
+test("only a well-formed import record of the last 30 days is valid", () => {
+  const { validHandoff } = require("../out/deployment");
+  const now = Date.now(),
+    good = {
+      ...target,
+      index: { "Component.js": digest(Buffer.from("x")) },
+      ts: now - 1000,
+    };
+  a.ok(validHandoff(good, now));
+  a.ok(validHandoff({ ...good, folder: "WebContent/" }, now));
+  for (const [what, bad] of Object.entries({
+    placeholder: { index: { "Component.js": "teammate-1" } },
+    "short digest": { index: { "Component.js": "ab12" } },
+    "one bad entry": { index: { ...good.index, "a.js": 1 } },
+    "no index": { index: undefined },
+    "a list": { index: [] },
+    expired: { ts: now - 31 * 864e5 },
+    future: { ts: now + 60000 },
+    "no time": { ts: undefined },
+    folder: { folder: "../" },
+    "another folder": { folder: "dist/" },
+    bsp: { bsp: "z app" },
+    client: { client: 100 },
+  }))
+    a.equal(validHandoff({ ...good, ...bad }, now), false, what);
+  for (const none of [undefined, null, "x", []])
+    a.equal(validHandoff(none, now), false);
+});
+
+test("a malformed import record, or one of another target, gives no baseline", async () => {
+  const { hash } = require("../out/build");
+  for (const bad of [
+    { index: { "Component.js": "teammate-1" } },
+    { bsp: "ZOTHER" },
+  ]) {
+    const { ed, root, st } = await setup();
+    const hk = "handoff" + hash(fs.realpathSync.native(root)),
+      index = { "Component.js": digest(Buffer.from("x")) },
+      sap = JSON.stringify(st.get(remoteKey));
+    await ed.ctx.globalState.update(hk, {
+      ...target,
+      index,
+      ts: Date.now(),
+      ...bad,
+    });
+    await preview(ed, root);
+    a.equal(st.get(key(target, root)), undefined);
+    a.ok(!ed.log.some((l) => /^Baseline from the import/.test(l)));
+    a.equal(JSON.stringify(st.get(remoteKey)), sap);
+    a.ok(ed.ctx.globalState.get(hk), "not consumed by this target");
+  }
 });
 
 test("an existing baseline is never replaced by an import's", async () => {
@@ -736,7 +790,8 @@ test("every contributed command is handled; an unknown one is logged and starts 
 
 test("Show Log and History run during an operation; another operation is refused", async () => {
   const { ed, root } = await setup();
-  const BUSY = "Another FioriOps operation is still running.";
+  const BUSY =
+    /^Preview Deployment did not start\. Preview Deployment · Waiting for your choice \(\d+s\)\. Answer or close the open question\.$/;
   const run = (c) => ed.vscode.commands.executeCommand(c);
   ed.answers.push(
     async () => {
@@ -753,13 +808,91 @@ test("Show Log and History run during an operation; another operation is refused
   const lines = ed.log.length;
   await ed.run("fdm.preview", { label: "", root });
   a.deepEqual(
-    ed.messages.filter((m) => m.text === BUSY).length,
+    ed.messages.filter((m) => BUSY.test(m.text)).length,
     1,
     "only the second preview was refused",
   );
   a.ok(ed.log.slice(lines).includes("[]"), "History wrote the history");
   // The lock was not released by them: the preview ran to its end.
   a.equal(ed.answers.length, 0);
+});
+
+test("activity: the status shows before the first await and names what blocks a second command", async () => {
+  const { ed, root } = await setup();
+  const [item] = ed.statusBar;
+  a.equal(ed.statusBar.length, 1, "one item for the extension");
+  a.equal(item.command, "fdm.logs");
+  a.equal(item.shown.at(-1) ?? "", "", "hidden while nothing runs");
+  // Looking for the applications does not come back.
+  const { findFiles } = ed.vscode.workspace;
+  let found;
+  ed.vscode.workspace.findFiles = () => new Promise((r) => (found = r));
+  const exec = ed.vscode.commands.executeCommand;
+  const first = exec("fdm.preview");
+  a.match(
+    item.shown.at(-1),
+    /^\$\(sync~spin\) .*Preview Deployment · Preparing$/,
+  );
+  const said = ed.messages.length,
+    asked = ed.asked.length;
+  await exec("fdm.full", { label: "", root });
+  await exec("fdm.pullConflicts");
+  a.deepEqual(
+    ed.messages.slice(said).map((m) => m.text.replace(/\d+s/, "Ns")),
+    ["Deploy All Files (Full)", "Pull All Conflicting Files from SAP"].map(
+      (n) =>
+        n +
+        " did not start. Preview Deployment · Preparing (Ns). Wait for this step to finish.",
+    ),
+  );
+  a.equal(ed.progress.length, 0);
+  // Reading local state neither shows nor releases anything.
+  await exec("fdm.history");
+  a.match(item.shown.at(-1), /Preparing$/);
+  a.equal(ed.asked.length, asked);
+  ed.vscode.workspace.findFiles = findFiles;
+  found([]);
+  await first;
+  a.equal(item.shown.at(-1), "", "hidden at the end");
+});
+
+test("activity: phases follow the run, an error releases it, and input never shows", async () => {
+  const { ed, root } = await setup();
+  const [item] = ed.statusBar;
+  const texts = () => item.shown.map((s) => s.replace(/^.*?FioriOps: /, ""));
+  await preview(ed, root);
+  const seen = texts();
+  a.ok(seen.includes("Preview Deployment · Waiting for your choice"));
+  a.ok(
+    seen.includes(
+      "Preview Deployment · Building Component-preload.js with UI5 tooling",
+    ),
+  );
+  a.equal(seen.at(-1), "");
+  // A second command while the confirmation is open.
+  const row = deployRow(ed);
+  ed.answers.push(async () => {
+    a.match(texts().at(-1), /· Waiting for your confirmation$/);
+    await ed.vscode.commands.executeCommand("fdm.keepAllLocal");
+    a.match(
+      ed.messages.at(-1).text,
+      /^Keep All Local Versions .* did not start\. .*Waiting for your confirmation \(\d+s\)\. Answer or close/,
+    );
+    return "Continue";
+  });
+  await ed.run(row.command, ...row.args);
+  a.ok(texts().some((s) => /· Simulating deployment \d+\/\d+$/.test(s)));
+  a.equal(texts().at(-1), "");
+  // A command that fails lets the next one start.
+  ed.answers.push(() => {
+    throw Error("broken");
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(texts().at(-1), "");
+  const n = ed.messages.length;
+  ed.answers.push(undefined);
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(!ed.messages.slice(n).some((m) => /did not start/.test(m.text)));
 });
 
 test("a hanging git does not hold the deployment: its branch and commit read as -", async (t) => {
@@ -2029,4 +2162,30 @@ test("pull of more than 20 selected rows is refused; nothing is written", async 
   a.ok(c.ed.messages.some((m) => /^Too many files to pull/.test(m.text)));
   for (const n of names)
     a.equal(fs.readFileSync(path.join(c.root, "webapp", n), "utf8"), "here\n");
+});
+
+test("the preload alone is replaced in Simulation without choosing the system again", async () => {
+  const { ed, root, st } = await setup();
+  await st.update("catalog", [
+    { label: "ZALONE", description: "Demo", pkg: "$TMP" },
+  ]);
+  const k = "remote" + key({ system: "SIM", client: "000", bsp: "ZALONE" });
+  ed.answers.push("Simulation", 0, "$TMP", "ZALONE", "Full", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(st.get("history")[0].result, "Verified");
+  const index = { ...st.get(k) };
+  await onSap(st, { "Component-preload.js": "teammate" }, k);
+  ed.answers.push("Simulation");
+  await ed.run("fdm.preview", { label: "", root });
+  const row = ed
+    .rows()
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.context === "file preload");
+  ed.messages.length = ed.asked.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.replacePreload", row);
+  a.equal(ed.asked.length, 1);
+  a.match(ed.asked[0].title, /Replace Component-preload\.js on simulated SAP/);
+  a.deepEqual(st.get("history")[0].planned, ["Component-preload.js"]);
+  a.deepEqual(st.get(k), index);
 });

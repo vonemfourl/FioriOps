@@ -27,6 +27,8 @@
     "  Not applicable  Write permission · Simulation",
     "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
     "  Not applicable  Recovery · Recovery snapshots are off",
+    "Built files of the last preview used: no input changed.",
+
     "",
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
@@ -46,9 +48,74 @@
   ],
   "tree": [
     {
-      "label": "The deployment plan changed",
-      "description": "preview again",
+      "label": "Deploy 1 file to Simulation",
+      "description": "nothing is sent to SAP · ZREVIEW on simulation · $TMP · source files",
+      "command": "fdm.deploy"
+    },
+    {
+      "label": "Preview on SAP",
+      "description": "this preview was a simulation · choose a system",
       "command": "fdm.preview"
+    },
+    {
+      "label": "No common baseline",
+      "description": "concurrent edits cannot be identified"
+    },
+    {
+      "label": "Readiness",
+      "description": "3 passed · 1 warning",
+      "children": [
+        {
+          "label": "Connection and target",
+          "description": "Pass · Package and every file of the BSP were read"
+        },
+        {
+          "label": "Request and lock",
+          "description": "Not applicable · Local package, no transport request"
+        },
+        {
+          "label": "Build and identity",
+          "description": "Pass · Application demo.freestyle"
+        },
+        {
+          "label": "Concurrency",
+          "description": "Warning · No common baseline. Concurrent edits cannot be identified."
+        },
+        {
+          "label": "Write permission",
+          "description": "Not applicable · Simulation"
+        },
+        {
+          "label": "Retained files and index",
+          "description": "Pass · No other file on SAP · Simulation has no application index"
+        },
+        {
+          "label": "Recovery",
+          "description": "Not applicable · Recovery snapshots are off"
+        }
+      ]
+    },
+    {
+      "label": "Upload (1)",
+      "description": "158 B",
+      "children": [
+        {
+          "label": "Component.js",
+          "description": "changed",
+          "command": "fdm.diff"
+        }
+      ]
+    },
+    {
+      "label": "Unchanged (1)",
+      "description": "",
+      "children": [
+        {
+          "label": "manifest.json",
+          "description": "",
+          "command": "vscode.open"
+        }
+      ]
     }
   ],
   "sap": []

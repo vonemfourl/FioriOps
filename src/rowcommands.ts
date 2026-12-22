@@ -1,7 +1,20 @@
 // The commands of a row in Changes to Deploy: compare with SAP, open the
 // local file, pull from SAP, keep local version. Headless: the editor is reached through Ui.
+import { isReadiness, recheck } from "./preflight";
 import { readFile } from "node:fs/promises";
-import { digest, digests, ensure, preload, snapshot } from "./build";
+import { join } from "node:path";
+import {
+  type Files,
+  Shown,
+  digest,
+  digests,
+  ensure,
+  hash,
+  includedSource,
+  preload,
+  snapshot,
+} from "./build";
+import { loadConfig } from "./config";
 import {
   settledWith,
   Base,
@@ -10,16 +23,9 @@ import {
   approvals,
   approvedNow,
 } from "./core";
+
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
-import {
-  openCounts,
-  appName,
-  choices,
-  keepable,
-  planRows,
-  plural,
-  Row,
-} from "./flow";
+import { appName, choices, keepable, planRows, plural, Row } from "./flow";
 import { printable } from "./names";
 import {
   collect,
@@ -38,8 +44,8 @@ import { NO_RECORD, SOURCES_ONLY } from "./selection";
 import { Ctx, forgetPreview, history, Preview, run } from "./deployment";
 import { remember } from "./common";
 import { APP_DIRS } from "./filestore";
-import { localTarget } from "./local";
-import { openRun, setEvidence, setLocal, withOpen } from "./status";
+import { adoptFiles, localTarget, noteEvidence, planOf } from "./local";
+import { baseAt, folderSeen, openRun, setLocal, withOpen } from "./status";
 import type { ByteReader } from "./filestore";
 import { refuseStale, showHeading } from "./surface";
 import { confirm } from "./ui";
@@ -73,6 +79,7 @@ export async function diff(c: Ctx, r?: Row) {
   const sap = await ui.progress(
     {
       title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP"),
+      phase: "Reading a file",
     },
     () => sapSide(c, pv, name),
   );
@@ -180,11 +187,13 @@ async function compareLocal(c: Ctx, r: Row) {
     c.profiles().find((x) => x.url === t.system && x.client === t.client);
   ensure(p, "Add a connection first");
   const [local, sap] = await ui.progress(
-    { title: "Reading " + name + " from SAP" },
+    { title: "Reading " + name + " from SAP", phase: "Reading a file" },
     async () => {
       const s = await c.session(p);
       const folder =
-        c.state.get<Base>(t.k)?.folder ?? (await folderOf(s, t.bsp));
+        folderSeen(c, t.k) ??
+        c.state.get<Base>(t.k)?.folder ??
+        (await folderOf(s, t.bsp));
       return [
         await readFile(disk).catch(() => undefined),
         await readRemote(s, t.bsp, folder + name),
@@ -228,7 +237,7 @@ export async function openLocal(c: Ctx, r?: Row) {
  * Whether an editor holds unsaved changes of a file, or edited it since
  * this call: its version then differs from the one seen here.
  */
-function editing(c: Ctx, items: Pulled[]) {
+function editing(c: Ctx, items: { file: string }[]) {
   const seen = new Map(
     items.map((i) => [i.file, c.ui.document(i.file)?.version]),
   );
@@ -268,6 +277,22 @@ export async function selectFiles(c: Ctx, r?: Row, rows: Row[] = []) {
     label: "",
     root: pv.root,
     selection: chosen.map((x) => x.label),
+  });
+}
+/**
+ * Builds Component-preload.js again and writes it, and nothing else, over the
+ * one of this comparison. The run reads SAP itself and refuses when anything
+ * but that file differs.
+ */
+export async function replacePreload(c: Ctx, r?: Row) {
+  if (refuseStale(c, [r])) return;
+  const pv = c.preview,
+    sap = pv?.plan.remote[preload];
+  if (!pv || !sap || !planOf(c, pv).replaceable) return outdated(c);
+  await run(c, "incremental", {
+    label: "",
+    root: pv.root,
+    replace: { sap, base: pv.base },
   });
 }
 /** The text of the pull's confirmation: every path, and what is left out. */
@@ -324,13 +349,23 @@ async function advance(
   items: Pulled[],
   written: string[],
 ) {
-  const base = c.state.get<Base>(pv.base);
+  const base = baseAt(c, pv.base, pv.folder ?? "");
   if (!base) return;
-  const staged = await snapshot(pv.root).then(
-    (x) => x.files,
-    () => new Map(),
+  // By name alone: the project is not read again for it. With a settings file
+  // that cannot be read, only files the baseline already knows move on.
+  const config = await loadConfig(pv.root).catch(() => undefined);
+  const staged = new Set(
+    written.filter((n) => config && includedSource(n, config.exclude)),
   );
   const next = patched(base, items, written, staged);
+  const local = written.filter(
+    (n) => config && !staged.has(n) && !Object.hasOwn(base.index, n),
+  );
+  if (local.length)
+    c.ui.log(
+      "Local only, never deployed · " +
+        local.map((n) => printable(n)).join(", "),
+    );
   await remember(
     c,
     {
@@ -349,41 +384,47 @@ async function advance(
     settles(pv, written) ? { ...next, preload: pv.index[preload] } : next,
   );
 }
+/**
+ * Whether a changed path is only the echo of a pull that is already on
+ * screen: the file still holds the bytes written then. The first other
+ * content ends that, so a save is never taken for one.
+ */
+export async function echo(c: Ctx, file: string) {
+  const wrote = c.pulled?.get(file);
+  if (!wrote) return false;
+  const now = await readFile(file).then(hash, () => undefined);
+  if (now === wrote) return true;
+  c.pulled?.delete(file);
+  return false;
+}
 /** Redraw Changes to Deploy in place from the updated preview without re-reading SAP. */
 async function redraw(c: Ctx, pv: Preview, headline: string) {
   const p = pv.plan;
   p.bytes = p.upload.reduce((s, n) => s + (pv.files.get(n)?.length ?? 0), 0);
-  const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
   const { rows, pulls } = planRows({
-    root: pv.root,
-    source: pv.source,
-    files: pv.files,
-    remote: pv.index,
-    plan: p,
-    mode: pv.mode,
-    where: pv.where,
-    fresh: pv.fresh,
-    blocked,
-    sim: Boolean(pv.sim),
+    ...planOf(c, pv),
     stale: headline,
     review: "",
-    preview: pv.id,
-    mergeable: pv.mergeable,
-    selected: pv.selected,
-    open: (f) => c.ui.file(f),
   });
   pv.remote = pulls.remote;
+  // What the preview checked was checked before this change.
+  const files = rows.findIndex((r) => r.children);
+  rows.splice(
+    files < 0 ? rows.length : files,
+    0,
+    ...recheck(
+      (c.planned?.root === pv.root ? c.planned.rows : []).filter(isReadiness),
+    ),
+  );
   const canon = await c.canonical(pv.root);
   c.ui.changes(withOpen(c, pv.root, canon, rows));
   showHeading(c, { edited: true });
   // SAP was not read again; other local edits stay marked as they are.
   const local = c.status.get(pv.status)?.local;
-  setEvidence(c.status, pv.status, {
-    pending: p.upload.length,
-    ...openCounts(p),
-  });
+  noteEvidence(c, pv);
   if (local) setLocal(c.status, pv.status, local);
-  c.planned = { root: pv.root, rows };
+  pv.drawn = new Map(pv.files);
+  c.planned = { root: pv.root, rows, local };
 }
 /** Updates the in-memory preview after files were pulled from SAP. */
 function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
@@ -479,6 +520,11 @@ export async function pull(c: Ctx, all: boolean, r?: Row, selected?: Row[]) {
   const done = await write(pv.root, items, undefined, busy);
   const n = done.written.length;
   if (n) {
+    // What the file watcher reports for them is no edit: see echo().
+    const wrote = new Set(done.written);
+    c.pulled ??= new Map();
+    for (const i of items)
+      if (wrote.has(i.name)) c.pulled.set(i.file, hash(i.body));
     await advance(c, pv, items, done.written);
     c.cache.clear(pv.conn, pv.ts);
     applyPulled(pv, items, done.written);
@@ -548,6 +594,47 @@ async function reapprove(c: Ctx, pv: Preview, names: string[]) {
   );
 }
 /**
+ * The project's own versions of `names`: refused while an editor holds
+ * unsaved changes of one. The returned function reads them again after the
+ * question and refuses one that was edited or saved meanwhile.
+ */
+async function ownVersions(c: Ctx, pv: Preview, names: string[]) {
+  const read = () =>
+    snapshot(pv.root).then(
+      (x) => x.files,
+      () => {
+        throw new Shown(
+          "Your local files cannot be read. Preview to see why; nothing was settled.",
+        );
+      },
+    );
+  const items = names.map((name) => ({
+    name,
+    file: join(pv.root, "webapp", ...name.split("/")),
+  }));
+  const busy = editing(c, items);
+  const dirty = items.find((i) => busy(i.file) === "unsaved");
+  ensure(
+    !dirty,
+    "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
+  );
+  const before = await read();
+  return async () => {
+    const now = await read();
+    const raw = (f: Files, n: string) => f.get(n)?.toString("latin1");
+    const other = items.find(
+      (i) => busy(i.file) || raw(before, i.name) !== raw(now, i.name),
+    );
+    ensure(
+      !other,
+      "Local files changed since the confirmation: webapp/" +
+        printable(other?.name ?? "") +
+        ". Nothing was settled: review the file and try again.",
+    );
+    return now;
+  };
+}
+/**
  * Mark one conflicting file, or all conflicting source files, as resolved in
  * favour of the local version: records SAP's current digest in the baseline
  * so the next deployment uploads the local version (still behind confirmation
@@ -572,6 +659,9 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
     ui.notify("warn", "Run Preview again to resolve conflicts.");
     return;
   }
+  // Build files have no local version of their own to look at.
+  const kept =
+    pv.source === "dist" ? undefined : await ownVersions(c, pv, names);
   await confirm(
     ui,
     "Keep local version of " + plural(names.length, "file") + "?",
@@ -583,6 +673,12 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
       (names.length > 20 ? "\nand " + (names.length - 20) + " more" : ""),
   );
   if (c.preview !== pv) return outdated(c);
+  if (kept) {
+    // The bytes on disk are what is kept, not those of the preview.
+    const files = await kept();
+    if (c.preview !== pv) return outdated(c);
+    adoptFiles(pv, files);
+  }
   await resolved(
     c,
     pv,
@@ -619,7 +715,7 @@ export async function resolved(
   /** The local version replaces SAP's: the next confirmation says so. */
   yours = false,
 ) {
-  const base = c.state.get<Base>(pv.base);
+  const base = baseAt(c, pv.base, pv.folder ?? "");
   const open = pv.conflicts.filter((x) => !names.includes(x));
   const resolvedPreload = open.length === 1 && open[0] === preload;
   if (base) {
