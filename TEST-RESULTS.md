@@ -12,12 +12,12 @@ Apart from those reports, everything that talks to SAP (preview, deployment to `
 
 ## First run
 
-| Kind                                                       | Result                                                                                                                                |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Scripted editor (`npm test`), empty window and demo        | No request, no secret storage call, no process but `git`; nothing stored before a target is complete; every warning names a next step |
-| Packaged extension in a clean VS Code (`npm run firstrun`) | FIRSTRUN-PENDING                                                                                                                      |
-| People (`docs/ux-study.md`)                                | No session held yet                                                                                                                   |
-| Accessibility checklist (`docs/ux-study.md`)               | Not run by hand yet. Automated: every status row says its status in words, and no colour is set                                       |
+| Kind                                                       | Result                                                                                                                                                                                                         |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scripted editor (`npm test`), empty window and demo        | No request, no secret storage call, no process but `git`; nothing stored before a target is complete; every warning names a next step                                                                          |
+| Packaged extension in a clean VS Code (`npm run firstrun`) | 2026-12-22, CI run 51040262881 (Ubuntu, VS Code 1.151.1): from start to Verified in 6.7 s of machine time, 2 questions; 0 requests, 0 secret reads, 0 processes besides `git`. A control request was then seen |
+| People (`docs/ux-study.md`)                                | No session held yet                                                                                                                                                                                            |
+| Accessibility checklist (`docs/ux-study.md`)               | Not run by hand yet. Automated: every status row says its status in words, and no colour is set                                                                                                                |
 
 ## Limits of this evidence
 
@@ -25,9 +25,9 @@ Apart from those reports, everything that talks to SAP (preview, deployment to `
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
 
-## Unreleased, branches 0.3.7 to 0.8.0 • 2026-12-22
+## Unreleased, branches 0.3.7 to 0.9.0 • 2026-12-22
 
-Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`), 041 to 042 (`0.6.0`), 043 to 044 (`0.7.0`) and 045 to 046 (`0.8.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
+Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`), 041 to 042 (`0.6.0`), 043 to 044 (`0.7.0`), 045 to 046 (`0.8.0`) and 047 to 048 (`0.9.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system. The desktop editor test (`npm run host`) runs in CI only, on Ubuntu with the stable VS Code: passed for `0.5.0` (run 51034197431), `0.6.0` (51034201977), `0.7.0` (51034207328), `0.8.0` (51034214906) and `0.9.0` (51040262881).
 
 | Command                                  | Observed                                                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -38,6 +38,7 @@ Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8
 | `bash factory/checks.sh`                 | `0.6.0`: exit 0, 602 tests, 601 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.7.0`: exit 0, 644 tests, 643 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.8.0`: exit 0, 664 tests, 663 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `0.9.0`: exit 0, 687 tests, 686 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
 
 ## 0.4.0 benchmark (loopback mock) • 2026-12-22
