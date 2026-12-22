@@ -395,7 +395,7 @@ export async function health(c: Ctx, row?: Row) {
   const NONE = "No project: what is on SAP only";
   const roots = await c.roots();
   const chosen =
-    row?.root ??
+    (row?.root && roots.includes(row.root) ? row.root : undefined) ??
     (roots.length
       ? required(
           await ui.quickPick(
