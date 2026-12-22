@@ -2506,3 +2506,62 @@ test("live: Preview Selected Files writes the chosen file and leaves the other o
   a.ok(!puts(sap).includes("PUT b.json"));
   a.match(sap.files.get("b.json").bytes.toString(), /^\{\}/);
 });
+test("review U1: a kept file that is pulled later, or left out of a selection, is counted rightly", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  ed.settings["fdm.keepCommonVersions"] = true;
+  fs.writeFileSync(webapp(root, "a.json"), "{}\n");
+  fs.writeFileSync(webapp(root, "b.json"), "{}\n");
+  await first(ed, root);
+  const keep = async () => {
+    sap.external("a.json", Buffer.from('{"theirs":1}\n'));
+    fs.writeFileSync(webapp(root, "a.json"), '{"a":1}\n');
+    await ed.run("fdm.preview", { label: "", root });
+    ed.answers.push("Continue");
+    await ed.run("fdm.keepLocal", conflictRow(ed, "a.json"));
+    await ed.run("fdm.preview", { label: "", root });
+  };
+  const question = async () => {
+    ed.messages.length = 0;
+    ed.answers.push(undefined);
+    await ed.run("fdm.incremental", { label: "", root });
+    return ed.messages[0].text;
+  };
+  await keep();
+  a.match(await question(), /^Overwrite 1 file that changed on SAP\?/);
+  // SAP changed once more and is pulled: a new edit replaces nothing of others.
+  sap.external("a.json", Buffer.from('{"theirs":3}\n'));
+  await ed.run("fdm.preview", { label: "", root });
+  const row = ed
+    .rows()
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.label === "a.json");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.match(fs.readFileSync(webapp(root, "a.json"), "utf8"), /theirs/);
+  fs.writeFileSync(webapp(root, "a.json"), '{"a":2}\n');
+  a.match(await question(), /^Deploy \d files? to ZAPP\?/);
+  // Kept again, but only the other file is deployed: still told next time.
+  sap.external("a.json", Buffer.from('{"theirs":2}\n'));
+  await keep();
+  fs.writeFileSync(webapp(root, "b.json"), '{"b":1}\n');
+  await ed.run("fdm.preview", { label: "", root });
+  ed.answers.push(["b.json"]);
+  await ed.run(
+    "fdm.previewSelected",
+    ed.rows().find((r) => /^Upload/.test(r.label)),
+  );
+  ed.answers.push("Continue");
+  const deploy = ed.rows().find((r) => r.command === "fdm.deploy");
+  await ed.run(deploy.command, ...deploy.args);
+  a.equal(history(ed)[0].result, "Verified", JSON.stringify(ed.messages));
+  a.match(await question(), /^Overwrite 1 file that changed on SAP\?/);
+});
+test("live: Use SAP Version as Baseline on a new BSP warns and reads nothing twice", async (t) => {
+  const { ed } = await setup(t);
+  ed.answers.push(0, "DEV 100", 0, "New BSP application");
+  ed.answers.push("ZAPP", "$TMP", "Test app");
+  await ed.run("fdm.reconcile");
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.match(ed.messages.at(-1).text, /^SAP's files differ from yours/);
+  a.ok(!ed.progress.some((p) => /^Reading ZAPP again/.test(p)));
+});

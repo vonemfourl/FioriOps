@@ -1,6 +1,7 @@
 // Merge with SAP: a file changed here and on SAP, both changes put into a
 // draft from the version they had in common. Accept writes the local file and
 // its baseline entry; nothing is ever sent to SAP from here.
+import { settledWith } from "./core";
 import * as fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -246,7 +247,7 @@ export async function acceptMerge(c: Ctx, arg?: unknown) {
     await resolved(c, now, [name], "Merged " + printable(name));
   } else {
     await c.state.update(pv.base, {
-      ...known,
+      ...settledWith(known, [name]),
       index: { ...known.index, [name]: theirs },
     } satisfies Base);
     invalidate(c, "a merge was accepted", (p) => p.base === pv.base);

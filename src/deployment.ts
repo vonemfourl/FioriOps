@@ -147,6 +147,7 @@ import {
 } from "./flow";
 import { Profile, SapSession, discovery, message } from "./session";
 import {
+  settledWith,
   sameBase,
   Base,
   Index,
@@ -1060,6 +1061,7 @@ type JournalIn = Pick<
 /** What running and recording a deployment reads. */
 type RecordIn = Pick<
   Displayed,
+  | "base"
   | "bodies"
   | "bsp"
   | "bundle"
@@ -1089,6 +1091,7 @@ type RecordIn = Pick<
 /** What the end of a deployment reads. */
 type DoneIn = Pick<
   Displayed,
+  | "base"
   | "bsp"
   | "bundle"
   | "c"
@@ -2416,10 +2419,11 @@ async function previewEnd(x: PreviewIn, because?: string) {
 async function adopt(x: AdoptIn) {
   const { ui, state } = x.c;
   const { root, fresh, repo, p, bsp, summary, bundle, k, source } = x;
-  const now = await reading(x.c, "Reading " + bsp + " again", (stop) =>
-    repo.inventory(stop),
-  );
-
+  const now = fresh
+    ? {}
+    : await reading(x.c, "Reading " + bsp + " again", (stop) =>
+        repo.inventory(stop),
+      );
   if (fresh || !matches(now, p.next)) {
     ui.notify(
       "warn",
@@ -2996,7 +3000,9 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
     pending: left && left + Number(p.upload.includes(preloadName)),
     conflicts: 0,
   });
-  await state.update(k, verified);
+  // A file kept local but not selected still replaces another's version later.
+  const yours = x.base?.yours && settledWith(x.base, p.upload).yours;
+  await state.update(k, { ...verified, ...(left && yours ? { yours } : {}) });
   await state.update("src" + k, source);
   await state.update(verifiedKey(x.root), {
     ...x.selection,

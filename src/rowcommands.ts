@@ -2,7 +2,14 @@
 // local file, pull from SAP, keep local version. Headless: the editor is reached through Ui.
 import { readFile } from "node:fs/promises";
 import { digest, digests, ensure, preload, snapshot } from "./build";
-import { Base, Index, Simulator, approvals, approvedNow } from "./core";
+import {
+  settledWith,
+  Base,
+  Index,
+  Simulator,
+  approvals,
+  approvedNow,
+} from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
 import {
   openCounts,
@@ -609,7 +616,7 @@ export async function resolved(
       if (Object.hasOwn(pv.index, n)) index[n] = pv.index[n];
       else delete index[n];
     await c.state.update(pv.base, {
-      ...base,
+      ...settledWith(base, names),
       index,
       ...(settles(pv, names) ? { preload: pv.index[preload] } : {}),
       ...(yours

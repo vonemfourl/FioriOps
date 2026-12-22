@@ -367,6 +367,16 @@ export const unverifiedText = (bsp: string) =>
   "Uploaded, not verified: every file was read back after its upload, but the final check of " +
   bsp +
   " was cancelled. Run Continue Deployment to verify.";
+/** Pulled or merged: these files no longer replace someone else's version. */
+export const settledWith = (base: Base, names: readonly string[]): Base =>
+  base.yours
+    ? {
+        ...base,
+        yours: Object.fromEntries(
+          Object.entries(base.yours).filter(([n]) => !names.includes(n)),
+        ),
+      }
+    : base;
 /** The files that two inventories do not hold alike. */
 const differing = (a: Index, b: Index) =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])]

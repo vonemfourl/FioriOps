@@ -2,6 +2,7 @@
 // SAP side: the caller's read callback only (GET requests).
 // Local side: writes only below <root>/webapp, never through a symbolic link
 // or junction, and replaces a file as a whole (temporary file, then rename).
+import { settledWith } from "./core";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -431,7 +432,7 @@ export function patched(
     written.filter((n) => Object.hasOwn(base.index, n) || staged.has(n)),
   );
   return {
-    ...base,
+    ...settledWith(base, written),
     index: Object.fromEntries([
       ...Object.entries(base.index).filter(([n]) => !done.has(n)),
       ...items.filter((i) => done.has(i.name)).map((i) => [i.name, i.digest]),

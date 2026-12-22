@@ -103,13 +103,13 @@ Run **FioriOps: Try the Interactive Demo**. A small application and a tutorial o
 
 1. Open your UI5 project and run `npm install`.
 2. Open **FioriOps** in the Activity Bar. Your application is listed under **Applications**.
-3. Run **FioriOps: Deploy All Files (Full)** from the Command Palette and choose **Simulation** as the system.
+3. Run **FioriOps: Deploy…** from the Command Palette, choose **Simulation** as the system and **Full** as the mode.
 
 **Deploy to SAP**
 
 1. Run **FioriOps: Add SAP Connection** and follow the eight steps.
 2. Run **FioriOps: Test SAP Connection**.
-3. Run **FioriOps: Preview Deployment** and choose the application, the connection, and source files or build files.
+3. Run **FioriOps: Preview Deployment** and choose the connection, and source files or build files. If you deployed the application to Simulation or another system before, run **FioriOps: Deploy…** and choose **Preview** as the mode.
 4. Enter an existing BSP application, or a new name with a package and a description.
 5. Review the files under **Changes to Deploy**, then select the **Deploy … files** button in the message.
 6. For a transportable package, choose or create a transport request. Check the summary and confirm.

@@ -36,10 +36,10 @@ Install **FioriOps** from the [VS Code Marketplace](https://marketplace.visualst
 Simulation is a practice system inside your workspace. It needs no connection and sends nothing to SAP.
 
 1. Open a trusted project folder with a UI5 application and run `npm install`.
-2. Run **FioriOps: Deploy All Files (Full)** from the Command Palette.
+2. Run **FioriOps: Deploy…** from the Command Palette. It asks for every choice, also when another target is remembered.
 3. Choose your application, **Simulation**, **Source files (webapp/)** and the package `$TMP`.
 4. Choose **New BSP** and enter a name such as `ZDEMO` and a description. The name starts with Z and has 2 to 15 uppercase letters, digits or underscores.
-5. Check the summary and confirm.
+5. Choose **Full**, check the summary and confirm.
 
 To practise with a transport request, choose the package `ZFIORI` and then **Create simulated request**. Simulated packages and requests exist only in your workspace.
 
