@@ -254,6 +254,8 @@ export type Ctx = {
   reviews: Map<string, Review>;
   /** The built files of each latest preview, by real path and review id. */
   built?: Map<string, { id: string; bundle: Bundle }>;
+  /** The last ordinary previews' builds, by real path: see reusable(). */
+  builds?: Map<string, { root: string; bundle: Bundle }>;
   /** What comparisons and local edits of this session found, by statusKey(). */
   status: Map<string, Facts>;
   /** Import handoffs already reported as not matching, this session. */
@@ -1527,12 +1529,45 @@ function planBaseline(
   const ref = compared && confirmed(compared, consent(approved, local));
   return { effective, movedFrom, direct, approved, ref };
 }
-/** The preview's built files when its Deploy button deploys them unchanged, else a fresh build. */
+/** Applications whose build is held in memory for their next preview. */
+const MAX_BUILDS = 3;
+/**
+ * The build of the application's last preview, for another preview, when
+ * every input still has the bytes it was built from. It authorizes nothing:
+ * SAP is read again, and only a preview's own Deploy button deploys a build
+ * that was not made for that run. A build with inputs FioriOps cannot list
+ * is never held.
+ */
+async function reusable(c: Ctx, canon: string, root: string, source: Source) {
+  const held = c.builds?.get(canon);
+  if (!held || held.root !== root || held.bundle.source !== source) return;
+  try {
+    await held.bundle.verify();
+    c.ui.log("Built files of the last preview used: no input changed.");
+    return held.bundle;
+  } catch {
+    c.builds?.delete(canon);
+  }
+}
+function hold(c: Ctx, canon: string, root: string, bundle: Bundle) {
+  const builds = (c.builds ??= new Map());
+  builds.delete(canon);
+  if (bundle.rebuild) return;
+  builds.set(canon, { root, bundle });
+  for (const old of builds.keys())
+    if (builds.size > MAX_BUILDS) builds.delete(old);
+}
+/**
+ * The preview's built files when its Deploy button deploys them unchanged,
+ * or for another preview of unchanged files; else a fresh build.
+ */
 async function resolveBundle(
   x: Pick<PlanIn, "c" | "canon" | "root" | "source">,
   review: Review | undefined,
+  mode: string,
 ): Promise<Bundle> {
   const { ui } = x.c;
+  const ordinary = !review && mode === "Preview";
   const { canon, root, source } = x;
   const kept = review && keptBuild(x.c, canon);
   const reused =
@@ -1543,26 +1578,28 @@ async function resolveBundle(
       () => false,
     ))
       ? kept.bundle
-      : undefined;
-  return (
-    reused ??
-    (await ui.progress(
-      {
-        title:
-          source === "dist"
-            ? "Building the application with UI5 tooling"
-            : "Building Component-preload.js with UI5 tooling",
-        cancellable: true,
-      },
-      async (_, token) => {
-        const stop = new AbortController();
-        token.onCancellationRequested(() => stop.abort());
-        const built = await prepare(root, source, true, stop.signal);
-        if (token.isCancellationRequested) throw new Cancelled();
-        return built;
-      },
-    ))
+      : ordinary
+        ? await reusable(x.c, canon, root, source)
+        : undefined;
+  if (reused) return reused;
+  const made = await ui.progress(
+    {
+      title:
+        source === "dist"
+          ? "Building the application with UI5 tooling"
+          : "Building Component-preload.js with UI5 tooling",
+      cancellable: true,
+    },
+    async (_, token) => {
+      const stop = new AbortController();
+      token.onCancellationRequested(() => stop.abort());
+      const built = await prepare(root, source, true, stop.signal);
+      if (token.isCancellationRequested) throw new Cancelled();
+      return built;
+    },
   );
+  if (ordinary) hold(x.c, canon, root, made);
+  return made;
 }
 /** Mode, build, SAP's files and the plan: reads only. */
 async function planStage(
@@ -1615,7 +1652,7 @@ async function planStage(
       x.tx.seen,
     );
   await repo.validate(target);
-  const bundle = await resolveBundle(x, review);
+  const bundle = await resolveBundle(x, review, mode);
   const remoteIndex = await ui.progress(
     {
       title: live ? "Reading " + bsp + " from SAP" : "Reading simulated " + bsp,

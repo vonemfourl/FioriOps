@@ -50,6 +50,7 @@ export async function startFresh(c: Ctx) {
   c.planned = undefined;
   c.reviews.clear();
   c.built?.clear();
+  c.builds?.clear();
   c.status.clear();
   ui.log("Start Fresh: " + gone.length + " remembered entries forgotten.");
   ui.notify(

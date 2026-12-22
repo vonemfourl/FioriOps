@@ -1062,3 +1062,64 @@ test("a pull while manifest.json is being edited still moves the baseline of the
   a.ok(fs.existsSync(path.join(root, "webapp", "fresh.js")));
   a.ok(st.get(k).index["fresh.js"], "a new module of the project is recorded");
 });
+
+test("a second preview of unchanged files uses the build of the first and still reads SAP", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js"),
+    config = path.join(root, "fdm.config.json"),
+    original = fs.readFileSync(file);
+  const builds = () => {
+    const n = ed.progress.filter((x) => /^Building /.test(x)).length;
+    ed.progress.length = 0;
+    return n;
+  };
+  const again = async () => {
+    sap.log.length = 0;
+    await ed.run("fdm.preview", { label: "", root });
+    a.ok(
+      ed.progress.some((x) => /^Reading ZAPP from SAP/.test(x)),
+      "SAP is read each time",
+    );
+    a.ok(!sap.log.some((l) => /^(PUT|POST|DELETE)/.test(l)));
+    return builds();
+  };
+  fs.appendFileSync(file, "\n// mine\n");
+  builds();
+  a.equal(await again(), 1);
+  const rows = JSON.stringify(ed.rows().slice(1));
+  a.equal(await again(), 0, "nothing changed: no second build");
+  a.equal(JSON.stringify(ed.rows().slice(1)), rows, "the same plan");
+  // A teammate's change is seen although the build is not repeated.
+  theirs(sap);
+  a.equal(await again(), 0);
+  a.ok(inGroup(ed, /^Conflicts/).includes("Component.js"));
+  // Pulled, then undone on disk: the build holds the files of before, and
+  // the pull did not change it.
+  ed.answers.push("Continue");
+  const mine = fs.readFileSync(file);
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  fs.writeFileSync(file, mine);
+  await saved(ed, api, file);
+  a.equal(await again(), 0);
+  a.ok(inGroup(ed, /^Upload/).includes("Component.js"), "still differs");
+  // Every other input builds again, line ends included.
+  fs.writeFileSync(file, original.toString().replace(/\r?\n/g, "\r\n"));
+  a.equal(await again(), 1, "raw bytes");
+  fs.writeFileSync(config, JSON.stringify({ preloadExclude: ["x/"] }));
+  a.equal(await again(), 1, "settings");
+  fs.appendFileSync(path.join(root, "ui5.yaml"), "\n# note\n");
+  a.equal(await again(), 1, "ui5.yaml");
+  a.equal(await again(), 0);
+  // A deployment without a preview's Deploy button always builds.
+  fs.appendFileSync(file, "// more\r\n");
+  a.equal(await again(), 1);
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(builds(), 1);
+  a.ok(!sap.log.some((l) => /^PUT/.test(l)), "blocked by the conflict");
+  // Start Fresh forgets the build too.
+  a.equal(await again(), 0, "the files are still those of the last preview");
+  ed.answers.push(0, "Continue");
+  await ed.run("fdm.fresh");
+  ed.answers.push("DEV 100", 0, "Existing BSP application", "ZAPP", "$TMP");
+  a.equal(await again(), 1);
+});
