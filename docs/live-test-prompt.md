@@ -48,7 +48,7 @@ A. Read-only checks
 - Sign-in with a wrong password once, then the right one: exactly one refusal, no lockout.
 
 B. $TMP deployments
-- New BSP: Full deployment; then Incremental after changing two files (only those plus the preload are written; result Verified).
+- New BSP: Full deployment; then Incremental after changing two files (only those are written, plus the preload when the change reaches the bundle: a comment does not; result Verified).
 - A third deployment with no change makes zero writes.
 - Conflict: change a file on SAP (SE80 or a second editor), then deploy. The extension stops and shows the conflict.
 - Cancel mid-deployment, then Retry: only the remaining files are written, and the result is Verified.

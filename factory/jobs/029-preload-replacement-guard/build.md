@@ -17,3 +17,5 @@
 - A review found gaps in the tests, not covered by the first build: the real Pull path with an old file only on SAP, Compare on a missing module, build files, and Pull All.
 - `bash factory/checks.sh` after these changes: passed.
 - Changed: beside another conflict the missing modules are listed at once (before, Pull All looked complete and the next run blocked again). Keeping one of several conflicts no longer lists the preload under both Conflicts and Upload.
+
+- A teammate who only adds a module changes no file the project has. The preload is then the only conflict and stays one, also after the module was pulled (an existing test requires it). The view after such a pull wrongly listed the preload for upload; it now agrees with the next run. Whether pulling the module should be enough is an owner decision.

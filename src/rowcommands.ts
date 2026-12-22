@@ -303,6 +303,8 @@ function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
     if (!pv.plan.unchanged.includes(i.name)) pv.plan.unchanged.push(i.name);
   }
   const drop = (list: string[]) => list.filter((x) => !done.has(x));
+  // A preload that was the only conflict stays one: plan() refuses it too.
+  const several = pv.conflicts.length > 1;
   pv.conflicts = drop(pv.conflicts);
   pv.kept = drop(pv.kept);
   pv.plan.conflicts = drop(pv.plan.conflicts);
@@ -310,7 +312,7 @@ function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
   pv.plan.upload = drop(pv.plan.upload);
   pv.plan.added = drop(pv.plan.added);
   pv.plan.modified = drop(pv.plan.modified);
-  if (pv.conflicts.length === 1 && pv.conflicts[0] === preload) {
+  if (several && pv.conflicts.length === 1 && pv.conflicts[0] === preload) {
     pv.conflicts = [];
     pv.plan.conflicts = [];
     if (pv.files.has(preload) && !pv.plan.upload.includes(preload))

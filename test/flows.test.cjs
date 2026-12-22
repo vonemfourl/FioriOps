@@ -730,7 +730,7 @@ test("a BSP folder: files and folders beside the application count towards the l
   a.ok(!ed.messages.some((m) => /Cannot deploy/.test(m.text)));
 });
 
-test("Open in New Window after an import: the first edit and its comparison use the import's baseline and folder", async (t) => {
+test("Open in New Window after an import: the first edit, its comparison and its deployment use the import's baseline and folder", async (t) => {
   const one = await deployed(t);
   asProject(one.sap, "WebContent");
   const parent = path.join(one.ws, "imports");
@@ -765,4 +765,24 @@ test("Open in New Window after an import: the first edit and its comparison use 
   await ed.run("fdm.diff", ed.rows()[1].children[0]);
   a.equal(ed.executed[0]?.name, "vscode.diff", JSON.stringify(ed.messages));
   a.ok(one.seen.some((x) => x.includes("WebContent%2FComponent.js")));
+  // And the deployment from here: only what changed, where the app is.
+  fs.symlinkSync(
+    path.resolve("node_modules"),
+    path.join(root, "node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  one.sap.log.length = ed.asked.length = ed.messages.length = 0;
+  ed.answers.push("DEV 100", 0, "Existing BSP application", "ZAPP", "Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(
+    ed.answers.length,
+    0,
+    JSON.stringify([ed.asked, ed.messages.map((m) => m.text)]),
+  );
+  a.equal(ed.ctx.workspaceState.get("history")?.[0].result, "Verified");
+  a.deepEqual(one.sap.log, [
+    "PUT WebContent/Component.js",
+    "PUT WebContent/Component-preload.js",
+  ]);
+  a.ok(!ed.ctx.globalState.keys().some((k) => k.startsWith("handoff")));
 });
