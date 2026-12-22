@@ -340,7 +340,9 @@ const GATED = (e) =>
 test("release gate: the shipped constant is on and there is no setting for it", () => {
   a.equal(require("../out/cts").TRANSPORT_DEPLOY, true);
   const { contributes } = require("../package.json");
-  a.equal(contributes.configuration, undefined);
+  a.deepEqual(Object.keys(contributes.configuration.properties), [
+    "fdm.keepCommonVersions",
+  ]);
   // The refusal is a message written for the user.
   const { gated } = require("../out/cts");
   a.match(gated("ZDEMO"), GATED_TEXT);

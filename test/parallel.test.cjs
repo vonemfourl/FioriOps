@@ -302,7 +302,12 @@ test("mapLimit: input order, bound, first error stops new starts, in-flight work
 
 test("release gate: live reads ship one at a time and no setting overrides it (mock)", async (t) => {
   a.equal(fsx.READ_LIMIT, 1);
-  a.equal(require("../package.json").contributes.configuration, undefined);
+  a.deepEqual(
+    Object.keys(
+      require("../package.json").contributes.configuration.properties,
+    ),
+    ["fdm.keepCommonVersions"],
+  );
   const app = tree(30);
   const m = await sap(t, app, { delay: () => 3 });
   // Nothing passed: inventory, repository and import use the shipped limit.
