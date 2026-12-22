@@ -70,10 +70,12 @@ The line under the view's title names the target, and the one above the rows say
 | Unchanged      | Files that are the same on both sides now, including files you changed that SAP already has                                                                                                                                                                              |
 | Cannot deploy  | Empty files, files too large for FioriOps to read back, or an application that would hold more than 5,000 files and folders or 512 MiB on SAP after the deployment, files kept there included. Nothing is uploaded until this is fixed                                   |
 
+**The status bar shows what is running.** It names the operation and its step from the moment you start it; click it for the log. FioriOps runs one operation at a time: a second one tells you what it waits for. **Show FioriOps Log** and the deployment history work at any time.
+
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 
 - After a deployment from this workspace, **Local changes** lists every file changed, new or deleted since that deployment. **Compare with SAP** on such a row shows the file beside its version on SAP; it reads only that file.
-- After a preview, the first row says the preview is out of date and offers **Preview** again; conflicts the preview found stay listed. Undo your edits and the preview, with its **Deploy** button, comes back.
+- After a preview, the first row says the preview is out of date and offers **Preview** again; its files are listed again for your edits, each once, and conflicts keep **Pull from SAP** and **Keep Local Version**. SAP is not read again until you click **Preview**, so there is no **Deploy** button until then. Undo your edits and the preview, with its **Deploy** button, comes back.
 - After a cancelled or interrupted deployment, **Continue Deployment** stays first; it continues with your current files.
 - For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.
 - Before the first deployment from this workspace, the row only says that local files changed: run a preview to compare with SAP.
@@ -141,6 +143,7 @@ For build files:
 
 - FioriOps builds into a temporary folder. It does not read or change your `dist/` folder.
 - FioriOps reads the source folder from `resources.configuration.paths.webapp` in `ui5.yaml` (default `webapp/`). It must be a folder inside the project, spelled as on disk, without links.
+- A second preview of unchanged files uses the build of the first; SAP is read again each time.
 - Deploy from a preview normally uses the preview's build. It builds again, and stops if the result differs from the preview, if the project has custom build tasks, a second document in `ui5.yaml`, a `tsconfig.json` that extends another file, or a `ui5-workspace.yaml`. The log says why. While the confirmation is open, do not change files that only a custom build task reads: FioriOps cannot see that change. Preview again if you did.
 - `-dbg.js` copies are deployed and source maps are not. You can change both in `fdm.config.json`.
 - When you switch an application from one choice to the other, FioriOps shows a preview first. Files left over from the earlier choice stay on SAP. Delete them in SE80 if you no longer need them.
@@ -220,7 +223,7 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 - **Merge with SAP…** is on a conflicting text file whose common version is stored; see below.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 
-A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is listed for upload then when the one built from your updated files differs from SAP's. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
+A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards the view is updated without a new preview; click **Preview Again** to build and compare again. `Component-preload.js` is listed for upload then when the one built from your updated files differs from SAP's. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
 
 Good to know:
 

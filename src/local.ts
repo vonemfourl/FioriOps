@@ -2,19 +2,30 @@
 // last deployment, from the baseline held in workspace state. It reads local
 // files only: no build, no request to SAP, no sign-in. The preview, and the
 // deployment's own checks, still decide what is uploaded.
-import { hash, isText, snapshot } from "./build";
+import { type Files, hash, snapshot } from "./build";
+import { mergeable } from "./common";
 import { Base, key } from "./core";
-import { Ctx, Selection, history, validHandoff } from "./deployment";
+import { Ctx, Preview, Selection, history, validHandoff } from "./deployment";
 import type { Row } from "./flow";
-import { localChanges, localRows, preloadName, sameFiles } from "./flow";
+import {
+  localChanges,
+  localRows,
+  preloadName,
+  readOnlyRows,
+  remoteNames,
+  sameFiles,
+  workingRows,
+} from "./flow";
 import { sameApp } from "./retry";
 import {
   type Local,
   asTarget,
+  baseAt,
   committed,
   openRun,
   previewRow,
   savedBase,
+  setEvidence,
   setLocal,
   statusKey,
   statusOf,
@@ -43,13 +54,15 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
       : (savedBase(c, root) ?? (await importedBase(c, root, canon)));
   const { target } = targetOf(c, root, canon);
   const k = pv?.base ?? (last ? key(last.target, root) : saved?.k);
-  // A preview without a deployment from here compared with SAP's files.
-  const deployed = k ? state.get<Base>(k) : undefined;
-  const base = deployed ?? (pv ? { index: pv.index, build: "" } : undefined);
+  // A preview without a deployment from here, or of an application that moved
+  // to another folder on SAP, compared with SAP's files.
+  const deployed = k ? baseAt(c, k, pv && (pv.folder ?? "")) : undefined;
+  const base = deployed ?? (pv ? asSeen(pv) : undefined);
   const source = pv?.source ?? last?.source ?? sel?.source ?? "webapp";
   const preview = { command: "fdm.preview", args: [{ label: "", root }] };
   const open = openRun(c, root, canon);
-  const sk = target && statusKey(canon, target, sel?.source ?? "webapp");
+  const sk =
+    pv?.status ?? (target && statusKey(canon, target, sel?.source ?? "webapp"));
   const facts = () => (sk ? c.status.get(sk) : undefined);
   const note = (l: Local) => {
     if (sk && still()) setLocal(c.status, sk, l);
@@ -96,42 +109,136 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   try {
     files = (await snapshot(root)).files;
   } catch {
-    // An unreadable or unsupported folder: the preview says why.
+    // An unreadable or unsupported folder: the preview says why. What it
+    // found stays listed, but nothing there can be pulled or kept.
     note("unreadable");
-    return changed("preview to see what can be deployed");
+    const text = "preview to see what can be deployed";
+    return pv && planned
+      ? show([
+          {
+            label: "Local files changed",
+            description: text,
+            icon: "edit",
+            ...preview,
+          },
+          ...readOnlyRows(planned.rows.slice(1)),
+        ])
+      : changed(text);
+  }
+  // Also when the preview was drawn again meanwhile: that is shown.
+  if (!still()) return false;
+  if (pv) {
+    adoptFiles(pv, files);
+    // An edit can make a file SAP changed one to merge.
+    pv.mergeable = await mergeable(c, {
+      scope: pv.scope,
+      pkg: pv.head.pkg,
+      source: pv.source,
+      files: pv.files,
+      states: pv.plan.states,
+      base: deployed,
+    });
+    if (!still()) return false;
   }
   // Back to what the preview showed: its rows and buttons stand again.
-  // Of a selection only the selected files matter: the others are not in it.
-  const as = pv?.selected
-    ? pv.selected.names.every((n) => {
-        const b = files.get(n);
-        return b && pv.files.get(n)?.equals(b);
-      })
-    : pv && sameFiles(files, pv.files, preloadName);
-  if (pv && planned && as) {
-    note(0);
+  if (pv && planned && sameFiles(pv.files, pv.drawn, preloadName)) {
+    noteEvidence(c, pv);
+    note(planned.local ?? 0);
     return show(planned.rows);
   }
   const changes = localChanges(files, base.index);
   const n =
     changes.added.length + changes.modified.length + changes.deleted.length;
   // As last deployed, but not as last compared: that number is void.
-  note(n || !facts()?.evidence?.pending ? n : "unknown");
+  const seen: Local = n || !facts()?.evidence?.pending ? n : "unknown";
+  if (pv) noteEvidence(c, pv);
+  note(seen);
   const rows = localRows({
     root,
     bsp: pv?.bsp ?? last?.target.bsp ?? saved?.bsp ?? "",
     since: !deployed ? "preview" : saved ? "baseline" : "deployment",
     changes,
     stale: Boolean(pv),
-    conflicts: pv?.conflicts ?? [],
+    working: pv && working(c, pv, changes.deleted),
     checked: !open && statusOf({ target, facts: facts() }).kind === "current",
     incomplete: Boolean(open),
     preview: pv?.id,
-    text: (m) => isText(m, pv?.files.get(m) ?? Buffer.alloc(0)),
     open: (f) => ui.file(f),
   });
   return show(open && !n ? [previewRow(root), ...rows] : rows);
 }
+
+/** What planRows() needs of the comparison on screen. */
+export const planOf = (c: Ctx, pv: Preview) => ({
+  root: pv.root,
+  source: pv.source,
+  files: pv.files,
+  remote: pv.index,
+  plan: pv.plan,
+  mode: pv.mode,
+  where: pv.where,
+  fresh: pv.fresh,
+  blocked: pv.plan.needsFull || (pv.plan.conflicts.length > 0 && !pv.plan.full),
+  sim: Boolean(pv.sim),
+  preview: pv.id,
+  mergeable: pv.mergeable,
+  selected: pv.selected,
+  open: (f: string) => c.ui.file(f),
+});
+function working(c: Ctx, pv: Preview, deleted: string[]) {
+  return workingRows(planOf(c, pv), deleted).rows;
+}
+/** The status follows the plan on screen; SAP was not read again. */
+export function noteEvidence(c: Ctx, pv: Preview) {
+  const { plan: p } = pv;
+  setEvidence(c.status, pv.status, {
+    pending: p.upload.length,
+    conflicts: p.full ? 0 : p.conflicts.length,
+    remote: p.remoteChanged.length,
+  });
+}
+/**
+ * The comparison on screen, planned again for the project's files as they
+ * are now, against what the preview read from SAP. The preload stays the one
+ * built then: only a new preview builds another.
+ */
+export function adoptFiles(pv: Preview, files: Files) {
+  let next = new Map(files);
+  if (pv.selected) {
+    // Only the selected files are the project's; the others stay as deployed.
+    next = new Map(pv.files);
+    for (const n of pv.selected.names) {
+      const b = files.get(n);
+      if (b) next.set(n, b);
+      else next.delete(n);
+    }
+  }
+  const built = pv.files.get(preloadName);
+  if (built) next.set(preloadName, built);
+  const p = pv.replan(next, pv.index);
+  // An edit may change the bundle: until it is built, it counts as an upload.
+  if (
+    !sameFiles(next, pv.drawn, preloadName) &&
+    p.upload.length &&
+    ![...p.upload, ...p.conflicts].includes(preloadName)
+  )
+    p.upload.push(preloadName);
+  pv.files = next;
+  pv.plan = p;
+  pv.conflicts = p.conflicts;
+  pv.kept = p.deleted;
+  pv.remote = remoteNames(p);
+}
+
+/**
+ * SAP's files as the preview read them, for counting edits. Files that were
+ * only on SAP then are none: nobody deleted them here.
+ */
+const asSeen = (pv: Preview) => ({
+  index: Object.fromEntries(
+    Object.entries(pv.index).filter(([n]) => pv.files.has(n)),
+  ),
+});
 
 /** The newest deployment to the remembered target, or without one, of all. */
 function lastOf(c: Ctx, root: string, canon: string) {

@@ -23,8 +23,16 @@ import {
   history as entries,
   run as deployRun,
 } from "./deployment";
+import { Activity } from "./activity";
 import { Ui, cancel } from "./ui";
-import { diff, keepLocal, openLocal, pull, selectFiles } from "./rowcommands";
+import {
+  diff,
+  echo,
+  keepLocal,
+  openLocal,
+  pull,
+  selectFiles,
+} from "./rowcommands";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
@@ -87,6 +95,7 @@ const when = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+const CHOICE = "Waiting for your choice";
 /** An imported baseline waits this long for its folder to be opened. */
 export async function projects() {
   // A manifest inside another application's webapp/ is not an application.
@@ -102,6 +111,42 @@ export async function projects() {
       .sort(),
   );
 }
+/** Progress in a notification; its title and counts are the phase too. */
+const showProgress =
+  (activity: Activity): Ui["progress"] =>
+  ({ phase, ...o }, task) => {
+    const at = phase ?? o.title;
+    return activity.during(at, o.cancellable ? "cancel" : "wait", () =>
+      w.withProgress(
+        { location: v.ProgressLocation.Notification, ...o },
+        (progress, token) => {
+          let count = "";
+          const show = () =>
+            activity.step(
+              at + count,
+              o.cancellable && !token.isCancellationRequested
+                ? "cancel"
+                : "wait",
+            );
+          if (o.cancellable) token.onCancellationRequested(show);
+          return task(
+            {
+              report(m) {
+                progress.report(m);
+                // Counts only: a message may name a file.
+                count = /^\d+\/\d+/.exec(m.message)?.[0] ?? "";
+                if (count) {
+                  count = " " + count;
+                  show();
+                }
+              },
+            },
+            token,
+          );
+        },
+      ),
+    );
+  };
 // The editor for the headless flows. It reads `w` at each call: tests
 // replace it with inject().
 function editorUi(o: {
@@ -113,15 +158,27 @@ function editorUi(o: {
   docs: v.EventEmitter<v.Uri>;
   refOf: (u: v.Uri) => Ref | undefined;
   fail: (e: unknown) => void;
+  activity: Activity;
 }): Ui {
-  const { ctx, output, views, changes, cache, docs, refOf, fail } = o;
+  const { ctx, output, views, changes, cache, docs, refOf, fail, activity } = o;
   return {
-    quickPick: (items, o) => w.showQuickPick(items as never, o) as never,
+    quickPick: (items, o) =>
+      activity.during(CHOICE, "answer", () =>
+        w.showQuickPick(items as never, o),
+      ) as never,
     pickMany: (items, o) =>
-      w.showQuickPick(items, { ...o, canPickMany: true, ignoreFocusOut: true }),
-    inputBox: (o) => w.showInputBox(o),
+      activity.during(CHOICE, "answer", () =>
+        w.showQuickPick(items, {
+          ...o,
+          canPickMany: true,
+          ignoreFocusOut: true,
+        }),
+      ),
+    inputBox: (o) => activity.during(CHOICE, "answer", () => w.showInputBox(o)),
     modal: (title, detail, ...actions) =>
-      w.showWarningMessage(title, { modal: true, detail }, ...actions),
+      activity.during("Waiting for your confirmation", "answer", () =>
+        w.showWarningMessage(title, { modal: true, detail }, ...actions),
+      ),
     notify(kind, text, ...actions) {
       void (kind === "warn" ? w.showWarningMessage : w.showInformationMessage)(
         text,
@@ -135,8 +192,7 @@ function editorUi(o: {
             : v.commands.executeCommand(a.command);
       });
     },
-    progress: (o, task) =>
-      w.withProgress({ location: v.ProgressLocation.Notification, ...o }, task),
+    progress: showProgress(activity),
     changes: (rows) => views[2].set(rows),
     heading(h) {
       changes.description = h?.description;
@@ -290,6 +346,7 @@ function watchEdits(
   cx: Ctx,
   views: View[],
   busy: () => boolean,
+  runs: () => number,
 ) {
   const edited = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined,
@@ -304,15 +361,18 @@ function watchEdits(
   async function apply() {
     await folders.ready();
     while (edited.size && !busy()) {
-      const paths = [...edited];
+      const all = [...edited];
       edited.clear();
+      const same = await Promise.all(all.map((f) => echo(cx, f)));
+      const paths = all.filter((_, i) => !same[i]);
+      const at = runs();
       invalidate(cx, "project settings changed", (p) =>
         paths.some((f) => SETTINGS.includes(relative(p.root, f))),
       );
       for (const root of await projects())
         if (
           paths.some((f) => inside(root, f)) &&
-          !(await localEdit(cx, root, () => !busy()))
+          !(await localEdit(cx, root, () => !busy() && at === runs()))
         ) {
           // A command started: shown at its end.
           for (const f of paths) edited.add(f);
@@ -581,12 +641,12 @@ const SETTINGS = ["fdm.config.json", "ui5-deploy.yaml"];
 function registerRowCommands(o: {
   ctx: v.ExtensionContext;
   cx: Ctx;
-  busy: { on: boolean };
-  /** After an action that held the lock. */
-  done: () => Promise<void>;
+  activity: Activity;
+  label: (command: string) => string;
+  locked: (command: string, action: () => Promise<unknown>) => Promise<void>;
   fail: (e: unknown) => void;
 }) {
-  const { ctx, cx, busy, done, fail } = o;
+  const { ctx, cx, activity, label, locked, fail } = o;
   type Handler = (r?: Row, selected?: Row[]) => Promise<unknown>;
   const open: Handler = (r) => openLocal(cx, r);
   const locking: Record<string, Handler> = {
@@ -616,29 +676,43 @@ function registerRowCommands(o: {
   for (const [command, action] of Object.entries(all))
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (arg?: Row, sel?: Row[]) => {
-        if (!v.workspace.isTrusted || (busy.on && action !== open)) {
+        if (!v.workspace.isTrusted || (activity.busy && action !== open)) {
           void w.showWarningMessage(
             v.workspace.isTrusted
-              ? "Another FioriOps operation is still running."
+              ? activity.blocked(label(command))
               : "FioriOps needs a trusted workspace.",
           );
           return;
         }
-        const lock = command in locking;
-        if (lock) busy.on = true;
-        try {
-          await action(arg, Array.isArray(sel) ? sel : undefined);
-        } catch (e) {
-          fail(e);
-        } finally {
-          if (lock) {
-            busy.on = false;
-            await done();
-          }
-        }
+        const work = () => action(arg, Array.isArray(sel) ? sel : undefined);
+        if (command in locking) await locked(command, work);
+        else await work().catch(fail);
       }),
     );
   return all;
+}
+/** The title of a contributed command, without "…". */
+const commandLabel = (
+  commands: { command: string; title?: string }[],
+  command: string,
+) => commands.find((c) => c.command === command)?.title?.replace(/…$/, "");
+/** The one status bar item: shown while an operation runs, opens the log. */
+function statusItem(ctx: v.ExtensionContext) {
+  const item = v.window.createStatusBarItem(
+    "fdm.activity",
+    v.StatusBarAlignment.Left,
+  );
+  item.name = "FioriOps activity";
+  item.tooltip = "Show FioriOps Log";
+  item.command = "fdm.logs";
+  ctx.subscriptions.push(item);
+  return (text: string) => {
+    if (!text) return item.hide();
+    // A name from SAP cannot add an icon of its own.
+    item.text = "$(sync~spin) FioriOps: " + text.replaceAll("$(", "$ (");
+    item.accessibilityInformation = { label: "FioriOps: " + text };
+    item.show();
+  };
 }
 export function activate(ctx: v.ExtensionContext) {
   const output = w.createOutputChannel("FioriOps");
@@ -648,7 +722,7 @@ export function activate(ctx: v.ExtensionContext) {
     g = ctx.globalState;
   const profiles = () => g.get<Profile[]>("connections", []);
   const history = () => entries(cx);
-  const busy = { on: false };
+  const activity = new Activity(statusItem(ctx));
   // Comparison documents live here only: never in state, history or the log.
   const cache = new Cache();
   // What each application's latest preview showed, by real path. In memory
@@ -670,6 +744,7 @@ export function activate(ctx: v.ExtensionContext) {
     docs,
     refOf,
     fail: (e) => fail(e),
+    activity,
   });
   const storage = ctx.globalStorageUri.fsPath;
   const cx: Ctx = {
@@ -703,15 +778,36 @@ export function activate(ctx: v.ExtensionContext) {
   void cx.content.purge().catch(() => undefined);
   void dropOldDrafts(storage).catch(() => undefined);
   const refresh = () => cleaned.then(() => showRows(cx, views));
-  const edits = watchEdits(ctx, cx, views, () => busy.on);
+  const edits = watchEdits(
+    ctx,
+    cx,
+    views,
+    () => activity.busy,
+    () => activity.count,
+  );
   const run = dispatch(cx, output, refresh);
   const fail = failure(output);
   const done = async () => {
     await refresh();
     void edits.flush();
   };
-  const rowCommands = registerRowCommands({ ctx, cx, busy, done, fail });
-  for (const { command } of ctx.extension.packageJSON.contributes.commands) {
+  const { commands } = ctx.extension.packageJSON.contributes;
+  const label = (command: string) =>
+    commandLabel(commands, command) ?? "The command";
+  /** Runs a command as the one operation. */
+  const locked = async (command: string, action: () => Promise<unknown>) => {
+    await activity.run(label(command), () => action().catch(fail));
+    await done();
+  };
+  const rowCommands = registerRowCommands({
+    ctx,
+    cx,
+    activity,
+    label,
+    locked,
+    fail,
+  });
+  for (const { command } of commands) {
     if (command in rowCommands) continue;
     // Show Log and History read local state only: they run during an
     // operation, without its lock (and without releasing it).
@@ -720,23 +816,17 @@ export function activate(ctx: v.ExtensionContext) {
       v.commands.registerCommand(command, async (arg?: Row) => {
         if (free && v.workspace.isTrusted)
           return run(command.slice(4)).catch(fail);
-        if (!v.workspace.isTrusted || busy.on) {
+        if (!v.workspace.isTrusted || activity.busy) {
           void w.showWarningMessage(
-            busy.on
-              ? "Another FioriOps operation is still running."
+            activity.busy
+              ? activity.blocked(label(command))
               : "FioriOps needs a trusted workspace.",
           );
           return;
         }
-        busy.on = true;
-        try {
-          await run(command.slice(4), arg?.root ? arg : undefined);
-        } catch (e) {
-          fail(e);
-        } finally {
-          busy.on = false;
-          await done();
-        }
+        await locked(command, () =>
+          run(command.slice(4), arg?.root ? arg : undefined),
+        );
       }),
     );
   }

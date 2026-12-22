@@ -73,6 +73,35 @@ const SKIPPED = ["node_modules", "dist", "coverage", "test", "localService"];
 async function regular(p: string) {
   ensure((await fs.lstat(p)).isFile(), "Expected regular file");
 }
+/** Why one file or folder of webapp/ is not deployed; undefined: it is. */
+function leftOut(
+  rel: string,
+  folder: boolean,
+  excluded: (rel: string) => boolean,
+) {
+  const name = rel.slice(rel.lastIndexOf("/") + 1);
+  if (
+    name.startsWith(".") ||
+    SKIPPED.includes(name) ||
+    /(-dbg\.js|\.map|Component-preload\.js)$/i.test(name)
+  )
+    return "generated" as const;
+  // Project files (package.json, ui5*.yaml) and secret-type files. A
+  // *.config.js module or a nested webapp/manifest.json is deployed.
+  if (projectName(rel) || SECRET.test(name)) return "never" as const;
+  if (excluded(rel) || (folder && excluded(rel + "/")))
+    return "excluded" as const;
+}
+/** Whether snapshot() would take this file of webapp/, from its name alone. */
+export function includedSource(rel: string, exclude: string[]) {
+  safe(rel);
+  const excluded = matcher(exclude),
+    parts = rel.split("/");
+  return parts.every(
+    (_, i) =>
+      !leftOut(parts.slice(0, i + 1).join("/"), i < parts.length - 1, excluded),
+  );
+}
 export async function snapshot(root: string) {
   const files: Files = new Map();
   const config = await loadConfig(root);
@@ -88,20 +117,10 @@ export async function snapshot(root: string) {
       safe(n);
       const st = await fs.lstat(p);
       ensure(!st.isSymbolicLink(), "Linked source file");
-      if (
-        name.startsWith(".") ||
-        SKIPPED.includes(name) ||
-        /(-dbg\.js|\.map|Component-preload\.js)$/i.test(name)
-      )
-        continue;
-      // Project files (package.json, ui5*.yaml) and secret-type files. A
-      // *.config.js module or a nested webapp/manifest.json is deployed.
-      if (projectName(n) || SECRET.test(name)) {
-        left.push(st.isDirectory() ? n + "/" : n);
-        continue;
-      }
-      if (excluded(n) || (st.isDirectory() && excluded(n + "/"))) {
-        skipped.push(st.isDirectory() ? n + "/" : n);
+      const why = leftOut(n, st.isDirectory(), excluded);
+      if (why) {
+        const list = { never: left, excluded: skipped, generated: undefined };
+        list[why]?.push(st.isDirectory() ? n + "/" : n);
         continue;
       }
       if (st.isDirectory()) await walk(p, n + "/");

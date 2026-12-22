@@ -544,7 +544,7 @@ export function onlyRemote(p: Pick<Plan, "conflicts" | "states">) {
   );
 }
 /** Listed under Remote changes, whether they block the deployment or not. */
-const remoteNames = (p: Plan) => [
+export const remoteNames = (p: Plan) => [
   ...(p.full
     ? []
     : p.conflicts.filter(
@@ -886,9 +886,66 @@ export function localChanges(files: Files, base: Index) {
 }
 
 /**
+ * The groups of a comparison on screen for files edited since: a file is
+ * listed once, with the actions that still hold. The preload is left out of
+ * the changes, because only the next preview builds it.
+ */
+export function workingRows(
+  x: Omit<Parameters<typeof planRows>[0], "review" | "stale">,
+  /** Deleted here since the baseline. */
+  deleted: readonly string[],
+) {
+  const { rows, pulls } = planRows({ ...x, review: "", stale: "edited" });
+  const shown = rows.flatMap((r): Row[] => {
+    if (!r.children) return [];
+    if (!r.label.startsWith("Upload ("))
+      return [
+        {
+          ...r,
+          children: r.children.map((f) =>
+            f.icon === "lock" && deleted.includes(f.label)
+              ? { ...f, description: "deleted here, stays on SAP" }
+              : f,
+          ),
+        },
+      ];
+    const children = r.children.filter((f) => f.file !== preloadName);
+    return children.length
+      ? [
+          {
+            ...r,
+            label: LOCAL_GROUP + " (" + children.length + ")",
+            description: "",
+            icon: "edit",
+            children,
+          },
+        ]
+      : [];
+  });
+  return { rows: shown, pulls };
+}
+/** The same rows when the files here cannot be read: nothing may change one. */
+export const readOnlyRows = (rows: Row[]): Row[] =>
+  rows.map((r) => ({
+    ...r,
+    ...(r.context
+      ? {
+          context: r.context.startsWith("file")
+            ? r.context
+                .split(" ")
+                .slice(0, r.context[5] === "o" ? 2 : 1)
+                .join(" ")
+            : undefined,
+        }
+      : {}),
+    ...(r.children ? { children: readOnlyRows(r.children) } : {}),
+  }));
+const LOCAL_GROUP = "Local changes";
+/**
  * Changes to Deploy after a local edit: the files changed since the last
- * deployment, and the conflicts the preview on screen found, if any. SAP was
- * not asked, so the first row offers a preview, never a deployment.
+ * deployment, or the groups of the preview on screen for the files as they
+ * are now. SAP was not asked, so the first row offers a preview, never a
+ * deployment.
  */
 export function localRows(x: {
   root: string;
@@ -898,15 +955,14 @@ export function localRows(x: {
   changes: ReturnType<typeof localChanges>;
   /** A preview was on screen and the local files no longer match it. */
   stale: boolean;
-  conflicts: string[];
+  /** The groups of the preview on screen: workingRows(). */
+  working?: Row[];
   /** Compared with SAP in this session, and nothing is left to deploy. */
   checked: boolean;
   /** An unfinished run is listed above: "no local changes" would mislead. */
   incomplete: boolean;
   /** The preview on screen they are derived from. */
   preview?: string;
-  /** Whether a conflict compares as text. */
-  text: (name: string) => boolean;
   open: (path: string) => unknown;
 }) {
   const { root, changes: ch } = x;
@@ -958,12 +1014,13 @@ export function localRows(x: {
         }
       : {}),
   });
+  if (x.working) return stamp([head, ...x.working], x.preview);
   return stamp(
     [
       ...(n || !x.incomplete ? [head] : []),
       ...group(
         root,
-        "Local changes",
+        LOCAL_GROUP,
         [
           ...ch.modified.map((m) => file(m, "changed", "diff-modified", true)),
           ...ch.added.map((m) => file(m, "new", "diff-added", true)),
@@ -973,25 +1030,6 @@ export function localRows(x: {
         ].sort((a, b) => a.label.localeCompare(b.label)),
         "edit",
         true,
-      ),
-      ...group(
-        root,
-        "Changed on SAP at the preview",
-        x.conflicts.map((m): Row => ({
-          label: m,
-          description: "changed on SAP since your last deployment",
-          icon: "warning",
-          root,
-          file: m,
-          context: m === preloadName ? "file" : "file conflict",
-          ...(x.text(m) ? { command: "fdm.diff" } : {}),
-        })),
-        "warning",
-        true,
-        "",
-        x.conflicts.some((m) => m !== preloadName)
-          ? "conflicts-keep"
-          : undefined,
       ),
     ],
     x.preview,
