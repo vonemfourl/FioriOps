@@ -440,3 +440,122 @@ test("live: a teammate's source arrived through Git: their preload is replaced o
   a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
   a.ok(ed.messages.some((m) => /^Overwrite 1 file that changed/.test(m.text)));
 });
+
+// Spec 024: a pinned retry against SAP.
+const { randomUUID } = require("node:crypto");
+/** A verified first deployment, then a Full cancelled after one file. */
+async function cancelledLive(t) {
+  const x = await setup(t);
+  const { ed, root, seen } = x;
+  await first(ed, root);
+  ed.cancel.after = 2;
+  ed.answers.push("Continue");
+  await ed.run("fdm.full", { label: "", root });
+  ed.cancel.after = undefined;
+  a.equal(history(ed)[0].result, "Cancelled");
+  const note = ed.messages.findLast((m) => m.text.startsWith("Cancelled"));
+  seen.length = ed.asked.length = 0;
+  return { ...x, note, g: ed.ctx.globalState };
+}
+const lastText = (ed) => ed.messages.at(-1).text;
+const GONE =
+  "The connection used by this deployment was removed or now points to another system, client or user. Nothing was sent.";
+const ADOPT = "Use the files on ZAPP as the baseline?";
+
+test("live: a pinned retry whose connection was removed or edited is refused before sign-in", async (t) => {
+  await t.test("removed", async (t) => {
+    const { ed, seen, note, g } = await cancelledLive(t);
+    await g.update("connections", []);
+    await ed.click(note, "Continue Deployment");
+    a.equal(lastText(ed), GONE);
+    a.deepEqual([seen, ed.asked], [[], []]);
+  });
+  await t.test("another client", async (t) => {
+    const { ed, seen, note, g, profile } = await cancelledLive(t);
+    await g.update("connections", [
+      { ...profile, id: randomUUID(), client: "200" },
+    ]);
+    await ed.click(note, "Continue Deployment");
+    a.equal(lastText(ed), GONE);
+    a.deepEqual([seen, ed.asked], [[], []]);
+  });
+  await t.test("completed later", async (t) => {
+    const { ed, root, seen, note } = await cancelledLive(t);
+    ed.answers.push("Continue");
+    await ed.run("fdm.full", { label: "", root });
+    a.equal(history(ed)[0].result, "Verified");
+    seen.length = ed.asked.length = 0;
+    await ed.click(note, "Continue Deployment");
+    a.equal(
+      lastText(ed),
+      "A later deployment of ZAPP on client 100 was completed. Nothing was sent.",
+    );
+    a.deepEqual([seen, ed.asked], [[], []]);
+  });
+  await t.test("only renamed: it continues", async (t) => {
+    const { ed, note, g, profile } = await cancelledLive(t);
+    const id = randomUUID();
+    await ed.ctx.secrets.store(id, "secret");
+    await g.update("connections", [{ ...profile, id, name: "DEV renamed" }]);
+    ed.answers.push(undefined);
+    await ed.click(note, "Continue Deployment");
+    a.deepEqual(
+      ed.asked.map((x) => x.title),
+      [ADOPT],
+    );
+  });
+});
+
+test("live: a pinned retry stops when SAP reports another package for the BSP", async (t) => {
+  const { ed, sap, seen, note } = await cancelledLive(t);
+  sap.pkg = "ZOTHER";
+  await ed.click(note, "Continue Deployment");
+  a.match(
+    lastText(ed),
+    /ZAPP is now in package ZOTHER, not in \$TMP as when the deployment started\. Nothing was uploaded\./,
+  );
+  a.ok(!seen.some((x) => /^PUT|^POST .*cts\/transports$/.test(x)));
+});
+
+test("live: a pinned retry keeps its target when fdm.config.json names another BSP", async (t) => {
+  const { ed, root, note } = await cancelledLive(t);
+  fs.writeFileSync(path.join(root, "fdm.config.json"), '{"bsp":"ZOTHER"}');
+  ed.answers.push(undefined);
+  await ed.click(note, "Continue Deployment");
+  a.deepEqual(
+    ed.asked.map((x) => x.title),
+    [ADOPT],
+  );
+});
+
+test("live transport: a pinned retry whose request was released asks for a request", async (t) => {
+  const { ed, root, sap, seen } = await setup(t, "ZDEMO");
+  ed.cancel.after = 2;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    "$(add) Create new transport request…",
+    "ZAPP: test",
+    "Continue",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  ed.cancel.after = undefined;
+  a.equal(history(ed)[0].result, "Cancelled");
+  const note = ed.messages.findLast((m) => m.text.startsWith("Cancelled"));
+  sap.requests = [];
+  sap.lockedIn = "";
+  seen.length = ed.asked.length = 0;
+  ed.answers.push(undefined);
+  await ed.click(note, "Continue Deployment");
+  a.deepEqual(
+    ed.asked.map((x) => x.title),
+    ["Transport request for ZAPP in ZDEMO"],
+  );
+  a.ok(!seen.some((x) => x.startsWith("PUT")));
+});

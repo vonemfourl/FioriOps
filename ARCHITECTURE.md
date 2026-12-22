@@ -15,6 +15,7 @@ flowchart TD
   Run --> Config["config.ts · ui5deploy.ts (targets from fdm.config.json, ui5-deploy.yaml)"]
   Run --> Build["build.ts (snapshot, UI5 build, preload, digests)"]
   Run --> Flow["flow.ts (mode, review record, rows, texts)"]
+  Run --> Retry["retry.ts (which run a retry continues)"]
   Run --> Core["core.ts (plan, review check, upload check, deploy loop, Simulator)"]
   Core --> Adapter{{RepositoryAdapter}}
   Adapter --> Sim[Simulator, workspace state]
@@ -47,6 +48,7 @@ flowchart TD
 | `diff.ts`, `pull.ts`, `importer.ts`          | Compare with SAP, pull files into the project, import a BSP into a new folder; hostile names refused.                                                                                                                     |
 | `rowcommands.ts`                             | The row commands of Changes to Deploy: compare with SAP, open the local file, pull from SAP. Headless, through `Ui`; open documents are asked through `Ui.document()`.                                                    |
 | `local.ts`                                   | Changes to Deploy after a local edit: the files changed since the last deployment, from local files and the stored baseline. Never asks SAP. Headless, through `Ui`.                                                      |
+| `retry.ts`                                   | Which deployment a Continue Deployment action continues: the open run of a target, the pinned history entry or the user's pick; refuses stale ones. Pure.                                                                 |
 | `importflow.ts`                              | Import a BSP into a new folder, with its baseline and the handoff for another window. Headless, through `Ui`.                                                                                                             |
 | `fresh.ts`                                   | Start Fresh: forgets the remembered target, source, request and BSP of each application and, if asked, the Simulation's BSPs, requests and history. Local state only. Headless, through `Ui`.                             |
 | `connections.ts`                             | Add, edit, reauthenticate, delete and test connections; the read-only diagnostics report. Passwords go to SecretStorage only. Headless, through `Ui`.                                                                     |

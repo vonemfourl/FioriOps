@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Continue Deployment continues its own run.** The button of a cancel notification and the Continue Deployment rows are tied to the run they continue. A run that a later deployment completed or replaced, a run of another application or of a folder that is not open, and a run whose connection was removed or now points to another system, client or user are refused before anything is asked or sent. Retry Interrupted Deployment from the Command Palette asks which run when an application has more than one, and asks nothing after the application when it has none. A plan shown for a target with an unfinished deployment keeps that deployment's Continue Deployment row above it. Tested in the test editor with Simulation and against the loopback SAP mock only.
 - **SAP Connections comes first** in the FioriOps sidebar, then Applications, Changes to Deploy and History. Views you have already moved keep the place VS Code remembers for them.
 - **Compare with SAP on a locally changed file.** The rows under **Changed locally** now have the **Compare with SAP** and **Open File** buttons. The comparison reads only that one file from SAP, from the target and folder of the last deployment, without a preview or a build. Tested against the loopback SAP mock.
 - **Transport deployment is no longer labelled experimental.** The owner reports transport deployments run end to end on an SAP development system (`TEST-RESULTS.md`). The transport request question and the confirmation still advise checking the request in SE09 or SE10, as FioriOps never releases it.

@@ -6,7 +6,14 @@ import { isText, snapshot } from "./build";
 import { Base, key } from "./core";
 import { Ctx, Selection, history } from "./deployment";
 import type { Row } from "./flow";
-import { localChanges, localRows, preloadName, sameFiles } from "./flow";
+import {
+  localChanges,
+  localRows,
+  preloadName,
+  resumeRow,
+  sameFiles,
+} from "./flow";
+import { isOpen } from "./retry";
 
 /**
  * Shows the local changes of `root` in Changes to Deploy, unless another
@@ -33,20 +40,7 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   // A cancelled or interrupted run stays first: Retry continues it with
   // the current files.
   const retry: Row[] =
-    !pv && last && last.result !== "Verified"
-      ? [
-          {
-            label: "Continue Deployment",
-            description:
-              "last deployment " +
-              last.result.toLowerCase() +
-              " · continues with your current files",
-            icon: "debug-continue",
-            command: "fdm.retry",
-            args: [{ label: "", root }],
-          },
-        ]
-      : [];
+    !pv && last && isOpen(last) ? [resumeRow(root, last)] : [];
   const show = (rows: Row[]) => {
     if (!still()) return false;
     ui.changes([...retry, ...rows]);

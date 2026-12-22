@@ -5,7 +5,7 @@
 - The target values of `fdm.config.json` (`bsp`, `package`, `description`, `client`) are proposals. Order of values: what the user types or picks now, the choice remembered for the application, the file, the defaults.
 - A remembered choice wins over the file only while the file still says what it said when the choice was made. The file's values are stored with each remembered selection for that comparison.
 - When the file was changed afterwards and differs from the remembered choice, the row buttons and **Deploy N files** do not reuse the remembered target: a message says so and the dialog asks again, with the file's values proposed. The answer is remembered, so this happens once per change of the file.
-- **Continue Deployment** and **Retry Interrupted Deployment** keep the remembered target in that case: a retry continues the interrupted run on its target.
+- **Continue Deployment** and **Retry Interrupted Deployment** keep the remembered target in that case: a retry continues the interrupted run on its target. Since spec 024 that target is the one recorded in the history entry being continued.
 - Whenever the target of a run differs from the file, the summary and the confirmation name the file's values.
 - No value from the file answers a prompt, chooses the mode or skips a confirmation or a check.
 

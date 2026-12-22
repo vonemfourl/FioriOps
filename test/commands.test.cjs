@@ -342,12 +342,11 @@ test("Use SAP Version as Baseline: only when SAP holds exactly the local files",
 test("Continue Deployment with nothing to continue says so and sends nothing", async () => {
   const { ed, root, st } = await setup();
   const before = st.get(remoteKey);
-  ed.answers.push("Simulation", 0, "$TMP", BSP);
   await ed.run("fdm.retry", { label: "", root });
+  a.equal(ed.asked.length, 0, "nothing is asked");
   a.ok(
     ed.messages.some(
-      (m) =>
-        m.text === "No interrupted or cancelled deployment for this target.",
+      (m) => m.text === "No interrupted or cancelled deployment for freestyle.",
     ),
   );
   a.deepEqual(st.get(remoteKey), before);
@@ -367,7 +366,7 @@ test("Cancel after the first file: it stays, the rest is offered to continue", a
   a.equal(st.get(key(target, root)), undefined, "the baseline stays as it was");
   const rows = ed.rows();
   a.equal(rows[0].label, "Continue Deployment");
-  a.deepEqual(rows[0].args, [{ label: "", root }]);
+  a.deepEqual(rows[0].args, [{ label: "", root, journal: h.id }]);
   a.equal(rows[1].label, "Uploaded (1)");
   a.match(rows[2].label, /^Not uploaded \(\d+\)$/);
   a.ok(ed.messages.some((m) => m.buttons.includes("Continue Deployment")));
@@ -632,7 +631,8 @@ test("an edit after Cancel keeps Continue Deployment first", async () => {
   const rows = ed.rows();
   a.equal(rows[0].label, "Continue Deployment");
   a.equal(rows[0].command, "fdm.retry");
-  a.deepEqual(rows[0].args, [{ label: "", root }]);
+  const { id } = ed.ctx.workspaceState.get("history")[0];
+  a.deepEqual(rows[0].args, [{ label: "", root, journal: id }]);
   a.equal(rows[1].label, "Local files changed");
 });
 
@@ -1026,4 +1026,189 @@ test("pull of all conflicts: a save of the middle file keeps it and the file aft
         m.text.endsWith("It was not overwritten, nor was the file after it."),
     ),
   );
+});
+
+// Spec 024: a Continue Deployment action continues the run it names.
+const NOTHING = " Nothing was sent.";
+/** An editor whose simulated BSPs `bsps` exist in $TMP and hold no file. */
+async function empty(bsps, second = false) {
+  const { ws, root } = workspace();
+  if (second)
+    fs.cpSync(root, path.join(ws, "second"), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+  const ed = editor(ws);
+  const st = ed.ctx.workspaceState;
+  await st.update(
+    "catalog",
+    bsps.map((label) => ({ label, description: label, pkg: "$TMP" })),
+  );
+  for (const bsp of bsps)
+    await st.update("remote" + key({ system: "SIM", client: "000", bsp }), {});
+  const { api } = load(ed);
+  await api.refresh;
+  return { ed, ws, root, st };
+}
+/** A Full to `bsp` cancelled after its first file; its notification. */
+async function cancelled(ed, bsp) {
+  ed.cancel.after = 2;
+  ed.answers.push(0, "Simulation", 0, "$TMP", bsp, "Continue");
+  await ed.run("fdm.full");
+  ed.cancel.after = undefined;
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Cancelled");
+  return ed.messages.findLast((m) => m.text.startsWith("Cancelled"));
+}
+const lastText = (ed) => ed.messages.at(-1).text;
+const titles = (ed) => ed.asked.map((x) => x.title);
+const SIM_CONFIRM = "Run the simulated deployment?";
+
+test("Continue Deployment of a cancelled run on one BSP never continues another", async () => {
+  const { ed } = await empty(["ZA", "ZB"]);
+  const za = await cancelled(ed, "ZA");
+  await cancelled(ed, "ZB");
+  ed.asked.length = ed.messages.length = 0;
+  ed.answers.push(undefined);
+  await ed.click(za, "Continue Deployment");
+  a.deepEqual(titles(ed), [SIM_CONFIRM]);
+  const { detail } = ed.messages.find((m) => m.text === SIM_CONFIRM);
+  a.match(detail, /ZA on simulation/);
+  a.doesNotMatch(detail, /ZB/);
+});
+
+test("an old Continue Deployment of a run completed later asks nothing and sends nothing", async () => {
+  const { ed, root, st } = await empty(["ZA"]);
+  const m1 = await cancelled(ed, "ZA");
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", { label: "", root });
+  a.equal(st.get("history")[0].result, "Verified");
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// x\n");
+  ed.answers.push("Simulation");
+  await ed.run("fdm.preview", { label: "", root });
+  const k = "remote" + key({ system: "SIM", client: "000", bsp: "ZA" });
+  const before = JSON.stringify([st.get(k), st.get("history")]);
+  ed.asked.length = 0;
+  await ed.click(m1, "Continue Deployment");
+  a.deepEqual(titles(ed), []);
+  a.equal(
+    lastText(ed),
+    "A later deployment of ZA on simulation was completed." + NOTHING,
+  );
+  a.equal(JSON.stringify([st.get(k), st.get("history")]), before);
+  // The refusal voids nothing: the preview on screen still deploys.
+  ed.answers.push("Continue");
+  const row = deployRow(ed);
+  await ed.run(row.command, ...row.args);
+  a.ok(!ed.messages.some((m) => m.text === STALE));
+  a.equal(st.get("history").length, 3);
+  a.equal(st.get("history")[0].result, "Verified");
+});
+
+test("an old Continue Deployment of a run replaced by a later cancel offers the latest", async () => {
+  const { ed, root, st } = await empty(["ZA"]);
+  const m1 = await cancelled(ed, "ZA");
+  ed.cancel.after = 2;
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", { label: "", root });
+  ed.cancel.after = undefined;
+  a.equal(st.get("history").length, 2);
+  a.equal(st.get("history")[0].result, "Cancelled");
+  ed.asked.length = 0;
+  await ed.click(m1, "Continue Deployment");
+  a.deepEqual(titles(ed), []);
+  const m = ed.messages.at(-1);
+  a.equal(
+    m.text,
+    "A later deployment of ZA on simulation is the one to continue." + NOTHING,
+  );
+  ed.answers.push(undefined);
+  await ed.click(m, "Continue Latest Deployment");
+  a.deepEqual(titles(ed), [SIM_CONFIRM]);
+});
+
+test("Retry from the Command Palette asks which of two runs, and nothing else", async () => {
+  const { ed } = await empty(["ZA", "ZB"]);
+  await cancelled(ed, "ZA");
+  await cancelled(ed, "ZB");
+  ed.asked.length = 0;
+  let offered;
+  ed.answers.push(
+    0,
+    (items) => {
+      offered = items.map((x) => x.label);
+      return "ZA";
+    },
+    undefined,
+  );
+  await ed.run("fdm.retry");
+  a.deepEqual(titles(ed), [
+    "Choose the application",
+    "Continue which deployment of freestyle?",
+    SIM_CONFIRM,
+  ]);
+  a.deepEqual(offered, ["ZB", "ZA"], "newest first");
+  a.match(
+    ed.messages.findLast((m) => m.text === SIM_CONFIRM).detail,
+    /ZA on simulation/,
+  );
+});
+
+test("a Continue Deployment row of another application or of a closed folder is refused", async () => {
+  const { ed, ws, root, st } = await empty(["ZA"], true);
+  await cancelled(ed, "ZA");
+  const { id, root: ran } = st.get("history")[0];
+  const other = ran === root ? path.join(ws, "second") : root;
+  ed.asked.length = 0;
+  await ed.run("fdm.retry", { label: "", root: other, journal: id });
+  a.equal(
+    lastText(ed),
+    "This deployment belongs to another application." + NOTHING,
+  );
+  const gone = path.join(ws, "gone");
+  await ed.run("fdm.retry", { label: "", root: gone, journal: id });
+  a.equal(
+    lastText(ed),
+    "This deployment belongs to a folder that is not open in this workspace." +
+      NOTHING,
+  );
+  a.deepEqual(titles(ed), []);
+});
+
+test("a dismissed Continue Deployment keeps its pinned row first", async () => {
+  const { ed, root, st } = await empty(["ZA"]);
+  const m = await cancelled(ed, "ZA");
+  ed.answers.push(undefined);
+  await ed.click(m, "Continue Deployment");
+  const [first, second] = ed.rows();
+  a.equal(first.label, "Continue Deployment");
+  a.equal(first.command, "fdm.retry");
+  a.deepEqual(first.args, [
+    { label: "", root, journal: st.get("history")[0].id },
+  ]);
+  a.equal(second.label, "Incremental");
+});
+
+test("a preview of a target with an unfinished deployment keeps Continue Deployment first", async () => {
+  const { ed, root, st } = await empty(["ZA"]);
+  await cancelled(ed, "ZA");
+  ed.answers.push("Simulation");
+  await ed.run("fdm.preview", { label: "", root });
+  const [first, second] = ed.rows();
+  a.equal(first.label, "Continue Deployment");
+  a.equal(
+    first.description,
+    "last deployment cancelled · continues with your current files",
+  );
+  a.equal(first.args[0].journal, st.get("history")[0].id);
+  a.equal(second.label, "Deploy 2 files to Simulation");
+});
+
+test("a journal without root is a palette Retry", async () => {
+  const { ed, st } = await empty(["ZA"]);
+  await cancelled(ed, "ZA");
+  ed.asked.length = 0;
+  ed.answers.push(0, undefined);
+  await ed.run("fdm.retry", { label: "", journal: st.get("history")[0].id });
+  a.deepEqual(titles(ed), ["Choose the application", SIM_CONFIRM]);
 });

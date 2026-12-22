@@ -22,6 +22,8 @@ export type Row = {
   file?: string;
   /** Deploy buttons of a preview: the review they deploy. */
   review?: string;
+  /** Continue Deployment: the history entry (Entry.id) it continues. */
+  journal?: string;
   children?: Row[];
   expanded?: boolean;
 };
@@ -558,15 +560,14 @@ export function cancelRows(
   completed: string[],
   left: string[],
   live: boolean,
+  journal: string,
 ): Row[] {
   return [
-    {
-      label: "Continue Deployment",
-      description: plural(left.length, "file") + " not uploaded yet · " + where,
-      icon: "debug-continue",
-      command: "fdm.retry",
-      args: [{ label: "", root }],
-    },
+    continueRow(
+      root,
+      journal,
+      plural(left.length, "file") + " not uploaded yet · " + where,
+    ),
     ...group(
       root,
       "Uploaded",
@@ -588,6 +589,28 @@ export function cancelRows(
     ),
   ];
 }
+
+/** The one builder of a Continue Deployment row. */
+export const continueRow = (
+  root: string,
+  journal: string,
+  description: string,
+): Row => ({
+  label: "Continue Deployment",
+  description,
+  icon: "debug-continue",
+  command: "fdm.retry",
+  args: [{ label: "", root, journal }],
+});
+/** Continue Deployment for the open run of a plan or a local edit. */
+export const resumeRow = (root: string, e: { id: string; result: string }) =>
+  continueRow(
+    root,
+    e.id,
+    "last deployment " +
+      e.result.toLowerCase() +
+      " · continues with your current files",
+  );
 
 /** What changed in webapp/ since a baseline, read locally: no build, no SAP. */
 export function localChanges(files: Files, base: Index) {

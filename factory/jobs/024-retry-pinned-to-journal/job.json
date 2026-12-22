@@ -1,0 +1,1 @@
+{"id":"024-retry-pinned-to-journal","spec":"specs/024-retry-pinned-to-journal/spec.md","stage":"review","round":1,"risk":"medium","surfaces":["code","ui"],"reviewers":["code","ux"],"branch":"0.3.7","base":"main"}

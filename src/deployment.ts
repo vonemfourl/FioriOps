@@ -3,7 +3,15 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { prepare, ensure, hash, Files, Cancelled } from "./build";
+import { prepare, ensure, hash, Files, Cancelled, Shown } from "./build";
+import {
+  NOT_OPEN,
+  movedText,
+  openFor,
+  openRuns,
+  resolvePin,
+  runItem,
+} from "./retry";
 import {
   CONFIG_FILE,
   DEPLOY_FILE,
@@ -55,6 +63,7 @@ import {
   plural,
   preloadName,
   recentPackages,
+  resumeRow,
   reviewOf,
   unfitReport,
 } from "./flow";
@@ -98,6 +107,10 @@ export type Entry = Journal & {
   planned: string[];
   /** Conflicts the user confirmed to overwrite, as SAP held them then. */
   overwrites?: Overwrites;
+  /** Connection id of the run, "" in Simulation. Absent up to 0.3.6. */
+  profile?: string;
+  /** Real path of the root. Absent up to 0.3.6. */
+  canon?: string;
 };
 /** What the user picked for an application, reused by the row buttons. */
 export type Selection = {
@@ -565,6 +578,7 @@ type PlanIn = Pick<
   | "k"
   | "live"
   | "op"
+  | "pin"
   | "pkg"
   | "remote"
   | "reuse"
@@ -576,7 +590,7 @@ type PlanIn = Pick<
 /** What choosing the mode reads. */
 type ModeIn = Pick<
   Before,
-  "bsp" | "c" | "fresh" | "k" | "op" | "reuse" | "root" | "source" | "target"
+  "bsp" | "c" | "fresh" | "k" | "op" | "pin" | "reuse" | "source"
 >;
 /** What the size check reads. */
 type FitIn = Pick<
@@ -590,6 +604,7 @@ type ShowIn = Pick<
   | "bsp"
   | "bundle"
   | "c"
+  | "canon"
   | "config"
   | "direct"
   | "fresh"
@@ -606,6 +621,7 @@ type ShowIn = Pick<
   | "root"
   | "sim"
   | "source"
+  | "target"
 >;
 /** What the end of a preview reads. */
 type PreviewIn = Pick<
@@ -696,7 +712,15 @@ type WriterIn = Pick<
 /** What the journal of a deployment reads. */
 type JournalIn = Pick<
   Displayed,
-  "mode" | "overwrites" | "p" | "remoteIndex" | "root" | "source" | "target"
+  | "canon"
+  | "live"
+  | "mode"
+  | "overwrites"
+  | "p"
+  | "remoteIndex"
+  | "root"
+  | "source"
+  | "target"
 >;
 /** What running and recording a deployment reads. */
 type RecordIn = Pick<
@@ -745,6 +769,51 @@ export function forgetPreview(c: Ctx, canon: string) {
   c.reviews.delete(canon);
   c.built?.delete(canon);
 }
+/** The run a retry continues: the pinned one, or the one the user picks. Undefined: refused, told. */
+async function pinRun(
+  c: Ctx,
+  arg: Row | undefined,
+  root: string,
+  canon: string,
+) {
+  const { ui } = c;
+  const entries = history(c),
+    profiles = c.profiles();
+  let id = arg?.journal;
+  if (!id) {
+    const open = openRuns(entries, root, canon);
+    if (!open.length) {
+      ui.notify(
+        "warn",
+        "No interrupted or cancelled deployment for " + appName(root) + ".",
+      );
+      return undefined;
+    }
+    id =
+      open.length === 1
+        ? open[0].id
+        : required(
+            await ui.quickPick(
+              open.map((e) => runItem(e, profiles)),
+              {
+                title: "Continue which deployment of " + appName(root) + "?",
+                ignoreFocusOut: true,
+              },
+            ),
+          ).id;
+  }
+  const pin = resolvePin(entries, id, root, canon, profiles);
+  if ("refused" in pin) {
+    const later = pin.later && {
+      label: "Continue Latest Deployment",
+      command: "fdm.retry",
+      arg: { label: "", root, journal: pin.later.id },
+    };
+    ui.notify("warn", pin.refused, ...(later ? [later] : []));
+    return undefined;
+  }
+  return { entry: pin.entry, profile: pin.profile?.id ?? "" };
+}
 /**
  * One command on one application: the target, the plan, then either the
  * preview or the deployment. Every stage below reads what the stages
@@ -753,16 +822,17 @@ export function forgetPreview(c: Ctx, canon: string) {
  */
 export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   const { ui, reviews } = c;
-  // Whatever this run shows, the rows of an earlier preview no longer apply.
-  c.planned = undefined;
   const roots = await c.roots();
   if (!roots.length) {
     ui.notify("warn", "Open a local project with webapp/manifest.json.");
     return;
   }
   // A Deploy button of a preview deploys that plan or nothing.
-  if (arg?.review && !roots.includes(arg.root ?? "")) {
-    ui.notify("warn", STALE_PLAN);
+  if (
+    (arg?.review || (op === "retry" && arg?.journal)) &&
+    !roots.includes(arg.root ?? "")
+  ) {
+    ui.notify("warn", arg.review ? STALE_PLAN : NOT_OPEN);
     return;
   }
   const root =
@@ -773,6 +843,10 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   const tx: Tx = { made: "", seen: {} };
   const canon = await c.canonical(root);
   const review = arg?.review ? reviews.get(canon) : undefined;
+  const pin = op === "retry" ? await pinRun(c, arg, root, canon) : undefined;
+  if (op === "retry" && !pin) return;
+  // Whatever this run shows, the rows of an earlier preview no longer apply.
+  c.planned = undefined;
   // Any other run of the application makes its last preview's buttons void.
   if (!arg?.review) forgetPreview(c, canon);
   const refuse = (what: string) => {
@@ -798,7 +872,7 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     });
   };
   if (arg?.review && review?.id !== arg.review) return refuse("preview");
-  const r = await remembered(c, op, arg, root);
+  const r = await remembered(c, op, arg, root, pin);
   if (review && !r.reuse) return refuse("target");
   const sys = await chooseSystem(c, root, r);
   const app = await chooseApp(
@@ -809,6 +883,8 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     sys.live,
     sys.source,
   );
+  const moved = pin && movedText(pin.entry, app.bsp, app.pkg);
+  if (moved) throw new Shown(moved);
   const keys = await targetKeys(c, canon, root, app.bsp, app.target, sys.live);
   const pl = await planStage(
     { c, tx, op, root, canon, ...r, ...sys, ...app, ...keys },
@@ -862,6 +938,7 @@ async function remembered(
   op: DeployOp,
   arg: Row | undefined,
   root: string,
+  pin?: { entry: Entry; profile: string },
 ) {
   const { state, g } = c;
   // Read before any SAP request, so an invalid file stops the run here.
@@ -888,7 +965,24 @@ async function remembered(
   const expected = expects(systems, config.client, detected);
   // Row buttons and "Deploy" after a preview reuse the last choices for this
   // application; the confirmation dialog still shows all of them.
-  const saved = arg?.root ? state.get<Selection>("sel" + root) : undefined;
+  const sel = state.get<Selection>("sel" + root);
+  // A retry continues the target of its run; only the description and the
+  // file values last seen may come from sel<root>, for the same BSP.
+  const same =
+    sel?.bsp === pin?.entry.target.bsp && sel?.profile === pin?.profile;
+  const saved: Selection | undefined = pin
+    ? {
+        profile: pin.profile,
+        pkg: pin.entry.target.pkg,
+        bsp: pin.entry.target.bsp,
+        description: (same && sel?.description) || "",
+        request: pin.entry.target.request || undefined,
+        source: pin.entry.source ?? "webapp",
+        seen: same ? sel?.seen : undefined,
+      }
+    : arg?.root
+      ? sel
+      : undefined;
   // Not when fdm.config.json has since been changed to name another target:
   // then the dialog asks again and the prompts show both values. A retry
   // keeps the target of the run it continues; the summary names the file's.
@@ -915,6 +1009,7 @@ async function remembered(
   // preview, keeps it without asking for the system again.
   const ask = reuse?.profile === "" && op !== "retry" && !arg?.review;
   return {
+    pin,
     ask,
     config,
     deployFile,
@@ -1375,23 +1470,14 @@ async function modeOf(
   base: Base | undefined,
 ) {
   const { ui, state } = x.c;
-  const { op, root, reuse, source, bsp, fresh, target, k } = x;
+  const { op, reuse, source, bsp, fresh, k, pin } = x;
   // A retry continues the interrupted or cancelled run, so its source is the
   // reference. Without a baseline it compares directly with SAP, so files
   // that run already uploaded are skipped and none of them is a conflict.
   let planned = state.get<Source>("src" + k);
   let last: Entry | undefined;
-  if (op === "retry") {
-    last = history(x.c).find(
-      (h) => h.root === root && key(h.target) === key(target),
-    );
-    if (!last || last.result === "Verified") {
-      ui.notify(
-        "warn",
-        "No interrupted or cancelled deployment for this target.",
-      );
-      return undefined;
-    }
+  if (pin) {
+    last = pin.entry;
     planned = last.source;
   }
   const pickMode = async () => {
@@ -1503,7 +1589,8 @@ function showPlan(x: ShowIn) {
     sim: sim ? { index: remote, bodies } : undefined,
     folder,
   });
-  ui.changes(rows);
+  const open = openFor(history(x.c), root, x.canon, x.target);
+  ui.changes(open ? [resumeRow(root, open), ...rows] : rows);
   const summary = planSummary({
     mode,
     where,
@@ -1783,6 +1870,8 @@ async function newJournal(x: JournalIn) {
     uncertain: [],
     failed: [],
     result: "In progress",
+    profile: x.live?.p.id ?? "",
+    canon: x.canon,
   };
   return j;
 }
@@ -1970,7 +2059,7 @@ function stopped(x: StoppedIn, j: Entry, where: string) {
   const left = p.upload.filter((n) => !j.completed.includes(n));
   counts.set(root, left.length);
   replace(x.c, undefined);
-  ui.changes(cancelRows(root, where, j.completed, left, Boolean(live)));
+  ui.changes(cancelRows(root, where, j.completed, left, Boolean(live), j.id));
   const text = cancelText(
     j.completed.length,
     p.upload.length,
@@ -1984,7 +2073,7 @@ function stopped(x: StoppedIn, j: Entry, where: string) {
     {
       label: "Continue Deployment",
       command: "fdm.retry",
-      arg: { label: "", root },
+      arg: { label: "", root, journal: j.id },
     },
     { label: "Show Changes", command: "fdm2.focus" },
   );

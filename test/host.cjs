@@ -124,7 +124,7 @@ async function exercise(api) {
   await exec("preview", 0, 0, 0, 0, 0);
   await exec("deploy", 0, 0, 0, 0, 0, "Preview");
   await exec("reconcile", 0, 0, 0, 0, 0, "Continue");
-  await exec("retry", 0, 0, 0, 0, 0);
+  await exec("retry", 0);
   // Build files for the same target: the preview lists the built files and
   // nothing is deployed.
   await exec("preview", 0, 0, 1, 0, 0);

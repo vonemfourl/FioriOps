@@ -266,20 +266,37 @@ test("cancelRows: Continue first, uploaded and remaining files grouped", () => {
     ["a.js"],
     ["b.js", "c.js"],
     true,
+    "j1",
   );
   a.equal(rows[0].label, "Continue Deployment");
   a.equal(rows[0].description, "2 files not uploaded yet · ZAPP on DEV");
-  a.deepEqual(rows[0].args, [{ label: "", root: "/r" }]);
+  a.deepEqual(rows[0].args, [{ label: "", root: "/r", journal: "j1" }]);
   a.equal(rows[1].label, "Uploaded (1)");
   a.equal(rows[1].children[0].description, "stays on SAP");
   a.equal(rows[2].label, "Not uploaded (2)");
-  const sim = f.cancelRows("/r", "w", [], ["b.js"], false);
+  const sim = f.cancelRows("/r", "w", [], ["b.js"], false, "j1");
   a.equal(sim.length, 2);
   a.equal(sim[1].label, "Not uploaded (1)");
   a.equal(
-    f.cancelRows("/r", "w", ["a"], [], false)[1].children[0].description,
+    f.cancelRows("/r", "w", ["a"], [], false, "j1")[1].children[0].description,
     "stays on simulated SAP",
   );
+});
+
+test("continueRow and resumeRow: a retry pinned to its run", () => {
+  a.deepEqual(f.continueRow("/r", "j1", "why"), {
+    label: "Continue Deployment",
+    description: "why",
+    icon: "debug-continue",
+    command: "fdm.retry",
+    args: [{ label: "", root: "/r", journal: "j1" }],
+  });
+  const r = f.resumeRow("/r", { id: "j2", result: "Cancelled" });
+  a.equal(
+    r.description,
+    "last deployment cancelled · continues with your current files",
+  );
+  a.equal(r.args[0].journal, "j2");
 });
 
 test("small helpers", () => {
