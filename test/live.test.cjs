@@ -407,20 +407,26 @@ test("live: a preload changed on SAP alone still blocks Incremental, also after 
   const { ed, root, sap } = await setup(t);
   await first(ed, root);
   sap.external("Component-preload.js", Buffer.from("// their preload\n"));
-  sap.external("extra.js", Buffer.from("// only on SAP\n"));
+  sap.external("extra.png", Buffer.from("only on SAP"));
   await ed.run("fdm.preview", { label: "", root });
   const row = ed
     .rows()
     .flatMap((r) => r.children ?? [])
-    .find((r) => r.label === "extra.js");
+    .find((r) => r.label === "extra.png");
   ed.answers.push("Continue");
   await ed.run("fdm.pullFile", row);
-  a.ok(fs.existsSync(webapp(root, "extra.js")));
+  a.ok(fs.existsSync(webapp(root, "extra.png")));
   ed.messages.length = 0;
   sap.log.length = 0;
   await ed.run("fdm.incremental", { label: "", root });
   a.deepEqual(sap.log, []);
-  a.ok(ed.messages.some((m) => /1 file changed on SAP/.test(m.text)));
+  a.ok(
+    ed.messages.some((m) =>
+      /^Component-preload\.js changed on SAP\. Compare it, then deploy Full/.test(
+        m.text,
+      ),
+    ),
+  );
 });
 
 test("live: a cancelled Full that overwrites conflicts can be continued; a newer change on SAP blocks", async (t) => {
@@ -1439,25 +1445,78 @@ test("live: Use SAP Version as Baseline remembers the BSP of the folder", async 
   a.deepEqual(writes(seen), []);
 });
 
-test("live: a teammate added only a module: after pulling it the view still shows their preload as a conflict, as the next run does", async (t) => {
-  const { ed, root, sap } = await setup(t);
+/** A teammate deployed `added` and their preload; previewed. */
+async function theyAdded(t, added) {
+  const x = await setup(t);
+  const { ed, root, sap } = x;
   await first(ed, root);
-  sap.external(NEW, Buffer.from(MODULE));
+  for (const n of added) sap.external(n, Buffer.from(MODULE));
   sap.external("Component-preload.js", Buffer.from("// their preload\n"));
   await ed.run("fdm.preview", { label: "", root });
-  a.ok(conflictRow(ed, "Component-preload.js"));
+  x.pull = async (n) => {
+    const row = ed
+      .rows()
+      .find((r) => /^Remote changes/.test(r.label))
+      ?.children.find((r) => r.label === n);
+    a.ok(row, n + " is listed under Remote changes");
+    ed.answers.push("Continue");
+    await ed.run("fdm.pullFile", row);
+    a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  };
+  x.blocked = async (re) => {
+    sap.log.length = ed.messages.length = 0;
+    await ed.run("fdm.incremental", { label: "", root });
+    a.deepEqual(puts(sap), []);
+    a.ok(says(ed, re), JSON.stringify(ed.messages));
+  };
+  return x;
+}
+const PRELOAD = "Component-preload.js";
+test("live: a teammate added only a module: after pulling it, Deploy Changed Files uploads your change and the preload built with both", async (t) => {
+  const { ed, root, sap, pull, blocked } = await theyAdded(t, [NEW]);
+  a.ok(conflictRow(ed, PRELOAD));
+  await blocked(/Pull 1 new file under Remote changes, then preview again/);
+  await ed.run("fdm.preview", { label: "", root });
+  await pull(NEW);
+  a.ok(!conflictRow(ed, PRELOAD), "settled in the view as well");
+  fs.appendFileSync(webapp(root, "Component.js"), "// mine\n");
+  sap.log.length = ed.messages.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.match(
+    ed.messages[0].text + ed.messages[0].detail,
+    /Component-preload\.js/,
+    "the replaced preload is named",
+  );
+  a.deepEqual(puts(sap).sort(), ["PUT " + PRELOAD, "PUT Component.js"]);
+  a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
+  a.equal(sap.files.get(NEW).bytes.toString(), MODULE);
+});
+test("live: of two added modules, one that is not pulled keeps the preload a conflict", async (t) => {
+  const other = NEW.replace(/(\.controller)?\.js$/, "Two$1.js");
+  const { ed, root, pull, blocked } = await theyAdded(t, [NEW, other]);
+  await pull(NEW);
+  a.ok(conflictRow(ed, PRELOAD), "one is missing");
+  await blocked(/./);
+  await ed.run("fdm.preview", { label: "", root });
   const row = ed
     .rows()
-    .find((r) => /^Remote changes/.test(r.label))
-    ?.children.find((r) => r.label === NEW);
-  a.ok(row, "listed under Remote changes");
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.label === other);
   ed.answers.push("Continue");
   await ed.run("fdm.pullFile", row);
-  a.ok(conflictRow(ed, "Component-preload.js"), "not shown as an upload");
-  sap.log.length = ed.messages.length = 0;
-  await ed.run("fdm.incremental", { label: "", root });
-  a.deepEqual(puts(sap), []);
-  a.ok(says(ed, /deploy Full to replace it/), JSON.stringify(ed.messages));
+  a.ok(!conflictRow(ed, PRELOAD));
+});
+test("live: a pulled image does not unlock a teammate's preload; nor does a preload that changed again", async (t) => {
+  const x = await theyAdded(t, ["logo.png"]);
+  await x.pull("logo.png");
+  a.ok(conflictRow(x.ed, PRELOAD));
+  await x.blocked(/deploy Full to replace it/);
+  const y = await theyAdded(t, [NEW]);
+  await y.pull(NEW);
+  y.sap.external(PRELOAD, Buffer.from("// their next preload\n"));
+  await y.blocked(/deploy Full to replace it/);
 });
 
 test("live: a teammate's file that arrives during the upload is reported; the run stays Verified", async (t) => {

@@ -102,6 +102,7 @@ export function restorePlan(
     remoteChanged: [],
     replaced: [],
     unbundled: [],
+    lacking: [],
   };
   const upload = [...files.keys()].sort(
     (a, b) =>

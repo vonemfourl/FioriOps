@@ -315,10 +315,20 @@ function nextRow(
         ? onlyPreload(p)
           ? {
               label: "Component-preload.js changed on SAP",
-              description: "pull new files first, then click to deploy Full",
-              icon: "warning",
-              command: "fdm.full",
-              args: [{ label: "", root }],
+              ...(p.lacking.length
+                ? {
+                    description:
+                      "pull " +
+                      plural(p.lacking.length, "new file") +
+                      " under Remote changes first",
+                    icon: "warning",
+                  }
+                : {
+                    description: "click to deploy Full and replace it",
+                    icon: "warning",
+                    command: "fdm.full",
+                    args: [{ label: "", root }],
+                  }),
             }
           : {
               label: plural(p.conflicts.length, "file") + " changed on SAP",
@@ -566,8 +576,14 @@ export function onlyRemote(p: Pick<Plan, "conflicts" | "states">) {
 /** The preload is the one conflict: nothing below it can settle that. */
 export const onlyPreload = (p: Pick<Plan, "conflicts">) =>
   p.conflicts.length === 1 && p.conflicts[0] === preloadName;
-export const PRELOAD_ONLY =
-  " changed on SAP: Component-preload.js. Pull new files of others first, then deploy Full to replace it.";
+/** What to do when it is: new modules of others are pulled, else Full. */
+export const preloadOnly = ({ lacking }: Pick<Plan, "lacking">) =>
+  "Component-preload.js changed on SAP. " +
+  (lacking.length
+    ? "Pull " +
+      plural(lacking.length, "new file") +
+      " under Remote changes, then preview again."
+    : "Compare it, then deploy Full to replace it.");
 /** Conflicts and remote changes, counted as the rows group them. */
 export const openCounts = (p: Plan) => {
   const remote = remoteNames(p).length;
@@ -874,7 +890,7 @@ export function unbundledNote({ unbundled }: Pick<Plan, "unbundled">) {
 }
 /** Why a blocked run uploads nothing; files confirmed to overwrite first. */
 export function blockedText(
-  p: Pick<Plan, "conflicts" | "needsFull" | "states" | "unbundled">,
+  p: Pick<Plan, "conflicts" | "needsFull" | "states" | "unbundled" | "lacking">,
   approved: readonly string[],
   bsp: string,
 ) {
@@ -902,7 +918,7 @@ export function blockedText(
     );
   return all && !p.needsFull
     ? onlyPreload(p)
-      ? plural(all, "file") + PRELOAD_ONLY + " Nothing was uploaded."
+      ? preloadOnly(p) + " Nothing was uploaded."
       : plural(all, "file") + since + next + (all === 1 ? "it." : "them.")
     : "Nothing was uploaded: " +
         bsp +

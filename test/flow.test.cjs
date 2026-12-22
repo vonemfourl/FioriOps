@@ -362,7 +362,7 @@ test("recent packages: eight kept, the newest first, the ninth dropped", () => {
 test("blockedText: confirmed files, other conflicts, no record", () => {
   const text = (conflicts, approved, needsFull = false) =>
     f.blockedText(
-      { conflicts, needsFull, unbundled: [], states: new Map() },
+      { conflicts, needsFull, unbundled: [], lacking: [], states: new Map() },
       approved,
       "ZAPP",
     );
@@ -569,6 +569,7 @@ test("blockedText: remote changes are not called conflicts with your own", () =>
     conflicts: ["a.js", "Component-preload.js"],
     needsFull: false,
     unbundled: [],
+    lacking: [],
     states: new Map([["a.js", { state, kind: "modify" }]]),
   });
   a.match(f.blockedText(p("remote"), [], "Z"), /changed on SAP, not here/);

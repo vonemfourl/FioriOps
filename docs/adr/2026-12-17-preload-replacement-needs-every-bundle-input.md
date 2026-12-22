@@ -2,6 +2,8 @@
 
 Date: 2026-12-17. Tested with SAP service mocks and the real UI5 build only.
 
+Amended by `2026-12-22-pulling-the-added-modules-settles-the-preload.md`: pulling the modules a teammate added is enough.
+
 ## Decision
 
 - Before Incremental replaces a `Component-preload.js` that changed on SAP, it looks for modules that are on SAP but not in the project and that are new or changed there since the last deployment. If there is one, the preload stays a conflict and the modules are listed with it.

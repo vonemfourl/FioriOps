@@ -2,10 +2,11 @@
 
 ## Unreleased
 
+- When a teammate only added modules, pulling them all is enough: **Deploy Changed Files** then uploads your changes and a preload built with both. Before, it needed a Full deployment.
 - History names the system and marks restores. **Start Fresh** also forgets the target of **Deploy Changed Files**. Looking up a BSP can be cancelled.
 - **Test SAP Connection** says whether it worked. Sign-in and certificate errors say what to do and open the connections.
 - **Preview Deployment** and **Deploy All Files (Full)** from a title or the Command Palette use the remembered target when one application is open. **Deploy…** is the way to another one.
-- Messages about conflicts lead to the changes or to Full for this application. When only `Component-preload.js` changed on SAP, they say that Full is the way.
+- Messages about conflicts lead to the changes or to Full for this application. When only `Component-preload.js` changed on SAP, they say whether to pull new files or to deploy Full.
 - A deployment that stops before its first upload because SAP changed names the file and leaves nothing to continue.
 - After an interrupted deployment, Changes to Deploy lists what is on SAP and what is left, and the message has a **Continue Deployment** button. The command **Retry Interrupted Deployment** has that name now, too.
 - Every question that overwrites a file changed on SAP names or counts it, also after **Keep Local Version** and when a run is continued. Its first button is **Review Conflicts** or **Compare**. **Keep Local Version** asks for one file too.

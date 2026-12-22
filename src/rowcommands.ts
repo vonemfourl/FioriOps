@@ -299,11 +299,18 @@ function detail(from: string, items: Pulled[], left: number, many: boolean) {
   );
 }
 /**
- * Whether these files settle the last conflicting source, so that only the
- * generated preload is left: recorded in the baseline. Modules the project
- * lacks do not count; plan() finds them again while they are missing.
+ * Whether these files settle the last conflicting source, or are the last
+ * modules the project lacked, so that only the generated preload is left:
+ * recorded in the baseline. While a module is missing, plan() finds it again.
  */
 function settles(pv: Preview, done: readonly string[]) {
+  const { lacking } = pv.plan;
+  if (
+    lacking.length &&
+    lacking.every((n) => done.includes(n)) &&
+    pv.conflicts.every((n) => n === preload || done.includes(n))
+  )
+    return pv.conflicts.includes(preload);
   const all = pv.conflicts.filter((n) => !pv.plan.unbundled.includes(n));
   const open = all.filter((n) => !done.includes(n));
   return all.length > 1 && open.length === 1 && open[0] === preload;
@@ -386,11 +393,13 @@ function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
     if (!pv.plan.unchanged.includes(i.name)) pv.plan.unchanged.push(i.name);
   }
   const drop = (list: string[]) => list.filter((x) => !done.has(x));
-  // A preload that was the only conflict stays one: plan() refuses it too.
-  const several = pv.conflicts.length > 1;
+  // A preload that was the only conflict stays one, unless the last module
+  // the project lacked was pulled: plan() decides the same.
+  const several = pv.conflicts.length > 1 || settles(pv, written);
   pv.conflicts = drop(pv.conflicts);
   pv.kept = drop(pv.kept);
   pv.plan.remoteChanged = drop(pv.plan.remoteChanged);
+  pv.plan.lacking = drop(pv.plan.lacking);
   pv.plan.conflicts = drop(pv.plan.conflicts);
   pv.plan.deleted = drop(pv.plan.deleted);
   pv.plan.upload = drop(pv.plan.upload);

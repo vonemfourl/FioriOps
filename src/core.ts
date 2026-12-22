@@ -107,22 +107,25 @@ function settlePreload(x: {
   // be in SAP's preload, and would be missing in the one built here: then the
   // preload stays a conflict, with that module. It is listed beside other
   // conflicting sources too, so that pulling them all is enough.
-  const replaced: string[] = [],
-    unbundled: string[] = [];
-  if (replaceable || (theirPreload && conflicts.length > 1)) {
-    const kept = new Map(Object.entries(base?.kept ?? {}));
-    for (const [n, h] of current)
-      if (
+  const kept = new Map(Object.entries(base?.kept ?? {}));
+  const lacking = [...current]
+    .filter(
+      ([n, h]) =>
         !files.has(n) &&
         !conflicts.includes(n) &&
         x.inBundle(n) &&
-        h !== (old.get(n) ?? kept.get(n))
-      )
-        unbundled.push(n);
-    if (unbundled.length) conflicts.push(...unbundled.sort());
+        h !== (old.get(n) ?? kept.get(n)),
+    )
+    .map(([n]) => n)
+    .sort();
+  const replaced: string[] = [],
+    unbundled: string[] = [];
+  if (replaceable || (theirPreload && conflicts.length > 1)) {
+    unbundled.push(...lacking);
+    if (unbundled.length) conflicts.push(...unbundled);
     else if (replaceable) replaced.push(conflicts.pop()!);
   }
-  return { replaced, unbundled };
+  return { replaced, unbundled, lacking };
 }
 export function plan(
   files: Files,
@@ -207,7 +210,7 @@ export function plan(
         : deleted
       ).push(n);
   check(files.has(preload), "Missing preload");
-  const { replaced, unbundled } = settlePreload({
+  const { replaced, unbundled, lacking } = settlePreload({
     files,
     index,
     old,
@@ -243,6 +246,8 @@ export function plan(
       noCommon: !common && current.size > 0,
       replaced,
       unbundled,
+      /** Modules new or changed on SAP since then that the project lacks. */
+      lacking,
       upload,
       bytes: upload.reduce((s, n) => s + files.get(n)!.length, 0),
       next: {

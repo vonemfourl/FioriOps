@@ -66,6 +66,7 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A retry overwrites a file only while SAP and the project still hold what was approved; anything else blocks: `docs/adr/2026-12-17-retry-consent-per-file.md`
 - The layout in `ui5.yaml` is read by the built-in reader; a build with inputs it cannot list is not reused: `docs/adr/2026-12-17-ui5-yaml-layout-is-read-by-the-built-in-reader.md`
 - A preload is replaced only when the project holds every module SAP got since the last deployment: `docs/adr/2026-12-17-preload-replacement-needs-every-bundle-input.md`
+- Pulling every module a teammate added settles their preload: `docs/adr/2026-12-22-pulling-the-added-modules-settles-the-preload.md`
 - An identical preload is not uploaded again; a run with nothing to upload moves the baseline: `docs/adr/2026-12-22-an-identical-preload-is-not-uploaded-again.md`
 - A cancelled final check is Unverified, never Verified; confirmed by the owner with the merge of 0.4.0: `docs/adr/2026-12-22-a-cancelled-final-check-is-unverified.md`
 - With one application open, Preview and Full use its remembered target; Deploy… asks: `docs/adr/2026-12-22-a-known-target-is-used-without-asking.md`

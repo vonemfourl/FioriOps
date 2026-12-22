@@ -128,7 +128,7 @@ import {
   DeployOp,
   blockedText,
   onlyPreload,
-  PRELOAD_ONLY,
+  preloadOnly,
   openCounts,
   onlyRemote,
   cancelRows,
@@ -2351,10 +2351,10 @@ async function previewEnd(x: PreviewIn, because?: string) {
       "warn",
       why +
         (p.conflicts.length && !p.needsFull
-          ? plural(p.conflicts.length, "file") +
-            (onlyPreload(p)
-              ? PRELOAD_ONLY
-              : onlyRemote(p)
+          ? onlyPreload(p)
+            ? preloadOnly(p)
+            : plural(p.conflicts.length, "file") +
+              (onlyRemote(p)
                 ? " changed on SAP, not here. Compare or pull " +
                   (p.conflicts.length === 1 ? "it" : "them") +
                   " in Changes to Deploy."
