@@ -1475,7 +1475,9 @@ const PRELOAD = "Component-preload.js";
 test("live: a teammate added only a module: after pulling it, Deploy Changed Files uploads your change and the preload built with both", async (t) => {
   const { ed, root, sap, pull, blocked } = await theyAdded(t, [NEW]);
   a.ok(conflictRow(ed, PRELOAD));
-  await blocked(/Pull 1 new file under Remote changes, then preview again/);
+  await blocked(
+    /lacks: New\.controller\.js\. Pull it or use Git, then preview again/,
+  );
   await ed.run("fdm.preview", { label: "", root });
   await pull(NEW);
   a.ok(!conflictRow(ed, PRELOAD), "settled in the view as well");
@@ -1492,6 +1494,49 @@ test("live: a teammate added only a module: after pulling it, Deploy Changed Fil
   a.deepEqual(puts(sap).sort(), ["PUT " + PRELOAD, "PUT Component.js"]);
   a.equal(ed.ctx.workspaceState.get("history")[0].result, "Verified");
   a.equal(sap.files.get(NEW).bytes.toString(), MODULE);
+  // The preload that replaced theirs holds the module they added.
+  a.match(sap.files.get(PRELOAD).bytes.toString(), /New\.controller/);
+});
+test("live: two added modules pulled one after the other, without a preview between", async (t) => {
+  const other = "Two.controller.js";
+  const { ed, root, sap, pull } = await theyAdded(t, [NEW, other]);
+  await pull(NEW);
+  a.ok(conflictRow(ed, PRELOAD), "one is missing");
+  await pull(other);
+  a.ok(!conflictRow(ed, PRELOAD));
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  const bundle = sap.files.get(PRELOAD).bytes.toString();
+  a.match(bundle, /New\.controller/);
+  a.match(bundle, /Two\.controller/);
+});
+test("live: without the record of files kept on SAP an added module is under Kept on SAP; pulling it is enough as well", async (t) => {
+  const { ed, root, sap } = await theyAdded(t, []);
+  const state = ed.ctx.workspaceState;
+  for (const k of state.keys()) {
+    const v = state.get(k);
+    if (v?.index && v.kept) {
+      const { kept: _, ...old } = v;
+      await state.update(k, old);
+    }
+  }
+  sap.external(NEW, Buffer.from(MODULE));
+  await ed.run("fdm.preview", { label: "", root });
+  const top = ed.rows().find((r) => /^Component-preload/.test(r.label));
+  a.equal(top.command, "fdm.full", "Full stays one click away");
+  const row = ed
+    .rows()
+    .find((r) => /^Kept on SAP/.test(r.label))
+    ?.children.find((r) => r.label === NEW);
+  a.ok(row, "listed under Kept on SAP");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.ok(!conflictRow(ed, PRELOAD));
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.match(sap.files.get(PRELOAD).bytes.toString(), /New\.controller/);
 });
 test("live: of two added modules, one that is not pulled keeps the preload a conflict", async (t) => {
   const other = NEW.replace(/(\.controller)?\.js$/, "Two$1.js");

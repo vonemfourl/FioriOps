@@ -7,7 +7,7 @@ Date: 2026-12-22. Decided by the owner. Tested with SAP service mocks only.
 - When only `Component-preload.js` and new modules changed on SAP, pulling every one of those modules allows an Incremental deployment. The preload built from the project then replaces the one on SAP and is named in the confirmation.
 - A module that is still missing keeps the preload a conflict. So does a preload that changed on SAP again after the pull.
 - Pulling a file that is not part of the preload, such as an image, settles nothing.
-- While modules are missing, the message says to pull them and does not send the user to Full.
+- While modules are missing, the message names them and says to pull them or use Git. Full stays available: build files and files Pull refuses need another way.
 
 ## Why
 

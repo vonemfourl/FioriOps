@@ -315,20 +315,14 @@ function nextRow(
         ? onlyPreload(p)
           ? {
               label: "Component-preload.js changed on SAP",
-              ...(p.lacking.length
-                ? {
-                    description:
-                      "pull " +
-                      plural(p.lacking.length, "new file") +
-                      " under Remote changes first",
-                    icon: "warning",
-                  }
-                : {
-                    description: "click to deploy Full and replace it",
-                    icon: "warning",
-                    command: "fdm.full",
-                    args: [{ label: "", root }],
-                  }),
+              description: p.lacking.length
+                ? "pull " +
+                  plural(p.lacking.length, "new file") +
+                  " first, or click to deploy Full"
+                : "click to deploy Full and replace it",
+              icon: "warning",
+              command: "fdm.full",
+              args: [{ label: "", root }],
             }
           : {
               label: plural(p.conflicts.length, "file") + " changed on SAP",
@@ -576,13 +570,23 @@ export function onlyRemote(p: Pick<Plan, "conflicts" | "states">) {
 /** The preload is the one conflict: nothing below it can settle that. */
 export const onlyPreload = (p: Pick<Plan, "conflicts">) =>
   p.conflicts.length === 1 && p.conflicts[0] === preloadName;
+const firstFew = (names: readonly string[]) =>
+  names
+    .slice(0, 3)
+    .map((n) => printable(n))
+    .join(", ") +
+  (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
 /** What to do when it is: new modules of others are pulled, else Full. */
 export const preloadOnly = ({ lacking }: Pick<Plan, "lacking">) =>
   "Component-preload.js changed on SAP. " +
   (lacking.length
-    ? "Pull " +
+    ? "SAP has " +
       plural(lacking.length, "new file") +
-      " under Remote changes, then preview again."
+      " your project lacks: " +
+      firstFew(lacking) +
+      ". Pull " +
+      (lacking.length === 1 ? "it" : "them") +
+      " or use Git, then preview again."
     : "Compare it, then deploy Full to replace it.");
 /** Conflicts and remote changes, counted as the rows group them. */
 export const openCounts = (p: Plan) => {
@@ -877,14 +881,9 @@ export function driftText(names: readonly string[]) {
 /** The modules that keep a teammate's preload a conflict, in a sentence. */
 export function unbundledNote({ unbundled }: Pick<Plan, "unbundled">) {
   if (!unbundled.length) return "";
-  const more = unbundled.length - 3;
   return (
     " SAP has modules your project does not have: " +
-    unbundled
-      .slice(0, 3)
-      .map((n) => printable(n))
-      .join(", ") +
-    (more > 0 ? " and " + more + " more" : "") +
+    firstFew(unbundled) +
     ". Its Component-preload.js may contain them."
   );
 }
