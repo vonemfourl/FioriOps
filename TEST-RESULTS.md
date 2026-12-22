@@ -16,15 +16,16 @@ Apart from those reports, everything that talks to SAP (preview, deployment to `
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
 
-## Unreleased, branches 0.3.7 to 0.4.0 • 2026-12-22
+## Unreleased, branches 0.3.7 to 0.5.0 • 2026-12-22
 
-Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`) and 034 to 036 (`0.4.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
+Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`) and 037 to 040 (`0.5.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
 
 | Command                                  | Observed                                                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `bash factory/checks.sh`                 | `0.3.7`: exit 0, 437 tests, 436 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.3.8`: exit 0, 466 tests, 465 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.4.0`: exit 0, 502 tests, 501 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `0.5.0`: exit 0, 576 tests, 575 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
 
 ## 0.4.0 benchmark (loopback mock) • 2026-12-22
