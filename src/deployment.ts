@@ -2030,6 +2030,7 @@ function readiness(
     {
       live: Boolean(live),
       pkg: x.pkg,
+      localPkg: check?.local,
       lockedIn: check?.locked?.number,
       listed: check?.requests.map((r) => r.number),
       made: x.tx.made || undefined,
