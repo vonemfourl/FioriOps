@@ -59,6 +59,10 @@ const baseOf = async (root) => {
   return { index: { ...index, [preload]: "p" }, build: "", kept: {} };
 };
 const store = (map) => async (n) => map[n] && Buffer.from(map[n]);
+// A folder of its own: other test runs on this machine use the shared one.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-seltmp-"));
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp;
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const leftovers = () =>
   fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("fiori-sel-"));
 
