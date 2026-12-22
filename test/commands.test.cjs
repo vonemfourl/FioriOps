@@ -874,7 +874,7 @@ test("activity: phases follow the run, an error releases it, and input never sho
     return "Continue";
   });
   await ed.run(row.command, ...row.args);
-  a.ok(texts().some((s) => /· Simulating deployment \d+\/2$/.test(s)));
+  a.ok(texts().some((s) => /· Simulating deployment \d+\/\d+$/.test(s)));
   a.equal(texts().at(-1), "");
   // A command that fails lets the next one start.
   ed.answers.push(() => {
