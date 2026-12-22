@@ -203,7 +203,7 @@ Use this when a file was changed on SAP, or exists only there, and you want that
 - **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 
-A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. If it is the only file changed on SAP, it stays a conflict.
+A confirmation lists every local file that will be overwritten or created. Nothing changes on SAP. Afterwards a new preview runs. `Component-preload.js` is usually listed for upload then, because it is built from your updated files. If it was also changed on SAP, pulling the last conflicting file resolves that too, and an Incremental deployment replaces it. That holds only when your project has every module SAP received since your last deployment: a module that is only on SAP is listed under Conflicts too, because SAP's preload may contain it. Pull it, or get it through Git for build files. If it is the only file changed on SAP, it stays a conflict.
 
 Good to know:
 

@@ -832,3 +832,118 @@ test("confirmed(): every confirmed file is planned against the value given for i
     a.deepEqual(approvals({}), {});
   });
 }
+
+// Spec 029: a teammate's preload may hold a module that only SAP has.
+{
+  const fs = require("node:fs"),
+    os = require("node:os"),
+    path = require("node:path");
+  const build = require("../out/build");
+  const P = preload;
+  const h = (s) => build.digest(Buffer.from(s));
+  const files = new Map([
+    ["A.js", Buffer.from("local-new")],
+    [P, Buffer.from("local-bundle")],
+  ]);
+  const now = build.digests(files);
+  const base = { index: { ...now, "A.js": h("old") }, build: "b1" };
+  const theirs = { ...now, [P]: h("sap-bundle") };
+  const p = (more, b = base, inBundle) =>
+    plan(files, "b1", { ...theirs, ...more }, b, false, [], inBundle);
+
+  test("preload: a module only on SAP keeps a teammate's preload a conflict", () => {
+    a.deepEqual(p({}).replaced, [P], "without one it is replaced");
+    for (const n of [
+      "New.controller.js",
+      "view/Extra.view.xml",
+      "model/extra.json",
+      "i18n/i18n_de.properties",
+    ]) {
+      const x = p({ [n]: h("sap-only") });
+      a.deepEqual(x.conflicts, [P, n]);
+      a.deepEqual(x.unbundled, [n]);
+      a.deepEqual([x.replaced, x.upload], [[], []]);
+    }
+  });
+
+  test("preload: after the last conflict was pulled, a module only on SAP still blocks", () => {
+    const pulled = { index: now, build: "b1", preload: h("sap-bundle") };
+    a.deepEqual(p({}, pulled).replaced, [P]);
+    const x = p({ "TeammateOnly.js": h("sap-only") }, pulled);
+    a.deepEqual(x.conflicts, [P, "TeammateOnly.js"]);
+    a.deepEqual(x.replaced, []);
+  });
+
+  test("preload: files that are never bundled do not block", () => {
+    const inBundle = build.bundleInput("webapp", {
+      exclude: ["ext/"],
+      preloadExclude: ["lib/**"],
+    });
+    for (const n of [
+      "img/logo.png",
+      "controller/Main-dbg.controller.js",
+      ".Ui5RepositoryIgnore",
+      "test/x.js",
+      "localService/m.xml",
+      "ext/a.js",
+      "lib/b.js",
+    ]) {
+      const x = p({ [n]: h("sap-only") }, base, inBundle);
+      a.deepEqual([x.replaced, x.conflicts], [[P], []], n);
+    }
+    a.deepEqual(p({ "img/logo.png": h("x") }).replaced, [P]);
+  });
+
+  test("preload: a module SAP already had at the last deployment does not block", () => {
+    const b = { ...base, kept: { "Old.js": h("v1") } };
+    a.deepEqual(p({ "Old.js": h("v1") }, b).replaced, [P]);
+    a.deepEqual(p({ "Old.js": h("v2") }, b).unbundled, ["Old.js"]);
+  });
+
+  test("plan: the next baseline records SAP's files outside the project", () => {
+    const more = { "Old.js": h("v1"), "img/logo.png": h("png") };
+    a.deepEqual(p(more).next.kept, more);
+    a.deepEqual(p({}).next.kept, {});
+  });
+
+  test("plan: Full ignores the preload guard", () => {
+    const remote = { ...theirs, "New.controller.js": h("sap-only") };
+    const x = plan(files, "b1", remote, base, true);
+    a.deepEqual(x.upload, ["A.js", P]);
+    a.deepEqual(x.unbundled, []);
+  });
+
+  test("bundleInput: agrees with what snapshot() stages", async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-in-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.cpSync("test/freestyle", root, { recursive: true });
+    const config = { exclude: ["ext/"], preloadExclude: ["lib/**"] };
+    fs.writeFileSync(
+      path.join(root, "fdm.config.json"),
+      JSON.stringify(config),
+    );
+    const names = [
+      "x.config.js",
+      "sub/test/y.js",
+      "ext/a.js",
+      "lib/b.js",
+      "c-dbg.js",
+      ".d.js",
+      "model/m.json",
+      "reuse/Component-preload.js",
+    ];
+    for (const n of names) {
+      const f = path.join(root, "webapp", n);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, "{}");
+    }
+    const staged = (await build.snapshot(root)).files;
+    const source = build.bundleInput("webapp", config);
+    for (const n of names)
+      a.equal(source(n), staged.has(n) && !n.startsWith("lib/"), n);
+    const dist = build.bundleInput("dist", config);
+    a.ok(dist("sub/test/y.js") && dist("reuse/Component-preload.js"));
+    a.ok(!dist("test/y.js") && !dist("node_modules/a/b.js"));
+    a.equal(build.bundleInput()("Main-dbg.controller.js"), false);
+  });
+}

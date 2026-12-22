@@ -61,4 +61,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - Continue Deployment is pinned to its history entry: `docs/adr/2026-12-17-continue-deployment-is-pinned-to-its-history-entry.md`
 - A retry overwrites a file only while SAP and the project still hold what was approved; anything else blocks: `docs/adr/2026-12-17-retry-consent-per-file.md`
 - The layout in `ui5.yaml` is read by the built-in reader; a build with inputs it cannot list is not reused: `docs/adr/2026-12-17-ui5-yaml-layout-is-read-by-the-built-in-reader.md`
+- A preload is replaced only when the project holds every module SAP got since the last deployment: `docs/adr/2026-12-17-preload-replacement-needs-every-bundle-input.md`
 - Older decisions are in `DECISION-LOG.md`.

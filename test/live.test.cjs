@@ -914,3 +914,111 @@ test("live transport: a cancelled creation sends nothing and remembers nothing",
   a.equal(creations(seen), 0);
   a.deepEqual(pendingKeys(ed), []);
 });
+
+// Spec 029: a teammate's preload may hold a module the project lacks.
+const NEW = "New.controller.js";
+/** A deployed application; then theirs on SAP: Component.js, `more`, preload. */
+async function teammate(t, more, mine) {
+  const x = await setup(t);
+  await first(x.ed, x.root);
+  x.sap.external("Component.js", Buffer.from("// theirs\n"));
+  for (const [n, b] of Object.entries(more)) x.sap.external(n, Buffer.from(b));
+  x.sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  if (mine) fs.writeFileSync(webapp(x.root, "Component.js"), mine);
+  x.sap.log.length = x.ed.messages.length = 0;
+  return x;
+}
+const MODULE = "sap.ui.define([], function () { return {}; });\n";
+const conflictRow = (ed, n) =>
+  ed
+    .rows()
+    .find((r) => /^Conflicts/.test(r.label))
+    ?.children.find((r) => r.label === n);
+const says = (ed, re) => ed.messages.some((m) => re.test(m.text));
+
+test("live: a module only on SAP keeps their preload a conflict until it is pulled; then the preload holds it", async (t) => {
+  const { bundled } = require("../out/build");
+  const { ed, root, sap } = await teammate(t, { [NEW]: MODULE }, "// theirs\n");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(puts(sap), []);
+  a.ok(
+    says(
+      ed,
+      /^2 files changed on SAP.* SAP has modules your project does not have: New\.controller\.js\./,
+    ),
+    JSON.stringify(ed.messages),
+  );
+  ed.messages.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(!says(ed, /up to date/i));
+  const row = conflictRow(ed, NEW);
+  a.equal(
+    row.description,
+    "new on SAP, not in your project; SAP's Component-preload.js may contain it",
+  );
+  a.equal(row.command, "fdm.diff");
+  a.match(row.context, /pull/i);
+  a.doesNotMatch(row.context, /conflict/, "there is no local version to keep");
+  // Keep All Local Versions does not wave the missing module through.
+  await ed.run("fdm.keepAllLocal");
+  a.ok(conflictRow(ed, NEW));
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.equal(fs.readFileSync(webapp(root, NEW), "utf8"), MODULE);
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+  a.ok(says(ed, /^Overwrite 1 file that changed/));
+  a.ok(
+    bundled(
+      sap.files.get("Component-preload.js").bytes,
+      "demo/freestyle/" + NEW,
+    ),
+  );
+});
+
+test("live: a file that is never bundled still lets their preload be replaced, after the question", async (t) => {
+  const { ed, root, sap } = await teammate(
+    t,
+    { "img/logo.png": [0x89, 0x50, 0x4e, 0x47] },
+    "// theirs\n",
+  );
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+  a.ok(says(ed, /^Overwrite 1 file that changed/));
+  a.ok(!says(ed, /SAP has modules/));
+});
+
+test("live: pulling one of their files does not unlock their preload while a module is missing", async (t) => {
+  const { ed, root, sap } = await teammate(t, { [NEW]: MODULE });
+  await ed.run("fdm.preview", { label: "", root });
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", conflictRow(ed, "Component.js"));
+  ed.messages.length = 0;
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(puts(sap), []);
+  a.ok(says(ed, /^2 files changed on SAP/), JSON.stringify(ed.messages));
+});
+
+test("live: a module SAP already had at the last deployment does not hold their preload back", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  sap.external("Old.js", Buffer.from(MODULE));
+  fs.appendFileSync(webapp(root, "Component.js"), "\n// edit\n");
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.external("Component-preload.js", Buffer.from("// their preload\n"));
+  fs.writeFileSync(webapp(root, "Component.js"), "// theirs\n");
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
+});

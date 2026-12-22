@@ -335,7 +335,7 @@ export function planRows(x: {
     context: rowContext(
       onDisk(n),
       listed(n),
-      conflict && n !== preloadName,
+      conflict && keepable(p, n),
       pull && canPull(pulls, n),
     ),
     ...(n === preloadName
@@ -374,7 +374,7 @@ export function planRows(x: {
   next.description += " · " + SOURCES[source].short;
   const conflictGroupContext = p.conflicts.some((n) => canPull(pulls, n))
     ? "conflicts"
-    : p.conflicts.some((n) => n !== preloadName)
+    : p.conflicts.some((n) => keepable(p, n))
       ? "conflicts-keep"
       : undefined;
   const rows = [
@@ -390,24 +390,7 @@ export function planRows(x: {
           },
         ]
       : []),
-    ...group(
-      root,
-      "Conflicts",
-      p.conflicts.map((n) =>
-        file(
-          n,
-          "changed on SAP since your last deployment",
-          "warning",
-          true,
-          true,
-          true,
-        ),
-      ),
-      "warning",
-      true,
-      "",
-      conflictGroupContext,
-    ),
+    ...conflictGroup(root, p, file, conflictGroupContext),
     ...group(root, "Upload", uploads, "cloud-upload", true, kb(p.bytes)),
     ...group(
       root,
@@ -437,6 +420,44 @@ export function planRows(x: {
   ];
   return { rows, uploads, pulls };
 }
+
+/** A conflict with a local version to keep: not generated, not missing here. */
+export const keepable = (p: Pick<Plan, "unbundled">, n: string) =>
+  n !== preloadName && !p.unbundled?.includes(n);
+/** The Conflicts group of Changes to Deploy. */
+const conflictGroup = (
+  root: string,
+  p: Plan,
+  file: (
+    n: string,
+    note: string,
+    icon: string,
+    diff: boolean,
+    pull: boolean,
+    conflict: boolean,
+  ) => Row,
+  context: string | undefined,
+) =>
+  group(
+    root,
+    "Conflicts",
+    p.conflicts.map((n) =>
+      file(
+        n,
+        p.unbundled?.includes(n)
+          ? "new on SAP, not in your project; SAP's Component-preload.js may contain it"
+          : "changed on SAP since your last deployment",
+        "warning",
+        true,
+        true,
+        true,
+      ),
+    ),
+    "warning",
+    true,
+    "",
+    context,
+  );
 
 /** The plan in words: the log's heading and the confirmation's detail. */
 export function planSummary(x: {
@@ -586,6 +607,20 @@ export function cancelRows(
   ];
 }
 
+/** The modules that keep a teammate's preload a conflict, in a sentence. */
+export function unbundledNote({ unbundled }: Pick<Plan, "unbundled">) {
+  if (!unbundled.length) return "";
+  const more = unbundled.length - 3;
+  return (
+    " SAP has modules your project does not have: " +
+    unbundled
+      .slice(0, 3)
+      .map((n) => printable(n))
+      .join(", ") +
+    (more > 0 ? " and " + more + " more" : "") +
+    ". Its Component-preload.js may contain them."
+  );
+}
 /** Why a blocked run uploads nothing; files confirmed to overwrite first. */
 export function blockedText(
   p: Pick<Plan, "conflicts" | "needsFull">,

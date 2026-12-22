@@ -10,6 +10,7 @@ import {
   preload,
   safe,
   Files,
+  bundleInput,
 } from "./build";
 import type { IsCancelled } from "./build";
 import { PACKAGE_RE } from "./cts";
@@ -22,6 +23,8 @@ export type Base = {
   build: string;
   /** SAP's preload digest when the last conflicting source was pulled. */
   preload?: string;
+  /** SAP's digests, then, of its files that were not in the project. */
+  kept?: Index;
   /** Where the application lived in the BSP on SAP: "", "webapp/" or "WebContent/". */
   folder?: string;
 };
@@ -61,6 +64,8 @@ export function plan(
   full = false,
   /** Files confirmed to overwrite: an approved preload is never replaced. */
   approved: readonly string[] = [],
+  /** Whether a file of this name may be part of a preload. */
+  inBundle: (n: string) => boolean = bundleInput(),
 ) {
   const index = digests(files),
     old = new Map(Object.entries(base?.index ?? {})),
@@ -99,7 +104,11 @@ export function plan(
   // it is the only conflict and SAP has other sources that equal the
   // project's, or the last conflicting source was just pulled, the one
   // built here replaces it, named in the confirmation.
-  const replaced: string[] = [];
+  // A module that SAP got since the last deployment and the project lacks may
+  // be in SAP's preload, and would be missing in the one built here: then
+  // the preload stays a conflict, with that module.
+  const replaced: string[] = [],
+    unbundled: string[] = [];
   if (
     !full &&
     !approved.includes(preload) &&
@@ -109,8 +118,14 @@ export function plan(
       Object.entries(index).some(
         ([n, h]) => n !== preload && current.get(n) === h && old.get(n) !== h,
       ))
-  )
-    replaced.push(conflicts.pop()!);
+  ) {
+    const kept = new Map(Object.entries(base?.kept ?? {}));
+    for (const [n, h] of current)
+      if (!files.has(n) && inBundle(n) && h !== (old.get(n) ?? kept.get(n)))
+        unbundled.push(n);
+    if (unbundled.length) conflicts.push(...unbundled.sort());
+    else replaced.push(conflicts.pop()!);
+  }
   // Any other preload changed on SAP is a conflict: only Full writes it.
   if (!full && conflicts.includes(preload)) return result();
   if (
@@ -134,9 +149,14 @@ export function plan(
       deleted,
       conflicts,
       replaced,
+      unbundled,
       upload,
       bytes: upload.reduce((s, n) => s + files.get(n)!.length, 0),
-      next: { index, build },
+      next: {
+        index,
+        build,
+        kept: Object.fromEntries(deleted.map((n) => [n, current.get(n)!])),
+      },
       remote,
       full,
       needsFull: !base && !full,

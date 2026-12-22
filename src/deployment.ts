@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  bundleInput,
   prepare,
   digests,
   ensure,
@@ -87,6 +88,7 @@ import {
   recentPackages,
   reviewOf,
   unfitReport,
+  unbundledNote,
 } from "./flow";
 import { Profile, SapSession, discovery, message } from "./session";
 import {
@@ -999,7 +1001,10 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   if (mode === "Reconcile" || (op === "retry" && matches(remoteIndex, p.next)))
     return adopt(y);
   if (blocked) {
-    ui.notify("warn", blockedText(p, Object.keys(y.approved), bsp));
+    ui.notify(
+      "warn",
+      blockedText(p, Object.keys(y.approved), bsp) + unbundledNote(p),
+    );
     return;
   }
   if (!p.upload.length) {
@@ -1564,6 +1569,7 @@ async function planStage(
     ref,
     mode === "Full" || (fresh && !effective),
     Object.keys(approved),
+    bundleInput(source, config),
   );
   const now = reviewOf({
     root: canon,

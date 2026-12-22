@@ -1,0 +1,1 @@
+{"id":"029-preload-replacement-guard","spec":"specs/029-preload-replacement-guard/spec.md","stage":"review","round":1,"risk":"high","surfaces":["code"],"reviewers":["code"],"branch":"0.3.7","base":"0.3.7"}

@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { digest, digests, ensure, preload, snapshot } from "./build";
 import { Base, Index, Simulator, approvals, approvedNow } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
-import { appName, planRows, plural, Row } from "./flow";
+import { appName, keepable, planRows, plural, Row } from "./flow";
 import { printable } from "./names";
 import {
   collect,
@@ -451,9 +451,9 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
   const names = !pv
     ? []
     : all
-      ? pv.conflicts.filter((n) => n !== preload)
+      ? pv.conflicts.filter((n) => keepable(pv.plan, n))
       : typeof r?.file === "string" &&
-          r.file !== preload &&
+          keepable(pv.plan, r.file) &&
           pv.conflicts.includes(r.file)
         ? [r.file]
         : [];

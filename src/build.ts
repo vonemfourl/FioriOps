@@ -222,6 +222,42 @@ export async function stage(dest: string, config: DeployConfig) {
   );
   return { files, skipped, omitted, left };
 }
+/** Extensions of the resources UI5 puts into a component preload. */
+const BUNDLE_NAME = /\.(js|xml|json|properties)$/i;
+/**
+ * Whether a file of this name could be bundled into Component-preload.js by
+ * a deployment from `source` under `config`, by the rules of snapshot() and
+ * stage(); without them, by the name alone.
+ */
+export function bundleInput(source?: Source, config?: DeployConfig) {
+  const out = [config?.exclude, config?.preloadExclude].map((x) =>
+    matcher(x ?? []),
+  );
+  return (n: string) => {
+    const parts = n.split("/");
+    if (
+      !BUNDLE_NAME.test(n) ||
+      n === preload ||
+      DEBUG.test(n) ||
+      parts.some((s) => s.startsWith("."))
+    )
+      return false;
+    if (!source || !config) return true;
+    const dist = source === "dist";
+    const paths = parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+    return !(
+      // Source files never stage a nested preload; build files do.
+      (!dist && n.endsWith(preload)) ||
+      (dist ? parts.slice(0, 1) : parts).some((s) => SKIPPED.includes(s)) ||
+      parts.some((s) => SECRET.test(s)) ||
+      paths.some(
+        (d, i) =>
+          projectName(d) ||
+          out.some((m) => m(d) || (i < parts.length - 1 && m(d + "/"))),
+      )
+    );
+  };
+}
 async function nodeBinary() {
   if (!process.versions.electron) return process.execPath;
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {

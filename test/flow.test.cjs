@@ -384,3 +384,11 @@ test("blockedText: confirmed files, other conflicts, no record", () => {
     "Nothing was uploaded: ZAPP has no deployment record here. Choose Full, or Use SAP Version as Baseline.",
   );
 });
+
+test("unbundledNote: names at most three modules", () => {
+  a.equal(f.unbundledNote({ unbundled: [] }), "");
+  a.equal(
+    f.unbundledNote({ unbundled: ["a.js", "b.js", "c.js", "d.js", "e.js"] }),
+    " SAP has modules your project does not have: a.js, b.js, c.js and 2 more. Its Component-preload.js may contain them.",
+  );
+});
