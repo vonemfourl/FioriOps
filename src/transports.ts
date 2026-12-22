@@ -335,6 +335,7 @@ export class Transports {
   /** Is each application deployed with this request listed in it? */
   async inspect(row?: Row) {
     const { c } = this;
+    await notInDemo(c);
     const ref = row?.request;
     if (!ref || !REQUEST_RE.test(ref.number)) return;
     const p = profileOf(c, ref);
