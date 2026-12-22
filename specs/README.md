@@ -54,6 +54,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 041 | [See what was checked, and what was not, before deploying](041-preflight-evidence/spec.md)    | Roadmap 0.6.0 (060-A)           | v0.6.0                                                 | B     | 026, 037                                                                     |
 | 042 | [Deploy again with one question](042-two-step-repeat-deploy/spec.md)                          | Roadmap 0.6.0 (060-B)           | v0.6.0                                                 | B     | 041                                                                          |
 | 043 | [Keep SAP's previous files, if asked](043-opt-in-snapshots/spec.md)                           | Roadmap 0.7.0 (070-A)           | v0.7.0                                                 | B     | 041                                                                          |
+| 044 | [Restore a run's previous version](044-controlled-restore/spec.md)                            | Roadmap 0.7.0 (070-B)           | v0.7.0                                                 | B     | 043                                                                          |
 
 ## Groups
 

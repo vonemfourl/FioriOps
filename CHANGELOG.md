@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Restore Previous Version** on a History row with recovery snapshots writes SAP's files from before that run back, as a new confirmed deployment. Nothing is written if one of them changed on SAP since, files that the run created stay on SAP, and the project is not changed. Tested in Simulation and against the mock server only.
 - **Export Deployment Report** on a History row saves one run as Markdown or JSON, without system, user, project, BSP, package or transport names. History now records, per file, the digests before, as uploaded and as read back, and never drops a run that still needs a decision.
 - **Recovery snapshots, off by default.** With **Configure Recovery Snapshots**, FioriOps stores SAP's version of every file a deployment overwrites, encrypted on this computer, within a space and time limit you choose. If a copy cannot be stored, nothing is uploaded. **Compare Versions** on a History row shows a file before and after that run.
 - **Deploy again with one question.** Ctrl+Alt+Shift+D (macOS Cmd+Alt+Shift+D), or **Deploy Changed Files (Incremental)** from the Command Palette, deploys to the target of the last verified deployment and asks only "Deploy to DEV 100?", with the files, their size and the transport request. **Compare** or Escape sends nothing and leaves the plan with its Deploy button. If the connection or the target in `fdm.config.json` changed, FioriOps asks as before; if SAP changed or other settings did, the run ends as a preview that says why; after an unfinished deployment it offers to continue it.

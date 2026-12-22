@@ -1822,3 +1822,141 @@ test("live snapshot: an application in webapp/ of its BSP is copied from there (
   a.ok(sap.files.has("webapp/Component.js"));
   a.ok(!sap.files.has("Component.js"));
 });
+/** A second run of ZAPP with copies of what it overwrote. */
+async function restorable(t, folder) {
+  const x = await snapshots(t, folder);
+  const { ed, root, sap } = x;
+  const at = (n) => (folder ?? "") + n;
+  const now = () =>
+    ["Component.js", "Component-preload.js"].map((n) =>
+      sap.files.get(at(n)).bytes.toString(),
+    );
+  const old = now();
+  ed.answers.push("Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  a.notDeepEqual(now(), old);
+  x.seen.length = sap.log.length = sap.requests.length = 0;
+  ed.messages.length = 0;
+  const id = history(ed)[0].id;
+  const restore = () => ed.run("fdm.restore", { label: "", root, journal: id });
+  return { ...x, now, old, id, restore, at };
+}
+for (const folder of ["", "webapp/"])
+  test(`live restore: each write carries the ETag of SAP's version now, preload last${folder && ", in " + folder} (mock)`, async (t) => {
+    const x = await restorable(t, folder);
+    const { ed, sap, seen, now, old, at } = x;
+    const etag = (n) => sap.files.get(at(n)).etag;
+    const etags = ["Component.js", "Component-preload.js"].map(etag);
+    const files = sap.files.size;
+    const writes = [];
+    const write = sap.write;
+    sap.write = (method, url, body, ifMatch) => {
+      writes.push([
+        method,
+        decodeURIComponent(url).match(/ZAPP\/([^/?]*\/?[^/?]*)/)[1],
+        ifMatch,
+      ]);
+      return write.call(sap, method, url, body, ifMatch);
+    };
+    let asked;
+    ed.answers.push(() => {
+      asked = seen.length;
+      return "Continue";
+    });
+    await x.restore();
+    a.ok(!seen.slice(0, asked).some(isWrite));
+    a.deepEqual(now(), old);
+    a.equal(sap.files.size, files);
+    a.equal(writes.length, 2);
+    writes.forEach(([method, name, ifMatch], i) => {
+      a.equal(method, "PUT");
+      a.ok(
+        name.startsWith(at(i ? "Component-preload.js" : "Component.js")),
+        name,
+      );
+      a.equal(ifMatch, etags[i]);
+    });
+    a.ok(!seen.some((s) => /^DELETE /.test(s)));
+    const [r] = history(ed);
+    a.deepEqual(
+      [r.mode, r.parent, r.result, r.snapshot.state],
+      ["Restore", x.id, "Verified", "complete"],
+    );
+  });
+test("live restore: a damaged copy is refused before SAP is asked (mock)", async (t) => {
+  const x = await restorable(t);
+  const f = path.join(
+    x.ed.ctx.globalStorageUri.fsPath,
+    "snapshots",
+    "v1",
+    x.id,
+    "0.bin",
+  );
+  fs.writeFileSync(f, Buffer.alloc(64, 1));
+  await x.restore();
+  a.match(
+    x.ed.messages.at(-1).text,
+    /^The recovery content of this run is damaged\./,
+  );
+  a.deepEqual(x.seen, []);
+});
+test("live restore: a colleague's change while the question is open is kept (mock)", async (t) => {
+  const x = await restorable(t);
+  x.ed.answers.push(() => {
+    x.sap.files.set("Component.js", {
+      ...x.sap.files.get("Component.js"),
+      bytes: Buffer.from("// teammate"),
+      etag: "20261217999999",
+    });
+    return "Continue";
+  });
+  await x.restore();
+  a.ok(!x.seen.some(isWrite), x.seen.join("\n"));
+  a.equal(x.now()[0], "// teammate");
+  a.ok(
+    x.ed.messages.some((m) => /Nothing was (uploaded|restored)/.test(m.text)),
+  );
+});
+test("live restore: every write goes into the chosen request; the one of that run is listed first (mock)", async (t) => {
+  const { ed, root, sap, seen } = await setup(t, "ZDEMO");
+  const [, two] = sap.requests;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    two,
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  await ed.ctx.globalState.update("snapshotPolicy", {
+    mode: "content",
+    quotaMiB: 256,
+    days: 30,
+  });
+  const old = sap.files.get("Component.js").bytes.toString();
+  editCode(root);
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  const run = history(ed)[0];
+  a.equal(run.target.request, two);
+  ed.messages.length = sap.params.length = seen.length = 0;
+  let offered;
+  ed.answers.push((items) => {
+    offered = items.map((i) => i.label ?? i);
+    return two;
+  }, "Continue");
+  await ed.run("fdm.restore", { label: "", root, journal: run.id });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked.slice(-3)));
+  a.equal(offered[0], two);
+  a.equal(sap.files.get("Component.js").bytes.toString(), old);
+  a.ok(sap.params.length > 0);
+  a.ok(sap.params.every((p) => p.corrNr === two));
+  a.equal(history(ed)[0].target.request, two);
+  a.equal(history(ed)[1].target.request, two);
+  a.ok(!seen.some((s) => /^DELETE /.test(s) || /newreleasejobs/.test(s)));
+});

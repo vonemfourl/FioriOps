@@ -5,7 +5,7 @@ import type { Source } from "./config";
 import { Base, Target, key } from "./core";
 import type { Ctx, Entry, Selection } from "./deployment";
 import { type Row, SOURCES, continueRow, plural } from "./flow";
-import { openFor, openRuns, runName, sameApp } from "./retry";
+import { RESTORE, openFor, openRuns, runName, sameApp } from "./retry";
 import type { Profile } from "./session";
 
 /** What the last comparison with SAP found, or a verified deployment left. */
@@ -143,19 +143,34 @@ export function statusOf(x: {
   if (e.pending) return { kind: "deploy", n: e.pending };
   return e.remote ? { kind: "remote", n: e.remote } : { kind: "current" };
 }
-export const incompleteText = (
-  e: Pick<Entry, "completed" | "planned" | "uncertain" | "result">,
+/** A restore that stopped: said the same in every place. */
+export const restoreText = (
+  e: Pick<Entry, "completed" | "planned" | "result">,
 ) =>
-  e.result === "Unverified"
-    ? "Uploaded, not verified · continue to verify"
-    : "Deployment incomplete · " +
+  (e.result === "Unverified"
+    ? "Restored, not verified"
+    : "Restore stopped · " +
       e.completed.length +
       " of " +
       plural(e.planned.length, "file") +
-      " uploaded" +
-      (e.uncertain.length
-        ? " · " + plural(e.uncertain.length, "file") + " not confirmed"
-        : "");
+      " restored") + " · run Restore Previous Version again";
+export const incompleteText = (
+  e: Pick<Entry, "completed" | "planned" | "uncertain" | "result"> & {
+    mode?: string;
+  },
+) =>
+  e.mode === RESTORE
+    ? restoreText(e)
+    : e.result === "Unverified"
+      ? "Uploaded, not verified · continue to verify"
+      : "Deployment incomplete · " +
+        e.completed.length +
+        " of " +
+        plural(e.planned.length, "file") +
+        " uploaded" +
+        (e.uncertain.length
+          ? " · " + plural(e.uncertain.length, "file") + " not confirmed"
+          : "");
 const WHY = {
   dist: "local files changed · preview to build and compare",
   unreadable: "local files unreadable · preview to see why",
@@ -222,14 +237,25 @@ export function openRun(c: Ctx, root: string, canon: string) {
       : openRuns(entries, root, canon)[0];
   return entry && { entry, where: where || runName(entry) };
 }
+/** What finishes an unfinished run: Continue Deployment, or the restore. */
+export const openRow = (root: string, e: Entry, description: string): Row =>
+  e.mode === RESTORE
+    ? {
+        label: "Restore Previous Version",
+        description,
+        icon: "history",
+        command: "fdm.restore",
+        args: [{ label: "", root, journal: e.parent }],
+      }
+    : continueRow(root, e.id, description);
 /** `rows` below the Continue Deployment row of an unfinished run, if any. */
 export function withOpen(c: Ctx, root: string, canon: string, rows: Row[]) {
   const open = openRun(c, root, canon);
   return open
     ? [
-        continueRow(
+        openRow(
           root,
-          open.entry.id,
+          open.entry,
           incompleteText(open.entry) + " · " + open.where,
         ),
         ...rows,
@@ -265,7 +291,10 @@ export async function appStatus(c: Ctx, root: string) {
   return {
     ...statusText(s, open?.where ?? where, others.length),
     // Retry on the row: this run, or the only other one.
-    journal: open?.entry.id ?? (others.length === 1 ? others[0].id : undefined),
+    // A stopped restore has no Retry: its row in Changes to Deploy finishes it.
+    journal: [
+      open?.entry ?? (others.length === 1 ? others[0] : undefined),
+    ].find((e) => e?.mode !== RESTORE)?.id,
     also: [
       ...(sel ? ["Deploys: " + SOURCES[source].label] : []),
       ...others.map(

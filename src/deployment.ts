@@ -56,6 +56,8 @@ import {
   resolvePin,
   runItem,
   sameApp,
+  LAST_WAS_RESTORE,
+  RESTORE,
 } from "./retry";
 import {
   asTarget,
@@ -63,6 +65,7 @@ import {
   type Facts,
   forgetEvidence,
   incompleteText,
+  openRow,
   setEvidence,
   statusKey,
   withOpen,
@@ -197,6 +200,8 @@ export type Entry = Journal & {
   selection?: string[];
   /** 2: with the fields below; earlier entries have none of them. */
   schema?: 2;
+  /** The run whose previous versions this one wrote back (src/restore.ts). */
+  parent?: string;
   /** Files, folders and the application that this run created. */
   created?: string[];
   folders?: string[];
@@ -339,7 +344,7 @@ export type Ctx = {
  * One run: a transport request created during it, if any, and SAP's
  * answers its repositories share.
  */
-type Tx = { made: string; seen: Lookups };
+export type Tx = { made: string; seen: Lookups };
 export const history = (c: Ctx) => c.state.get<Entry[]>("history", []);
 /** Entries whose per-file digests are kept, the newest first. */
 const DETAILED = 20;
@@ -356,9 +361,24 @@ export const trim = (list: Entry[]) =>
         ? e
         : { ...e, files: undefined },
     );
-const requests = (c: Ctx) => c.state.get<Transport[]>("requests", []);
+/** The simulated BSP of a target, for reading: writing is switched on later. */
+export function simulated(c: Ctx, target: Target, description: string) {
+  const k = key(target);
+  return new Simulator(
+    target.pkg,
+    description,
+    requests(c),
+    { ...c.state.get<Index>("remote" + k, {}) },
+    false,
+    { ...c.state.get<Record<string, string>>("bodies" + k, {}) },
+    undefined,
+    0,
+    true,
+  );
+}
+export const requests = (c: Ctx) => c.state.get<Transport[]>("requests", []);
 /** The plan on screen; its comparison content goes with it. */
-function replace(c: Ctx, p: Preview | undefined) {
+export function replace(c: Ctx, p: Preview | undefined) {
   if (c.preview) c.cache.clear(c.preview.conn, c.preview.ts);
   c.preview = p;
   if (p) return;
@@ -517,7 +537,7 @@ async function choosePackage(
   return choice;
 }
 /** Transport request SAP accepts for the change; "" for local packages. */
-async function chooseRequest(
+export async function chooseRequest(
   ctx: Ctx,
   tx: Tx,
   s: SapSession,
@@ -727,7 +747,7 @@ async function liveTarget(
   // The transport request is chosen in run(), once the plan writes.
   return { bsp, pkg, exists: app.exists };
 }
-async function transport(c: Ctx, tx: Tx, pkg: string, previous = "") {
+export async function transport(c: Ctx, tx: Tx, pkg: string, previous = "") {
   const { ui, state } = c;
   const items = requests(c)
     .filter(
@@ -1251,14 +1271,13 @@ async function startOf(
     open: Boolean(open),
   });
   if (answer === "unfinished") {
+    const { command, args, label } = openRow(root, open!, "");
     ui.notify(
       "warn",
-      unfinishedText(open!.target.bsp),
-      {
-        label: "Continue Deployment",
-        command: "fdm.retry",
-        arg: { label: "", root, journal: open!.id },
-      },
+      open!.mode === RESTORE
+        ? LAST_WAS_RESTORE
+        : unfinishedText(open!.target.bsp),
+      { label, command: command!, arg: args![0] as Row },
       {
         label: "Preview Deployment",
         command: "fdm.preview",
@@ -1863,26 +1882,12 @@ async function planStage(
     description,
     target,
     k,
-    remote,
-    bodies,
   } = x;
   const base = state.get<Base>(k);
   const m = await modeOf(x, arg, review, base);
   if (!m) return;
   const { mode, switched, last } = m;
-  const sim = live
-    ? undefined
-    : new Simulator(
-        pkg,
-        description,
-        requests(x.c),
-        { ...state.get<Index>(remote, {}) },
-        false,
-        { ...state.get<Record<string, string>>(bodies, {}) },
-        undefined,
-        0,
-        true,
-      );
+  const sim = live ? undefined : simulated(x.c, target, description);
   const repo =
     sim ??
     new FilestoreRepository(
@@ -2412,7 +2417,7 @@ async function upload(x: UploadIn) {
   }
 }
 /** Copies of what the run overwrites, when the user keeps them. */
-async function keepPrevious(
+export async function keepPrevious(
   x: Pick<
     Displayed,
     | "bsp"
@@ -2718,8 +2723,11 @@ async function newJournal(x: JournalIn) {
   return j;
 }
 /** Uploads the files, then checks the whole application, each cancellable. */
-async function uploadAndCheck(
-  x: RecordIn,
+export async function uploadAndCheck(
+  x: Pick<RecordIn, "bsp" | "c" | "live" | "target"> & {
+    bundle: { files: Files };
+    p: ReturnType<typeof plan>;
+  },
   writer: RepositoryAdapter,
   j: Entry,
   save: () => Promise<void>,
@@ -2788,6 +2796,21 @@ async function uploadAndCheck(
         },
       );
 }
+/** The journal of a run and, in Simulation, what its BSP holds now. */
+export async function saveRun(c: Ctx, j: Entry, sim?: Simulator) {
+  const { state } = c;
+  if (sim) {
+    const k = key(j.target);
+    await state.update("remote" + k, await sim.inventory());
+    // Simulated data, not SAP source: kept so it can be compared later.
+    await state.update("bodies" + k, sim.bodies);
+    await state.update("sizes" + k, sim.sizes);
+  }
+  await state.update(
+    "history",
+    trim([j, ...history(c).filter((x) => x.id !== j.id)]),
+  );
+}
 /** The upload with progress and Cancel; the journal saved after each file. */
 async function record(
   x: RecordIn,
@@ -2796,30 +2819,8 @@ async function record(
   j: Entry,
 ) {
   const { ui, state } = x.c;
-  const {
-    sim,
-    remote,
-    bodies,
-    sizes,
-    fresh,
-    bsp,
-    description,
-    pkg,
-    catalog,
-    p,
-  } = x;
-  const save = async () => {
-    if (sim) {
-      await state.update(remote, await sim.inventory());
-      // Simulated data, not SAP source: kept so it can be compared later.
-      await state.update(bodies, sim.bodies);
-      await state.update(sizes, sim.sizes);
-    }
-    await state.update(
-      "history",
-      trim([j, ...history(x.c).filter((x) => x.id !== j.id)]),
-    );
-  };
+  const { sim, fresh, bsp, description, pkg, catalog, p } = x;
+  const save = () => saveRun(x.c, j, sim);
   try {
     await save();
     if (fresh && sim)
@@ -2935,18 +2936,21 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
       { label: "View Log", command: "fdm.logs" },
     );
   await agreed(x, verified.index);
-  // The deployment is verified and recorded, and the user was told:
-  // whatever SAP answers here goes to the log and changes nothing.
-  if (live && config.appIndex !== false) {
-    const { client } = live;
-    const index = await ui.progress(
-      {
-        title: "Updating the application index for " + bsp,
-      },
-      () => recalculateAppIndex(client, bsp),
-    );
-    ui.log((index.state === "warning" ? "Warning: " : "") + index.text + ".");
-  }
+  if (live && config.appIndex !== false)
+    await indexAfter(x.c, live.client, bsp);
+}
+/**
+ * The run is verified and recorded, and the user was told: whatever SAP
+ * answers here goes to the log and changes nothing.
+ */
+export async function indexAfter(c: Ctx, client: SapSession, bsp: string) {
+  const index = await c.ui.progress(
+    {
+      title: "Updating the application index for " + bsp,
+    },
+    () => recalculateAppIndex(client, bsp),
+  );
+  c.ui.log((index.state === "warning" ? "Warning: " : "") + index.text + ".");
 }
 /** The final check was cancelled: only that check is left. */
 function unverified(x: StoppedIn, j: Entry) {

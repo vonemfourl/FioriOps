@@ -134,6 +134,7 @@ Run these from the Command Palette under **FioriOps**.
 | Start Fresh (Forget Remembered Choices)… | Forgets the target each application used last and, if chosen, the Simulation's data                |
 | Show Deployment History as JSON          | Prints the recorded runs to the output                                                             |
 | Export Deployment Report                 | Saves a report of one run without system, user, project or transport names                         |
+| Restore Previous Version                 | Writes the versions from before one run back to SAP, as a new deployment                           |
 | Compare Versions                         | Shows a file before and after one run, when both versions are stored                               |
 | Configure Recovery Snapshots             | Turns encrypted copies of the SAP files a deployment overwrites on or off, or deletes them         |
 | Show FioriOps Log                        | Opens the output channel                                                                           |

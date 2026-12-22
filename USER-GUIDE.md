@@ -168,6 +168,17 @@ With snapshots on, each deployment first reads the files it will overwrite and s
 - The oldest copies go first when the space is used up. **Delete all stored copies now** in the same command removes them all.
 - In a remote window (SSH, container, WSL) the copies are on the remote host, so FioriOps asks for your consent again.
 
+### Restore a previous version
+
+Right-click a run in **History** that has stored copies and choose **Restore Previous Version**. FioriOps compares SAP with that run and asks before it writes:
+
+- A file that is still as that run left it gets its earlier version back. `Component-preload.js` goes last.
+- If one file changed on SAP after that run, nothing is restored, and the file is named. Did a later deployment of yours change it? Restore that one first.
+- Files that the run created stay on SAP. Decide about them in SE80.
+- **Show Differences** compares SAP's version now with the one to restore. Nothing is written.
+
+It is a new deployment with its own transport request question, readback and History row. Your project is not changed: its newer files show up as local changes again. A restore that was stopped is continued with **Restore Previous Version**, not with **Continue Deployment**.
+
 ## Source files or build files
 
 | Choice                                | What is deployed                                                                                               | Use it for                                                   |

@@ -226,6 +226,11 @@
         "command": "fdm.compareVersions",
         "title": "Compare Versions",
         "category": "FioriOps"
+      },
+      {
+        "command": "fdm.restore",
+        "title": "Restore Previous Version",
+        "category": "FioriOps"
       }
     ],
     "viewsContainers": {
@@ -428,6 +433,11 @@
           "command": "fdm.exportReport",
           "when": "view == fdm3 && viewItem =~ /^run/",
           "group": "1_run@3"
+        },
+        {
+          "command": "fdm.restore",
+          "when": "view == fdm3 && viewItem == 'run restorable'",
+          "group": "0_restore@1"
         }
       ],
       "commandPalette": [

@@ -55,6 +55,9 @@ export function connectionOf(e: Entry, profiles: readonly Profile[]) {
     profiles.find((p) => same(p) && p.user === e.target.user)
   );
 }
+export const RESTORE = "Restore";
+export const LAST_WAS_RESTORE =
+  "The last run was a restore. Run Restore Previous Version again from History.";
 export type Pin =
   | { entry: Entry; profile: Profile | undefined }
   | { refused: string; later?: Entry };
@@ -81,6 +84,8 @@ export function resolvePin(
         "This deployment was resolved with Use SAP Version as Baseline. Nothing was sent.",
     };
   const n = newestFor(entries, root, canon, e.target)!;
+  // What it wrote is not the project's: only a restore can finish it.
+  if (n.mode === RESTORE && isOpen(n)) return { refused: LAST_WAS_RESTORE };
   if (n.id !== e.id)
     return isOpen(n)
       ? {

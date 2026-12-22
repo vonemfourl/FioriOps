@@ -5,6 +5,7 @@ import {
   exportReport,
   purgeSnapshots,
 } from "./snapshotflow";
+import { restore } from "./restore";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { layout } from "./ui5project";
 import { realpath } from "node:fs/promises";
@@ -451,7 +452,7 @@ async function showRows(c: Ctx, views: View[]) {
           : "\nNo recovery content"),
       root: h.root,
       journal: h.id,
-      context: "run",
+      context: h.snapshot?.state === "complete" ? "run restorable" : "run",
       icon:
         h.result === "Verified"
           ? "pass"
@@ -531,6 +532,7 @@ function dispatch(
     commonVersions: () => commonVersions(cx),
     snapshots: () => configure(cx),
     exportReport: (row) => exportReport(cx, row),
+    restore: (row) => restore(cx, row),
     compareVersions: (row) => compareVersions(cx, row),
     fresh: async () => {
       await startFresh(cx);

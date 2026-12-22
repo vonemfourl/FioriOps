@@ -121,7 +121,7 @@ async function deleteAll(c: Ctx) {
   );
 }
 
-const title = (e: Entry) =>
+export const title = (e: Entry) =>
   [e.target.bsp, e.mode, e.result, at(e.start)].join(" · ");
 /** The run of a History row, or the one chosen from a list. */
 export async function chooseRun(
