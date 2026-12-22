@@ -54,6 +54,29 @@ export function forgetEvidence(m: Map<string, Facts>, k: string) {
 export const setLocal = (m: Map<string, Facts>, k: string, local: Local) =>
   void m.set(k, { ...m.get(k), local });
 
+/** Where the last complete read of SAP found the application of baseline `k`. */
+export const folderSeen = (c: Pick<Ctx, "state">, k: string) =>
+  c.state.get<string>("folder" + k);
+/** Notes that folder; the baseline itself is left as the last run wrote it. */
+export async function sawFolder(c: Ctx, k: string, folder: string) {
+  if (folderSeen(c, k) !== folder) await c.state.update("folder" + k, folder);
+}
+/**
+ * The baseline `k`, unless the application on SAP is in another folder than
+ * the one it was recorded for: it then says nothing about these files, and
+ * planning ignores it too.
+ */
+export function baseAt(
+  c: Pick<Ctx, "state">,
+  k: string,
+  folder = folderSeen(c, k),
+) {
+  const base = c.state.get<Base>(k);
+  return base && (folder === undefined || (base.folder ?? "") === folder)
+    ? base
+    : undefined;
+}
+
 /** The target of the remembered choices; none when its connection is gone. */
 export function committed(
   sel: Selection | undefined,

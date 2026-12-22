@@ -65,7 +65,12 @@ export interface Ui {
   /** A notification that is never awaited: its buttons are data. */
   notify(kind: "info" | "warn", text: string, ...actions: Action[]): void;
   progress<T>(
-    o: { title: string; cancellable?: boolean },
+    o: {
+      title: string;
+      cancellable?: boolean;
+      /** For the status bar, when the title holds something typed or a path. */
+      phase?: string;
+    },
     task: (progress: Report, token: Token) => PromiseLike<T>,
   ): PromiseLike<T>;
   /** The rows of Changes to Deploy. */

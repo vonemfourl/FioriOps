@@ -127,7 +127,10 @@ export async function merge(c: Ctx, r?: Row) {
   }
   const before: Held = { sha: hash(local), size: local.length };
   const sap = await ui.progress(
-    { title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP") },
+    {
+      title: "Reading " + name + (pv.sim ? " from simulation" : " from SAP"),
+      phase: "Reading a file",
+    },
     () => sapSide(c, pv, name),
   );
   ensure(sap, "No longer on SAP: " + printable(name));
@@ -239,7 +242,10 @@ export async function acceptMerge(c: Ctx, arg?: unknown) {
     );
   }
   const sap = await ui.progress(
-    { title: "Checking " + name + (pv.sim ? " in simulation" : " on SAP") },
+    {
+      title: "Checking " + name + (pv.sim ? " in simulation" : " on SAP"),
+      phase: "Checking a file",
+    },
     () => sapSide(c, pv, name),
   );
   const theirs = digest(m.sap);

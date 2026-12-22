@@ -19,7 +19,13 @@ const {
   leading,
 } = require("../out/config");
 const { Simulator } = require("../out/core");
-const { prepare, snapshot, bundled, preload } = require("../out/build");
+const {
+  prepare,
+  snapshot,
+  includedSource,
+  bundled,
+  preload,
+} = require("../out/build");
 
 test("glob semantics: folder, any depth, single segment", () => {
   const m = matcher(["test/", "*.md", "libs/*.js", "a/**/b.js", "x?.json"]);
@@ -575,4 +581,63 @@ test("real UI5 build: deploy exclusion and preload-only exclusion", async (t) =>
     prepare(dir),
     /^Error: Preload exclusion requires an application/,
   );
+});
+
+test("includedSource decides by name alone what snapshot takes", async (t) => {
+  const root = await fs.mkdtemp(
+    path.join(require("node:os").tmpdir(), "fdm-included-"),
+  );
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const exclude = ["localTesting/**", "**/*.md", "draft", "view/old/*.xml"];
+  await fs.writeFile(
+    path.join(root, "fdm.config.json"),
+    JSON.stringify({ exclude }),
+  );
+  const names = [
+    "Component.js",
+    "manifest.json",
+    "Component-dbg.js",
+    "Component-preload.js",
+    "sub/Component-preload.js",
+    "a.js.map",
+    ".env",
+    ".hidden/a.js",
+    "x.env.js",
+    "key.pem",
+    "certs.PEM/a.js",
+    "package.json",
+    "sub/package.json",
+    "ui5.yaml",
+    "sub/ui5.yaml",
+    "app.config.js",
+    "reuse/webapp/manifest.json",
+    "test/a.js",
+    "sub/test/a.js",
+    "testing/a.js",
+    "localService/metadata.xml",
+    "dist/a.js",
+    "node_modules/x/a.js",
+    "localTesting/a.js",
+    "README.md",
+    "sub/deep/NOTES.md",
+    "draft",
+    "sub/draft/a.js",
+    "view/old/A.view.xml",
+    "view/old/keep/A.view.xml",
+    "view/A.view.xml",
+    "i18n/i18n_de.properties",
+    "with space/a b.js",
+  ];
+  for (const n of names) {
+    const f = path.join(root, "webapp", ...n.split("/"));
+    await fs.mkdir(path.dirname(f), { recursive: true });
+    await fs.writeFile(
+      f,
+      n === "manifest.json" ? '{"sap.app":{"id":"x"}}' : "1",
+    );
+  }
+  const { files, config } = await snapshot(root);
+  const taken = names.filter((n) => includedSource(n, config.exclude));
+  a.deepEqual(taken.sort(), [...files.keys()].sort());
+  a.ok(taken.length > 5 && taken.length < names.length - 10);
 });
