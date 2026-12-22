@@ -218,18 +218,27 @@ export async function compareVersions(c: Ctx, row?: Row) {
     await ui.quickPick(names, { title: "Compare which file?" }),
   );
   const f = e.files![name];
-  const later = history(c)
-    .slice(0, history(c).indexOf(e))
-    .reverse()
-    .find(
-      (x) =>
-        readable(x) &&
-        key(x.target) === key(e.target) &&
-        x.files?.[name]?.before === f.intended,
-    );
-  const old =
-    readable(e) && f.before !== null ? await before(c, e, name) : undefined;
-  const next = old && later ? await before(c, later, name) : undefined;
+  const all = history(c);
+  const idx = all.findIndex((x) => x.id === e.id);
+  const later =
+    idx > 0
+      ? all
+          .slice(0, idx)
+          .reverse()
+          .find(
+            (x) =>
+              readable(x) &&
+              key(x.target) === key(e.target) &&
+              x.files?.[name]?.before === f.intended,
+          )
+      : undefined;
+  const load = (run: Entry) =>
+    before(c, run, name).catch((err) => {
+      if (err instanceof Error && err.message === GONE) return undefined;
+      throw err;
+    });
+  const old = readable(e) && f.before !== null ? await load(e) : undefined;
+  const next = old && later ? await load(later) : undefined;
   if (old && next && isText(name, old) && isText(name, next)) {
     await ui.diff(
       { conn: "snapshot", bsp: e.target.bsp, ts: Date.parse(e.start), name },

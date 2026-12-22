@@ -297,10 +297,12 @@ export class Transports {
         children: [...systems].map(([sys, requests]) => {
           const [system, client] = JSON.parse(sys) as string[];
           const p = profileOf(this.c, { system, client });
+          let host = system;
+          try {
+            host = new URL(system).host;
+          } catch {}
           return {
-            label: p
-              ? p.name + " " + client
-              : new URL(system).host + " " + client,
+            label: p ? p.name + " " + client : host + " " + client,
             description: p ? undefined : "connection removed",
             icon: "server",
             expanded: true,
@@ -333,6 +335,7 @@ export class Transports {
   /** Is each application deployed with this request listed in it? */
   async inspect(row?: Row) {
     const { c } = this;
+    await notInDemo(c);
     const ref = row?.request;
     if (!ref || !REQUEST_RE.test(ref.number)) return;
     const p = profileOf(c, ref);
@@ -385,7 +388,7 @@ export class Transports {
   async history(row?: Row) {
     const { c } = this;
     const ref = row?.request;
-    if (!ref) return;
+    if (!ref || !REQUEST_RE.test(ref.number)) return;
     const runs = c.state
       .get<Entry[]>("history", [])
       .filter((e) => same(e, ref));

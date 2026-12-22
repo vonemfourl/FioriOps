@@ -1,7 +1,7 @@
 // The demo's commands: open it, play a teammate, reset it.
 import { readFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import {
   type Files,
   digest,
@@ -145,6 +145,19 @@ export async function reset(c: Ctx) {
     throw cancel;
   for (const n of differ) {
     const f = join(root, n);
+    let dir = root;
+    for (const seg of n.split("/").slice(0, -1)) {
+      dir = join(dir, seg);
+      const st = await fs.lstat(dir).catch(() => undefined);
+      if (!st) break;
+      ensure(!st.isSymbolicLink(), "Linked local path: " + printable(n));
+      ensure(st.isDirectory(), "Not a folder: " + printable(n));
+      const real = await fs.realpath(dir);
+      ensure(
+        real === canon || real.startsWith(canon + sep),
+        "Linked local path: " + printable(n),
+      );
+    }
     // Never through a link that was put in place of a file.
     await fs.rm(f, { force: true });
     await fs.mkdir(dirname(f), { recursive: true });

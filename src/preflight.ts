@@ -34,6 +34,8 @@ export type Evidence = {
   /** How many files changed on SAP this deployment replaces. */
   over?: number;
   pkg: string;
+  /** SAP confirmed this package is local (no transport recording). */
+  localPkg?: boolean;
   /** The request that already holds the BSP, and the chosen one. */
   lockedIn?: string;
   request?: string;
@@ -83,7 +85,7 @@ const is = (
 const SIMULATED = "Simulation";
 
 function request(e: Evidence, phase: Phase): Verdict {
-  if (e.pkg === "$TMP")
+  if (e.localPkg ?? e.pkg === "$TMP")
     return is("Not applicable", "Local package, no transport request");
   if (!e.live) return is("Not applicable", SIMULATED);
   const choose = "Choose a transport request in the deployment";
