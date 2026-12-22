@@ -77,7 +77,7 @@ test("deleting or editing a connection removes its active mark, packages and req
   const p = srv.profile,
     other = { ...p, id: "other", name: "QAS" };
   await g.update("connections", [p, other]);
-  await ed.ctx.secrets.store(p.id, "pw");
+  await ed.ctx.secrets.store(p.id, srv.password);
   const keys = async (id) => {
     await g.update("pkgs" + id, ["ZA", "ZB"]);
     await g.update("req" + id + "ZA", "DEVK900001");
@@ -352,7 +352,7 @@ test("connections: edit replaces the connection and its password", async (t) => 
   const ed = editor(ws);
   const p = srv.profile;
   await ed.ctx.globalState.update("connections", [p]);
-  await ed.ctx.secrets.store(p.id, "pw");
+  await ed.ctx.secrets.store(p.id, srv.password);
   const { api } = load(ed);
   await api.refresh;
   ed.answers.push("DEV 100", "Edit");
@@ -376,7 +376,7 @@ test("diagnostics: a read-only report without the address or user is saved and o
   const ed = editor(ws);
   const p = srv.profile;
   await ed.ctx.globalState.update("connections", [p]);
-  await ed.ctx.secrets.store(p.id, "pw");
+  await ed.ctx.secrets.store(p.id, srv.password);
   const { api } = load(ed);
   await api.refresh;
   ed.answers.push("DEV 100", "");

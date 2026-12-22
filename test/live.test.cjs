@@ -1453,3 +1453,34 @@ test("live: a teammate added only a module: after pulling it the view still show
   a.deepEqual(puts(sap), []);
   a.ok(says(ed, /choose Full to overwrite/), JSON.stringify(ed.messages));
 });
+
+test("live: a teammate's file that arrives during the upload is reported; the run stays Verified", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  const write = sap.write.bind(sap);
+  sap.write = async (...x) => {
+    sap.external("theirs.txt", Buffer.from("theirs"));
+    return write(...x);
+  };
+  fs.appendFileSync(webapp(root, "Component.js"), "// mine\n");
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  const [h] = ed.ctx.workspaceState.get("history");
+  a.equal(h.result, "Verified");
+  a.deepEqual(h.drift, ["theirs.txt"]);
+  const text =
+    "SAP changed during the deployment: 1 file not part of it (theirs.txt).";
+  a.ok(ed.log.some((l) => l.includes(text)));
+  a.ok(
+    says(
+      ed,
+      /^Deployed and verified .*theirs\.txt\)\. Preview to review it\.$/,
+    ),
+  );
+  // The next preview shows the file; it is not taken for an old one.
+  await ed.run("fdm.preview", { label: "", root });
+  a.ok(
+    shown(ed).some((l) => l.startsWith("theirs.txt")),
+    shown(ed).join("\n"),
+  );
+});

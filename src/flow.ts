@@ -609,6 +609,21 @@ export function cancelRows(
   ];
 }
 
+/** Files outside a verified run that changed on SAP while it wrote. */
+export function driftText(names: readonly string[]) {
+  const more = names.length - 5;
+  return (
+    "SAP changed during the deployment: " +
+    plural(names.length, "file") +
+    " not part of it (" +
+    names
+      .slice(0, 5)
+      .map((n) => printable(n))
+      .join(", ") +
+    (more > 0 ? " and " + more + " more" : "") +
+    ")."
+  );
+}
 /** The modules that keep a teammate's preload a conflict, in a sentence. */
 export function unbundledNote({ unbundled }: Pick<Plan, "unbundled">) {
   if (!unbundled.length) return "";

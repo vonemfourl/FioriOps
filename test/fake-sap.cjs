@@ -4,6 +4,7 @@ const https = require("node:https"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
+const { randomUUID } = require("node:crypto");
 
 // In-memory model of the verified filestore behaviour (SAP-API-FEASIBILITY),
 // for one BSP of any name, namespaced ones included.
@@ -171,12 +172,13 @@ const DISCOVERY = `<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:ato
  * transport requests made through it. Like SAP, it answers 401 to a request
  * without the profile's user and `password` (Basic authentication).
  * `create(n)` may replace the answer to a created request: a reply, "hangup"
- * or "stall" (never answered).
+ * or "stall" (never answered). `stats` counts requests, those in progress
+ * (from arrival until just before the answer), their peak, and body bytes.
  */
 async function serve(
   t,
   sap = fakeSap(),
-  { delay = 0, password = "pw", create } = {},
+  { delay = 0, password = randomUUID(), create } = {},
 ) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-sap-")),
     ca = path.join(d, "cert"),
@@ -206,20 +208,27 @@ async function serve(
   const seen = [],
     created = [],
     user = "DEVELOPER";
+  const stats = { requests: 0, inFlight: 0, peak: 0, bytesIn: 0, bytesOut: 0 };
   const s = https.createServer(
     { cert: fs.readFileSync(ca), key: fs.readFileSync(key) },
     (q, r) => {
       const chunks = [];
+      stats.requests++;
+      stats.peak = Math.max(stats.peak, ++stats.inFlight);
       q.on("data", (c) => chunks.push(c));
       q.on("end", async () => {
         if (delay) await new Promise((r) => setTimeout(r, delay));
         const body = Buffer.concat(chunks),
           u = new URL(q.url, "https://x");
         seen.push(q.method + " " + u.pathname);
-        const send = (x) =>
-          r
-            .writeHead(x.status, { "x-csrf-token": "T", ...x.headers })
-            .end(x.body);
+        stats.bytesIn += body.length;
+        const send = (x) => {
+          stats.inFlight--;
+          stats.bytesOut += Buffer.byteLength(x.body ?? "");
+          r.writeHead(x.status, { "x-csrf-token": "T", ...x.headers }).end(
+            x.body,
+          );
+        };
         const basic =
           "Basic " + Buffer.from(user + ":" + password).toString("base64");
         if (q.headers.authorization !== basic) return send({ status: 401 });
@@ -287,7 +296,7 @@ async function serve(
     timeout: 5000,
     ca,
   };
-  return { sap, seen, created, profile };
+  return { sap, seen, created, profile, stats, password };
 }
 
 module.exports = { fakeSap, serve };

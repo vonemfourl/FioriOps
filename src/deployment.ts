@@ -84,6 +84,7 @@ import {
   DeployOp,
   blockedText,
   cancelRows,
+  driftText,
   fixedMode,
   modeChoices,
   planLog,
@@ -2205,10 +2206,12 @@ async function record(
           },
           () => running,
         );
-    await deployed(x, where, {
-      ...verified,
-      folder: writer.folder ?? "",
-    });
+    await deployed(
+      x,
+      where,
+      { ...verified, folder: writer.folder ?? "" },
+      j.drift,
+    );
   } catch (e) {
     if (!(e instanceof Cancelled)) throw e;
     stopped(x, j);
@@ -2240,7 +2243,12 @@ async function remember(x: UploadIn) {
   for (const old of dropped) await g.update("req" + live.p.id + old, undefined);
 }
 /** Verified: baseline, remembered choices, the result and the app index. */
-async function deployed(x: DoneIn, where: string, verified: Base) {
+async function deployed(
+  x: DoneIn,
+  where: string,
+  verified: Base,
+  drift: string[] = [],
+) {
   const { ui, state } = x.c;
   const { k, source, live, bsp, p, bundle, config } = x;
   setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
@@ -2262,13 +2270,16 @@ async function deployed(x: DoneIn, where: string, verified: Base) {
         bsp,
       })
     : [];
+  const others = drift.length ? driftText(drift) : "";
+  if (others) ui.log(others);
   ui.notify(
     "info",
     "Deployed and verified " +
       plural(p.upload.length, "file") +
       " on " +
       where +
-      ".",
+      "." +
+      (others && " " + others + " Preview to review it."),
     ...links,
   );
   // The deployment is verified and recorded, and the user was told:

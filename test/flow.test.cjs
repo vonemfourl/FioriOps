@@ -407,3 +407,16 @@ test("unfitReport: an application too large gets its own warning", () => {
       "). After a deployment FioriOps reads the whole application back, files kept on SAP included. Nothing was sent.",
   );
 });
+
+test("driftText: count and the first five names, printable", () => {
+  const { driftText } = require("../out/flow");
+  a.equal(
+    driftText(["i18n/i18n_fr.properties"]),
+    "SAP changed during the deployment: 1 file not part of it (i18n/i18n_fr.properties).",
+  );
+  a.equal(
+    driftText(["1", "2", "3", "4", "5", "6", "7"]),
+    "SAP changed during the deployment: 7 files not part of it (1, 2, 3, 4, 5 and 2 more).",
+  );
+  a.ok(!driftText(["a\u202eb.js"]).includes("\u202e"));
+});

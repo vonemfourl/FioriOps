@@ -1101,3 +1101,62 @@ test("confirmed(): every confirmed file is planned against the value given for i
     a.deepEqual(s.layout(), { sizes: { "a.txt": 6 }, folders: [] });
   });
 }
+
+// Spec 035: what others change on SAP while a deployment writes.
+/** A run of two files with `during` called at the first write. */
+async function driftRun(during, atPlan = () => {}) {
+  const { digest } = require("../out/build");
+  const sim = new Simulator("$TMP", "Test", [], {
+    "kept.js": digest(Buffer.from("k")),
+  });
+  const files = new Map([
+      ["a.js", Buffer.from("a")],
+      ["b.js", Buffer.from("b")],
+      [preload, Buffer.from("p")],
+    ]),
+    j = journal();
+  const p = plan(files, "b", { ...sim.index }, undefined, true);
+  const put = sim.put.bind(sim);
+  let first = true;
+  sim.put = async (...x) => {
+    await put(...x);
+    if (first) during(sim.index);
+    first = false;
+  };
+  atPlan(sim.index);
+  const run = deploy(sim, target, files, p, j, async () => {});
+  return { run, j };
+}
+test("deploy: a file added, changed or removed on SAP during the writes is reported as drift; the run is Verified", async () => {
+  const { run, j } = await driftRun((index) => {
+    index["i18n/i18n_fr.properties"] = "x";
+    index["kept.js"] = "y";
+  });
+  await run;
+  a.equal(j.result, "Verified");
+  a.deepEqual(j.drift, ["i18n/i18n_fr.properties", "kept.js"]);
+  const gone = await driftRun((index) => delete index["kept.js"]);
+  await gone.run;
+  a.deepEqual(gone.j.drift, ["kept.js"]);
+});
+test("deploy: without changes by others there is no drift field", async () => {
+  const { run, j } = await driftRun(() => {});
+  await run;
+  a.ok(!("drift" in j));
+});
+test("deploy: a planned file changed after its upload still fails the final check", async () => {
+  const { run, j } = await driftRun((index) => {
+    index["a.js"] = "theirs";
+  });
+  await a.rejects(run);
+  a.notEqual(j.result, "Verified");
+  a.ok(!("drift" in j));
+});
+test("deploy: a change to an untouched file between plan and first write still stops before writing", async () => {
+  const { run, j } = await driftRun(
+    () => a.fail("nothing is written"),
+    (index) => (index["kept.js"] = "theirs"),
+  );
+  await a.rejects(run, /Remote changed/);
+  a.deepEqual(j.completed, []);
+});

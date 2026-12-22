@@ -28,7 +28,7 @@ Evidence that is missing and needs the SAP system (owner). Until it is in `TEST-
 - How SE80 lists and opens the deployed text files (page fragments) and binaries (MIME objects).
 - An update of a text-mode file that keeps its mode (timestamp ETag), and the EU 275 answer when the mode is changed.
 - Transport creation, selection and CTS recording (spec 002).
-- Parallel reads (spec 010). Not a blocker for publishing: they ship switched off (`READ_LIMIT = 1` in `src/filestore.ts`) and reads go one at a time as in the recorded runs. To switch them on:
+- Parallel reads (spec 010). Not a blocker for publishing: they ship switched off (`READ_LIMIT = 1` in `src/filestore.ts`) and reads go one at a time as in the recorded runs. To switch them on: First, run `node test/bench.cjs` with the release candidate and attach its table (loopback mock: it compares 1 with 6 reads at once, not SAP systems; `--limits 1,3,4,6` measures other limits).
   1. Make a test build with `READ_LIMIT` set to `PARALLEL_READ_LIMIT` (6) in `src/filestore.ts`. It is the only line to change; `test/parallel.test.cjs` ("release gate: live reads ship one at a time") then fails and is changed with it.
   2. With that build, against the reference system and a `$TMP` application with 50 or more files: run Preview, change a few files, run an Incremental deployment to the end (Verified), and run Import of the same application into a new folder.
   3. Run Preview of the same state with a build that has `READ_LIMIT = 1` and compare the lists (to upload, conflicts, kept on SAP, unchanged).

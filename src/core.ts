@@ -260,6 +260,8 @@ export type Journal = {
   failed: string[];
   uncertain: string[];
   result: string;
+  /** Verified, but these files, not part of the run, changed on SAP meanwhile. */
+  drift?: string[];
 };
 export async function deploy(
   repo: RepositoryAdapter,
@@ -332,6 +334,10 @@ export async function deploy(
     Object.entries(p.next.index).every(([n, h]) => end[n] === h),
     "Final verification failed",
   );
+  const drift = [...new Set([...Object.keys(before), ...Object.keys(end)])]
+    .filter((n) => !Object.hasOwn(p.next.index, n) && before[n] !== end[n])
+    .sort();
+  if (drift.length) j.drift = drift;
   j.result = "Verified";
   await save();
   return p.next;

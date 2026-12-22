@@ -7,7 +7,7 @@ const { test, after } = require("node:test"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
-const { SapSession } = require("../out/session");
+const { SapSession, message: messageOf } = require("../out/session");
 const fsx = require("../out/filestore");
 const { FilestoreRepository } = require("../out/sap");
 const { importBsp } = require("../out/importer");
@@ -99,6 +99,8 @@ async function sap(t, initial = {}, opts = {}) {
     writing: false,
     delay: opts.delay ?? (() => 0),
     status: opts.status ?? (() => 0),
+    /** Another answer to a listing, for hostile and broken ones. */
+    listing: opts.listing ?? (() => undefined),
   };
   const s = https.createServer(
     { cert: fs.readFileSync(ca), key: fs.readFileSync(key) },
@@ -161,7 +163,8 @@ async function sap(t, initial = {}, opts = {}) {
           if (status) return send(status);
           if (!app || (full !== "ZAPP" && !full.startsWith("ZAPP/")))
             return send(404);
-          if (!rel || folders.has(rel)) return send(200, feed(rel));
+          if (!rel || folders.has(rel))
+            return send(200, m.listing(rel) ?? feed(rel));
           const f = files.get(rel);
           return f
             ? send(200, f.bytes, {
@@ -199,14 +202,14 @@ async function sap(t, initial = {}, opts = {}) {
     s.closeAllConnections();
     s.close();
   });
-  m.session = () =>
+  m.session = (timeout = 5000) =>
     new SapSession(
       {
         url: "https://127.0.0.1:" + s.address().port,
         user: "dev",
         ca,
         client: "100",
-        timeout: 5000,
+        timeout,
       },
       "pw",
     );
@@ -727,7 +730,7 @@ test("SA-15: once SAP refuses the password, the operation sends nothing more (mo
   for (let i = 0; i < 40; i++)
     files.set("f" + (i % 4) + "/m" + i + ".js", Buffer.from("x" + i));
   const writer = new FilestoreRepository(
-    new SapSession(srv.profile, "pw"),
+    new SapSession(srv.profile, srv.password),
     "ZAPP",
     { pkg: "$TMP" },
     "Bench",
@@ -750,7 +753,7 @@ test("SA-15: once SAP refuses the password, the operation sends nothing more (mo
     refused++;
     return { status: 401, headers: {}, body: Buffer.alloc(0) };
   };
-  const session = new SapSession(srv.profile, "pw");
+  const session = new SapSession(srv.profile, srv.password);
   const reader = new FilestoreRepository(
     session,
     "ZAPP",
@@ -779,3 +782,96 @@ test("SA-15: once SAP refuses the password, the operation sends nothing more (mo
   );
   a.equal(srv.seen.length, sent);
 });
+
+test("fake SAP counts peak concurrency and bytes", async (t) => {
+  const { serve } = require("./fake-sap.cjs");
+  for (const limit of [1, LIMIT]) {
+    const srv = await serve(t, undefined, { delay: 20 });
+    const s = new SapSession(srv.profile, srv.password);
+    await fsx.mapLimit(
+      Array.from({ length: 12 }, (_, i) => i),
+      limit,
+      () => s.get("/sap/bc/adt/discovery"),
+    );
+    // The first request signs in alone; the others share the limit.
+    a.equal(srv.stats.peak, limit);
+    a.equal(srv.stats.inFlight, 0);
+    a.equal(srv.stats.requests, 12);
+    a.ok(srv.stats.bytesOut > 12 * 500);
+  }
+});
+
+// Every way a read can fail: the same message at 1 and at 6 reads at once,
+// nothing started after the failure, nothing left running (mock).
+{
+  const app = tree(60);
+  const bad = Object.keys(app).sort()[8];
+  const entry = (title, kind) =>
+    `<entry><title>${title}</title><category term="${kind}"/></entry>`;
+  const status = (code) => ({
+    opts: { status: (rel) => (rel === bad ? code : 0) },
+    message: "Unexpected HTTP " + code,
+  });
+  const listing = (text) => ({
+    opts: { listing: (rel) => (rel === "view" ? text : undefined) },
+    message: "Unexpected document",
+  });
+  for (const [kind, { opts, message, timeout }] of Object.entries({
+    "a timeout": {
+      opts: { delay: (rel) => (rel === bad ? 1300 : 0) },
+      message: "Network timeout",
+      timeout: 1000,
+    },
+    "HTTP 503": status(503),
+    "HTTP 429": status(429),
+    "HTTP 403": { ...status(403), message: "Missing authorization" },
+    "a password refused in the middle": {
+      opts: { status: (rel, n) => (n >= 20 ? 401 : 0) },
+      message: "Authentication failed or expired",
+    },
+    "a listing that is no feed": listing("<html><body>Hello</body></html>"),
+    "a listing cut off in an entry": listing(
+      "<feed>" + entry("ZAPP/view/a.js", "file") + "<entry><title>ZAPP/vi",
+    ),
+    "a child outside its folder": listing(
+      "<feed>" + entry("ZAPP/other/a.js", "file") + "</feed>",
+    ),
+  }))
+    test(`reads: ${kind} ends an inventory the same way at 1 and at 6 reads at once (mock)`, async (t) => {
+      const shown = [];
+      for (const limit of [1, LIMIT]) {
+        const m = await sap(t, app, { delay: () => 5, ...opts });
+        const s = m.session(timeout);
+        let started = 0,
+          atFailure = 0,
+          running = 0;
+        const reader = {
+          async read(...x) {
+            started++;
+            running++;
+            try {
+              return await s.read(...x);
+            } catch (e) {
+              atFailure ||= started;
+              throw e;
+            } finally {
+              running--;
+            }
+          },
+        };
+        const e = await fsx
+          .inventory(reader, "ZAPP", true, undefined, limit)
+          .then(
+            () => undefined,
+            (x) => x,
+          );
+        shown.push(messageOf(e));
+        a.equal(running, 0, "every read on its way was awaited");
+        if (atFailure) a.equal(started, atFailure, "none started afterwards");
+        const sent = started;
+        await sleep(40);
+        a.equal(started, sent);
+      }
+      a.deepEqual(shown, [message, message]);
+    });
+}

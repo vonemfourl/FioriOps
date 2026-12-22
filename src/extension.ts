@@ -5,7 +5,7 @@ import { realpath } from "node:fs/promises";
 import { check, Shown, Cancelled } from "./build";
 import { guard, outermost, plain } from "./names";
 import { Cache, GONE, LOCAL, Ref, SAP, parse, uri } from "./diff";
-import { Row, SOURCES, appName, isDeployOp, plural } from "./flow";
+import { Row, SOURCES, appName, driftText, isDeployOp, plural } from "./flow";
 import { Profile, message } from "./session";
 import { Review } from "./core";
 import {
@@ -398,7 +398,8 @@ async function showRows(c: Ctx, views: View[]) {
         SOURCES[h.source ?? "webapp"].short +
         " from " +
         h.root +
-        (h.failed.length ? "\nFailed: " + h.failed.join(", ") : ""),
+        (h.failed.length ? "\nFailed: " + h.failed.join(", ") : "") +
+        (h.drift?.length ? "\n" + driftText(h.drift) : ""),
       icon:
         h.result === "Verified"
           ? "pass"
