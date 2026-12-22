@@ -83,7 +83,10 @@ const meta = {
     : "text modules only, as in earlier results",
 };
 
-/** Milliseconds of one UI5 build of the freestyle fixture with n more modules. */
+/**
+ * Milliseconds of one UI5 build of the freestyle fixture with n more modules,
+ * and of the check that lets the next preview use it again.
+ */
 async function buildTime(n) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-bench-"));
   try {
@@ -102,8 +105,10 @@ async function buildTime(n) {
         fs.writeFileSync(f, bytes);
       }
     const start = performance.now();
-    await prepare(root, "webapp");
-    return performance.now() - start;
+    const built = await prepare(root, "webapp");
+    const made = performance.now();
+    await built.verify();
+    return { build: made - start, reuse: performance.now() - made };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -236,6 +241,7 @@ async function main() {
           "Peak",
           "Peak writes",
           "Build ms",
+          "Reuse check ms",
         ],
         rows.map((r) => [
           r.step,
@@ -254,7 +260,9 @@ async function main() {
           kib(r.bytesOut),
           r.peak,
           r.peakWrites,
-          o.build ? Math.round(builds[r.files]) : "not measured",
+          ...["build", "reuse"].map((k) =>
+            o.build ? Math.round(builds[r.files][k]) : "not measured",
+          ),
         ]),
       ) +
       "\n\nSimulation only: the pause that makes a practice run visible.\n\n" +

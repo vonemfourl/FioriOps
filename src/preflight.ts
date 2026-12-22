@@ -287,6 +287,8 @@ const ICON: Record<Status, string> = {
   Unknown: "question",
   "Not applicable": "circle-slash",
 };
+const READINESS = "Readiness",
+  RECHECK = "Recheck required";
 /** One collapsed row; each status is a word, the icon only repeats it. */
 export function readinessRow(cs: Check[], root: string): Row {
   const n = (s: Status) => cs.filter((c) => c.status === s).length;
@@ -297,12 +299,13 @@ export function readinessRow(cs: Check[], root: string): Row {
     [n("Unknown"), "unknown"],
   ] as const;
   return {
-    label: "Readiness",
+    label: READINESS,
     description:
       counts
         .filter(([k]) => k)
         .map((x) => x.join(" "))
         .join(" · ") || "not applicable",
+
     icon: firstBlocking(cs)
       ? "error"
       : n("Warning")
@@ -345,3 +348,25 @@ export function readinessDetail(cs: Check[]) {
           .join("\n")
     : "";
 }
+export const isReadiness = (r: Row) => r.label === READINESS;
+/**
+ * After a change here: what the preview checked stays readable, but nothing
+ * in it may be taken for the state now.
+ */
+export const recheck = (rows: readonly Row[]): Row[] =>
+  rows.map((r) =>
+    isReadiness(r)
+      ? {
+          ...r,
+          description: RECHECK + " · preview again",
+          icon: "question",
+          children: r.children?.map((c) => ({
+            ...c,
+            description: c.description?.startsWith(RECHECK)
+              ? c.description
+              : RECHECK + " · was: " + c.description,
+            icon: "question",
+          })),
+        }
+      : r,
+  );

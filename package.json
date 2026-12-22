@@ -190,6 +190,12 @@
         "icon": "$(list-selection)"
       },
       {
+        "command": "fdm.replacePreload",
+        "title": "Regenerate and Replace Preload on SAP…",
+        "category": "FioriOps",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "fdm.merge",
         "title": "Merge with SAP…",
         "category": "FioriOps",
@@ -476,6 +482,16 @@
           "group": "1_more@3"
         },
         {
+          "command": "fdm.replacePreload",
+          "when": "view == fdm2 && viewItem == 'file preload'",
+          "group": "inline@5"
+        },
+        {
+          "command": "fdm.replacePreload",
+          "when": "view == fdm2 && viewItem == 'file preload'",
+          "group": "1_file@5"
+        },
+        {
           "command": "fdm.merge",
           "when": "view == fdm2 && viewItem =~ /^file.* merge/",
           "group": "inline@5"
@@ -553,6 +569,10 @@
         },
         {
           "command": "fdm.keepAllLocal",
+          "when": "false"
+        },
+        {
+          "command": "fdm.replacePreload",
           "when": "false"
         },
         {

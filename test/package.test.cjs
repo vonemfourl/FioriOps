@@ -257,6 +257,7 @@ test("README: non-affiliation note and current command names", () => {
     "fdm.pullConflicts",
     "fdm.pullFile",
     "fdm.refreshChanges",
+    "fdm.replacePreload",
     "fdm.requestHistory",
   ]);
 });
@@ -273,19 +274,34 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
       .sort(),
   ]);
   a.deepEqual(imports, [
-    ["build", ["hash", "isText", "snapshot"]],
+    ["preflight", ["isReadiness", "recheck"]],
+    ["build", ["hash", "snapshot", "type Files"]],
+    ["common", ["mergeable"]],
     ["core", ["Base", "key"]],
-    ["deployment", ["Ctx", "Selection", "history", "validHandoff"]],
-    ["flow", ["localChanges", "localRows", "preloadName", "sameFiles"]],
+    ["deployment", ["Ctx", "Preview", "Selection", "history", "validHandoff"]],
+    [
+      "flow",
+      [
+        "localChanges",
+        "localRows",
+        "preloadName",
+        "readOnlyRows",
+        "remoteNames",
+        "sameFiles",
+        "workingRows",
+      ],
+    ],
     ["retry", ["sameApp"]],
     [
       "status",
       [
         "asTarget",
+        "baseAt",
         "committed",
         "openRun",
         "previewRow",
         "savedBase",
+        "setEvidence",
         "setLocal",
         "statusKey",
         "statusOf",
