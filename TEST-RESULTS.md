@@ -16,9 +16,9 @@ Apart from those reports, everything that talks to SAP (preview, deployment to `
 - While an interrupted run is pending, the BSP can hold new sources with the previous preload until the retry completes.
 - No penetration test, and no SAP security sign-off.
 
-## Unreleased, branches 0.3.7 to 0.6.0 • 2026-12-22
+## Unreleased, branches 0.3.7 to 0.7.0 • 2026-12-22
 
-Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`) and 041 to 042 (`0.6.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
+Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`), 041 to 042 (`0.6.0`) and 043 to 044 (`0.7.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system, and the desktop editor test (`npm run host`) was not run.
 
 | Command                                  | Observed                                                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -27,6 +27,7 @@ Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8
 | `bash factory/checks.sh`                 | `0.4.0`: exit 0, 502 tests, 501 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.5.0`: exit 0, 576 tests, 575 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.6.0`: exit 0, 602 tests, 601 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `0.7.0`: exit 0, 644 tests, 643 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
 
 ## 0.4.0 benchmark (loopback mock) • 2026-12-22
