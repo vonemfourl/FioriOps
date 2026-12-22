@@ -53,7 +53,8 @@ test("the pull commands show only on rows and groups that can be pulled", () => 
       items.filter((m) => m.command === id).map((m) => [menu, m.when]),
     );
   const file = "view == fdm2 && viewItem =~ /^file.* pull$/",
-    group = "view == fdm2 && viewItem == conflicts",
+    group =
+      "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-pull)",
     keepFile = "view == fdm2 && viewItem =~ /^file.* conflict/",
     keepGroup =
       "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-keep)";

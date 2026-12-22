@@ -69,6 +69,56 @@ export interface RepositoryAdapter {
   /** One conditional write; expected undefined means "must be absent". */
   put(name: string, bytes: Buffer, expected: string | undefined): Promise<void>;
 }
+/**
+ * Whether SAP's changed preload may be replaced, or stays a conflict together
+ * with the modules the project lacks. Moves the names in `conflicts`.
+ */
+function settlePreload(x: {
+  files: Files;
+  index: Index;
+  old: Map<string, string>;
+  current: Map<string, string>;
+  base: Base | undefined;
+  full: boolean;
+  approved: readonly string[];
+  inBundle: (n: string) => boolean;
+  conflicts: string[];
+}) {
+  const { files, index, old, current, base, conflicts } = x;
+  // A teammate's deployment changes the preload too. It is generated: when
+  // it is the only conflict and SAP has other sources that equal the
+  // project's, or the last conflicting source was just pulled, the one
+  // built here replaces it, named in the confirmation.
+  const theirPreload =
+    !x.full && !x.approved.includes(preload) && conflicts.includes(preload);
+  const replaceable =
+    theirPreload &&
+    conflicts.length === 1 &&
+    ((base?.preload && current.get(preload) === base.preload) ||
+      Object.entries(index).some(
+        ([n, h]) => n !== preload && current.get(n) === h && old.get(n) !== h,
+      ));
+  // A module that SAP got since the last deployment and the project lacks may
+  // be in SAP's preload, and would be missing in the one built here: then the
+  // preload stays a conflict, with that module. It is listed beside other
+  // conflicting sources too, so that pulling them all is enough.
+  const replaced: string[] = [],
+    unbundled: string[] = [];
+  if (replaceable || (theirPreload && conflicts.length > 1)) {
+    const kept = new Map(Object.entries(base?.kept ?? {}));
+    for (const [n, h] of current)
+      if (
+        !files.has(n) &&
+        !conflicts.includes(n) &&
+        x.inBundle(n) &&
+        h !== (old.get(n) ?? kept.get(n))
+      )
+        unbundled.push(n);
+    if (unbundled.length) conflicts.push(...unbundled.sort());
+    else if (replaceable) replaced.push(conflicts.pop()!);
+  }
+  return { replaced, unbundled };
+}
 export function plan(
   files: Files,
   build: string,
@@ -152,38 +202,17 @@ export function plan(
         : deleted
       ).push(n);
   check(files.has(preload), "Missing preload");
-  // A teammate's deployment changes the preload too. It is generated: when
-  // it is the only conflict and SAP has other sources that equal the
-  // project's, or the last conflicting source was just pulled, the one
-  // built here replaces it, named in the confirmation.
-  const theirPreload =
-    !full && !approved.includes(preload) && conflicts.includes(preload);
-  const replaceable =
-    theirPreload &&
-    conflicts.length === 1 &&
-    ((base?.preload && current.get(preload) === base.preload) ||
-      Object.entries(index).some(
-        ([n, h]) => n !== preload && current.get(n) === h && old.get(n) !== h,
-      ));
-  // A module that SAP got since the last deployment and the project lacks may
-  // be in SAP's preload, and would be missing in the one built here: then the
-  // preload stays a conflict, with that module. It is listed beside other
-  // conflicting sources too, so that pulling them all is enough.
-  const replaced: string[] = [],
-    unbundled: string[] = [];
-  if (replaceable || (theirPreload && conflicts.length > 1)) {
-    const kept = new Map(Object.entries(base?.kept ?? {}));
-    for (const [n, h] of current)
-      if (
-        !files.has(n) &&
-        !conflicts.includes(n) &&
-        inBundle(n) &&
-        h !== (old.get(n) ?? kept.get(n))
-      )
-        unbundled.push(n);
-    if (unbundled.length) conflicts.push(...unbundled.sort());
-    else if (replaceable) replaced.push(conflicts.pop()!);
-  }
+  const { replaced, unbundled } = settlePreload({
+    files,
+    index,
+    old,
+    current,
+    base,
+    full,
+    approved,
+    inBundle,
+    conflicts,
+  });
   // Any other preload changed on SAP is a conflict: only Full writes it.
   if (!full && conflicts.includes(preload)) return result();
   // The generated preload goes up when SAP's differs from the one built now,
