@@ -4,6 +4,7 @@ name: checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -47,3 +48,23 @@ jobs:
           node -e "require('@vscode/test-electron').downloadAndUnzipVSCode('stable').then(p =>
           require('fs').appendFileSync(process.env.GITHUB_ENV, 'CODE_BIN=' + p + '\\n'))"
       - run: xvfb-run -a npm run host
+  # Ten host runs, each in a new profile, started by hand: a deleted connection
+  # was once seen again, and one green run does not show that it is gone.
+  host-repeat:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx tsc
+      - name: Download VS Code
+        run: >-
+          node -e "require('@vscode/test-electron').downloadAndUnzipVSCode('stable').then(p =>
+          require('fs').appendFileSync(process.env.GITHUB_ENV, 'CODE_BIN=' + p + '\\n'))"
+      - run: xvfb-run -a npm run host -- --repeat 10

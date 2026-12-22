@@ -407,7 +407,9 @@ async function showRows(c: Ctx, views: View[]) {
             ? "loading~spin"
             : h.result === "Cancelled"
               ? "circle-slash"
-              : "error",
+              : h.result === "Unverified"
+                ? "warning"
+                : "error",
       command: "fdm.logs",
       args: [],
     })),
@@ -654,15 +656,22 @@ export function activate(ctx: v.ExtensionContext) {
   return {
     views,
     refresh: refresh(),
-    ...(ctx.extensionMode === v.ExtensionMode.Test
-      ? {
-          inject: (ui: Partial<typeof v.window>) => {
-            w = guard(v.window, ui);
-          },
-          profiles,
-          history,
-          edits: edits.settled,
-        }
-      : {}),
+    ...testApi(ctx, {
+      inject: (ui: Partial<typeof v.window>) => {
+        w = guard(v.window, ui);
+      },
+      profiles,
+      history,
+      edits: edits.settled,
+    }),
+  };
+}
+/** What the tests may reach, only in an editor started for tests. */
+function testApi<T extends object>(ctx: v.ExtensionContext, api: T) {
+  if (ctx.extensionMode !== v.ExtensionMode.Test) return {};
+  return {
+    ...api,
+    /** How many connections the editor holds, read past the views. */
+    stored: () => ctx.globalState.get<unknown[]>("connections")?.length ?? 0,
   };
 }

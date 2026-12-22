@@ -137,16 +137,18 @@ export function statusOf(x: {
   return e.pending ? { kind: "deploy", n: e.pending } : { kind: "current" };
 }
 export const incompleteText = (
-  e: Pick<Entry, "completed" | "planned" | "uncertain">,
+  e: Pick<Entry, "completed" | "planned" | "uncertain" | "result">,
 ) =>
-  "Deployment incomplete · " +
-  e.completed.length +
-  " of " +
-  plural(e.planned.length, "file") +
-  " uploaded" +
-  (e.uncertain.length
-    ? " · " + plural(e.uncertain.length, "file") + " not confirmed"
-    : "");
+  e.result === "Unverified"
+    ? "Uploaded, not verified · continue to verify"
+    : "Deployment incomplete · " +
+      e.completed.length +
+      " of " +
+      plural(e.planned.length, "file") +
+      " uploaded" +
+      (e.uncertain.length
+        ? " · " + plural(e.uncertain.length, "file") + " not confirmed"
+        : "");
 const WHY = {
   dist: "local files changed · preview to build and compare",
   unreadable: "local files unreadable · preview to see why",

@@ -16,6 +16,7 @@ import {
 import {
   NOT_OPEN,
   isOpen,
+  openFor,
   movedText,
   openRuns,
   resolvePin,
@@ -114,6 +115,8 @@ import {
   matches,
   cancelText,
   simPace,
+  Unverified,
+  unverifiedText,
   Review,
   RepositoryAdapter,
   reviewMismatch,
@@ -780,6 +783,7 @@ type AdoptIn = Pick<
   | "fresh"
   | "k"
   | "live"
+  | "op"
   | "p"
   | "repo"
   | "root"
@@ -1907,14 +1911,21 @@ async function adopt(x: AdoptIn) {
   if (x.live) await state.update("bsp" + x.live.p.id + root, bsp);
   // SAP holds these files: the unfinished runs of this target are over.
   const at = new Date().toISOString();
+  // A run that only lacked its final check has it now.
+  const last = openFor(history(x.c), root, x.canon, x.target);
+  const checked =
+    x.op === "retry" && last?.result === "Unverified" ? last : undefined;
   await state.update(
     "history",
     history(x.c).map((h) =>
       isOpen(h) && sameApp(h, root, x.canon) && key(h.target) === key(x.target)
-        ? { ...h, settled: at }
+        ? h.id === checked?.id
+          ? { ...h, result: "Verified", end: at }
+          : { ...h, settled: at }
         : h,
     ),
   );
+  if (checked) ui.log("Verified by Continue Deployment.");
   setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
   // The plan stays on screen, without the row of a run that is over.
   if (x.c.planned) ui.changes(x.c.planned.rows);
@@ -2107,6 +2118,77 @@ async function newJournal(x: JournalIn) {
   };
   return j;
 }
+/** Uploads the files, then checks the whole application, each cancellable. */
+async function uploadAndCheck(
+  x: RecordIn,
+  writer: RepositoryAdapter,
+  j: Entry,
+  save: () => Promise<void>,
+): Promise<Base> {
+  const { bsp, bundle, live, p, target } = x;
+  const { ui } = x.c;
+  let uploaded = () => {};
+  const uploading = new Promise<boolean>(
+    (done) => (uploaded = () => done(false)),
+  );
+  let running!: Promise<Base>;
+  let stopCheck = false;
+  const settled = await ui.progress(
+    {
+      title: live ? "Deploying to " + bsp : "Simulating deployment",
+      cancellable: true,
+    },
+    (progress, token) => {
+      const report = () =>
+        progress.report({
+          message:
+            j.completed.length +
+            "/" +
+            p.upload.length +
+            (token.isCancellationRequested
+              ? " · stopping after the current file"
+              : ""),
+        });
+      token.onCancellationRequested(report);
+      running = deploy(
+        writer,
+        target,
+        bundle.files,
+        p,
+        j,
+        async () => {
+          report();
+          await save();
+          if (j.completed.length === p.upload.length) uploaded();
+        },
+        () => token.isCancellationRequested,
+        () => stopCheck,
+      );
+      return Promise.race([
+        running.then(
+          () => true,
+          () => true,
+        ),
+        uploading,
+      ]);
+    },
+  );
+  // Every file is on SAP now: a cancel only leaves them unverified.
+  return settled
+    ? await running
+    : await ui.progress(
+        {
+          title: live
+            ? "Verifying " + bsp + " on SAP"
+            : "Verifying simulated " + bsp,
+          cancellable: true,
+        },
+        (_, token) => {
+          token.onCancellationRequested(() => (stopCheck = true));
+          return running;
+        },
+      );
+}
 /** The upload with progress and Cancel; the journal saved after each file. */
 async function record(
   x: RecordIn,
@@ -2151,61 +2233,7 @@ async function record(
       ]);
     // Practice runs are paced so that progress and Cancel can be seen.
     if (sim) sim.pace = simPace(p.upload.length);
-    let uploaded = () => {};
-    const uploading = new Promise<boolean>(
-      (done) => (uploaded = () => done(false)),
-    );
-    let running!: Promise<Base>;
-    const settled = await ui.progress(
-      {
-        title: live ? "Deploying to " + bsp : "Simulating deployment",
-        cancellable: true,
-      },
-      (progress, token) => {
-        const report = () =>
-          progress.report({
-            message:
-              j.completed.length +
-              "/" +
-              p.upload.length +
-              (token.isCancellationRequested
-                ? " · stopping after the current file"
-                : ""),
-          });
-        token.onCancellationRequested(report);
-        running = deploy(
-          writer,
-          target,
-          bundle.files,
-          p,
-          j,
-          async () => {
-            report();
-            await save();
-            if (j.completed.length === p.upload.length) uploaded();
-          },
-          () => token.isCancellationRequested,
-        );
-        return Promise.race([
-          running.then(
-            () => true,
-            () => true,
-          ),
-          uploading,
-        ]);
-      },
-    );
-    // Every file is on SAP now, so the verification offers no Cancel.
-    const verified = settled
-      ? await running
-      : await ui.progress(
-          {
-            title: live
-              ? "Verifying " + bsp + " on SAP"
-              : "Verifying simulated " + bsp,
-          },
-          () => running,
-        );
+    const verified = await uploadAndCheck(x, writer, j, save);
     await deployed(
       x,
       where,
@@ -2213,8 +2241,9 @@ async function record(
       j.drift,
     );
   } catch (e) {
-    if (!(e instanceof Cancelled)) throw e;
-    stopped(x, j);
+    if (e instanceof Unverified) unverified(x, j);
+    else if (e instanceof Cancelled) stopped(x, j);
+    else throw e;
   } finally {
     j.end = new Date().toISOString();
     if (j.result === "In progress") j.result = "Interrupted";
@@ -2294,6 +2323,32 @@ async function deployed(
     );
     ui.log((index.state === "warning" ? "Warning: " : "") + index.text + ".");
   }
+}
+/** The final check was cancelled: only that check is left. */
+function unverified(x: StoppedIn, j: Entry) {
+  const { ui } = x.c;
+  const again = {
+    command: "fdm.retry",
+    arg: { label: "", root: x.root, journal: j.id },
+  };
+  const text = unverifiedText(x.bsp);
+  replace(x.c, undefined);
+  ui.changes([
+    {
+      label: "Uploaded, not verified",
+      description: "continue to verify · nothing left to upload",
+      icon: "warning",
+      command: again.command,
+      args: [again.arg],
+    },
+  ]);
+  ui.log(text);
+  ui.notify(
+    "warn",
+    text,
+    { label: "Continue Deployment", ...again },
+    { label: "Show Changes", command: "fdm2.focus" },
+  );
 }
 /** Cancelled between two files: what is on SAP and what is left. */
 function stopped(x: StoppedIn, j: Entry) {

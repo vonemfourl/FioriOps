@@ -1160,3 +1160,58 @@ test("deploy: a change to an untouched file between plan and first write still s
   await a.rejects(run, /Remote changed/);
   a.deepEqual(j.completed, []);
 });
+
+// Spec 036: Cancel during the final check.
+class SlowCheck extends Simulator {
+  async inventory(isCancelled) {
+    if (isCancelled?.()) throw new Cancelled();
+    return super.inventory();
+  }
+}
+test("deploy: a cancel during the final verification records Unverified and keeps the files", async () => {
+  const { Unverified } = require("../out/core");
+  const sim = new SlowCheck("$TMP", "Test", []),
+    files = new Map([
+      ["a.js", Buffer.from("a")],
+      [preload, Buffer.from("p")],
+    ]),
+    j = journal(),
+    p = plan(files, "b", {}, undefined, true);
+  let saved;
+  const e = await deploy(
+    sim,
+    target,
+    files,
+    p,
+    j,
+    async () => (saved = j.result),
+    () => false,
+    () => true,
+  ).catch((x) => x);
+  a.ok(e instanceof Unverified && !(e instanceof Cancelled));
+  a.deepEqual([j.result, saved], ["Unverified", "Unverified"]);
+  a.deepEqual(j.completed, p.upload);
+  a.deepEqual(Object.keys(await sim.inventory()).sort(), [preload, "a.js"]);
+});
+test("deploy: a cancel during uploads is still Cancelled between two files", async () => {
+  const sim = new SlowCheck("$TMP", "Test", []),
+    files = new Map([
+      ["a.js", Buffer.from("a")],
+      [preload, Buffer.from("p")],
+    ]),
+    j = journal();
+  await a.rejects(
+    deploy(
+      sim,
+      target,
+      files,
+      plan(files, "b", {}, undefined, true),
+      j,
+      async () => {},
+      () => j.completed.length > 0,
+      () => true,
+    ),
+    Cancelled,
+  );
+  a.deepEqual([j.result, j.completed], ["Cancelled", ["a.js"]]);
+});

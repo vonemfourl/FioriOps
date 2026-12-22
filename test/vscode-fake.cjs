@@ -149,20 +149,27 @@ function editor(folder, global = new Memento()) {
     showOpenDialog: async () => answer("open", ""),
     showTextDocument: async () => undefined,
     // With `cancel.after` set, Cancel counts as pressed once a progress
-    // has reported that many times (a deployment reports once per file).
+    // has reported that many times (a deployment reports once per file);
+    // with `cancel.title`, a moment after a matching progress began.
     withProgress: (o, task) => {
       progress.push(o?.title ?? "");
       let reports = 0,
         fired = false;
       const listeners = [];
+      let pressed = false;
       const cancelled = () =>
-        cancel.after !== undefined && reports >= cancel.after;
+        pressed || (cancel.after !== undefined && reports >= cancel.after);
       // Listeners hear Cancel once, as in the editor; one may report again.
       const fire = () => {
         if (fired || !cancelled()) return;
         fired = true;
         for (const f of listeners) f();
       };
+      if (o?.cancellable && cancel.title?.test(o.title))
+        setTimeout(() => {
+          pressed = true;
+          fire();
+        }, 0);
       return task(
         {
           report: () => {

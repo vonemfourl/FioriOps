@@ -354,3 +354,33 @@ test("the result template never states a live pass without an evidence class", (
     a.equal(outcome, "NOT RUN", "the template holds no result");
   }
 });
+
+test("the independent review scope names existing files and the behaviours that must be absent", () => {
+  const scope = read("docs/reviews/independent-review-scope.md");
+  const files = [...scope.matchAll(/`(src\/[\w.]+\.ts)`/g)].map((m) => m[1]);
+  a.ok(new Set(files).size >= 14);
+  for (const f of files) a.ok(fs.existsSync(path.join(root, f)), f);
+  a.match(scope, /Deletion of anything on SAP/);
+  a.match(scope, /Release of a transport request/);
+  a.match(scope, /`SECURITY\.md`/);
+});
+test("the sign-in interview guide has its sections, and unsupported sign-ins stay documented", () => {
+  const guide = read("docs/research/sign-in-interviews.md");
+  for (const h of [
+    "Purpose",
+    "Consent",
+    "Questions",
+    "Summary table",
+    "Decision rule",
+    "What is never recorded",
+  ])
+    a.match(guide, new RegExp("^## " + h + "$", "m"), h);
+  a.match(guide, /at least five interviews/);
+  a.match(
+    read("README.md"),
+    /Single sign-on and client certificates are not supported/,
+  );
+  const help = read("TROUBLESHOOTING.md");
+  a.match(help, /browser sign-in \(SSO\)/);
+  a.match(help, /Proxies are not supported/);
+});

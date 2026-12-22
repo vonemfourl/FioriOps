@@ -263,6 +263,16 @@ export type Journal = {
   /** Verified, but these files, not part of the run, changed on SAP meanwhile. */
   drift?: string[];
 };
+/** Every file is uploaded and read back, but the final check was cancelled. */
+export class Unverified extends Error {
+  constructor() {
+    super("Unverified");
+  }
+}
+export const unverifiedText = (bsp: string) =>
+  "Uploaded, not verified: every file was read back after its upload, but the final check of " +
+  bsp +
+  " was cancelled. Run Continue Deployment to verify.";
 export async function deploy(
   repo: RepositoryAdapter,
   t: Target,
@@ -273,9 +283,11 @@ export async function deploy(
   /**
    * Asked before the reads that precede the first write and between two
    * files. A write in progress is never aborted: that file is uploaded and
-   * read back first. Not asked during the final verification.
+   * read back first. The final verification asks verifyCancelled instead,
+   * between two reads.
    */
   isCancelled: IsCancelled = () => false,
+  verifyCancelled?: IsCancelled,
 ) {
   ensure(!p.needsFull, "Missing baseline. Reconcile or select full.");
   ensure(
@@ -329,7 +341,12 @@ export async function deploy(
     }
     await save();
   }
-  const end = await repo.inventory();
+  const end = await repo.inventory(verifyCancelled).catch(async (e) => {
+    if (!(e instanceof Cancelled)) throw e;
+    j.result = "Unverified";
+    await save();
+    throw new Unverified();
+  });
   ensure(
     Object.entries(p.next.index).every(([n, h]) => end[n] === h),
     "Final verification failed",

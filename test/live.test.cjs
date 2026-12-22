@@ -1484,3 +1484,69 @@ test("live: a teammate's file that arrives during the upload is reported; the ru
     shown(ed).join("\n"),
   );
 });
+
+/** A first Full whose final check was cancelled. */
+async function unverified(t) {
+  const x = await setup(t, "$TMP", { delay: 15 });
+  const { ed, root } = x;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
+  ed.cancel.title = /^Verifying/;
+  await ed.run("fdm.full", { label: "", root });
+  ed.cancel.title = undefined;
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  return x;
+}
+const UNVERIFIED =
+  "Uploaded, not verified: every file was read back after its upload, but the final check of ZAPP was cancelled. Run Continue Deployment to verify.";
+test("live: Cancel during the final check gives Unverified; Continue Deployment verifies without uploading", async (t) => {
+  const { ed, root, sap, profile } = await unverified(t);
+  const st = ed.ctx.workspaceState,
+    base = key(
+      { system: profile.url, client: profile.client, bsp: "ZAPP" },
+      root,
+    );
+  const [h] = history(ed);
+  a.equal(h.result, "Unverified");
+  a.deepEqual(h.completed, h.planned);
+  a.equal(st.get(base), undefined, "the baseline does not move");
+  const m = ed.messages.find((x) => x.text === UNVERIFIED);
+  a.equal(m.level, "warning");
+  a.deepEqual(m.buttons, ["Continue Deployment", "Show Changes"]);
+  a.ok(!says(ed, /^Deployed and verified/));
+  const [row] = ed.rows();
+  a.equal(row.label, "Uploaded, not verified");
+  a.equal(row.command, "fdm.retry");
+  a.deepEqual(row.args, [{ label: "", root, journal: h.id }]);
+  a.match(app(ed), /^Uploaded, not verified · continue to verify · ZAPP/);
+  a.equal(ed.rows("fdm3")[0].icon.id ?? ed.rows("fdm3")[0].icon, "warning");
+  sap.log.length = ed.messages.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", row.args[0]);
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.deepEqual(sap.log, [], "nothing is written");
+  a.equal(history(ed).length, 1);
+  a.equal(history(ed)[0].result, "Verified");
+  a.ok(st.get(base));
+  a.match(app(ed), /^up to date/);
+  // The old action does nothing any more.
+  ed.messages.length = ed.asked.length = 0;
+  await ed.run("fdm.retry", row.args[0]);
+  a.ok(says(ed, /already completed/));
+  a.deepEqual([ed.asked.length, sap.log.length], [0, 0]);
+});
+test("live: after an unverified run, a file changed on SAP since is not overwritten and nothing is called verified", async (t) => {
+  const { ed, root, sap } = await unverified(t);
+  sap.external("Component.js", Buffer.from("// theirs\n"));
+  sap.log.length = ed.messages.length = 0;
+  await ed.run("fdm.retry", ed.rows()[0].args[0]);
+  a.deepEqual(sap.log, []);
+  a.equal(history(ed)[0].result, "Unverified");
+});

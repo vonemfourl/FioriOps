@@ -60,6 +60,20 @@ async function exercise(api) {
     );
   }
   const pass = require("crypto").randomUUID();
+  // Connection counts only, for the message of a failed check (spec 036).
+  const steps = [];
+  const note = (step) =>
+    steps.push(
+      step + ": api " + api.profiles().length + ", stored " + api.stored(),
+    );
+  async function gone() {
+    note("delete");
+    await settle(() => api.stored() === 0, steps);
+    await new Promise((r) => setTimeout(r, 500));
+    note("settle 500 ms");
+    assert.equal(api.profiles().length, 0, steps.join(" | "));
+    assert.equal(api.stored(), 0, steps.join(" | "));
+  }
   await exec(
     "add",
     "Test",
@@ -71,12 +85,14 @@ async function exercise(api) {
     "",
     pass,
   );
+  note("add");
   assert.equal(api.profiles().length, 1);
   assert.ok(!JSON.stringify(api.profiles()).includes(pass));
   await exec("manage", 0, "Delete", "Continue");
   // Seen twice in CI (runs 49895136548, 49902242623): the deleted
   // connection was back, here or at the next command. Kept, with what it saw.
   assert.equal(api.profiles().length, 0, JSON.stringify(errors));
+  await gone();
   await exec("test");
   assert.match(errors.pop(), /Add a connection/);
   await exec(
@@ -151,6 +167,10 @@ async function exercise(api) {
   );
   await exec("diagnostics", 0, "");
   await exec("manage", 0, "Delete", "Continue");
+  await gone();
+  assert.ok(
+    !/example\.invalid/.test(steps.join()) && !steps.join().includes(pass),
+  );
   assert.deepEqual(errors, []);
   assert.equal(api.history().length, 1);
   console.log(
@@ -159,6 +179,13 @@ async function exercise(api) {
   console.log(
     "PASS scripted native command handlers: add/delete, error, BSP, request/task, full and unchanged simulation.",
   );
+}
+
+/** Waits up to two seconds, then fails with the connection counts seen. */
+async function settle(ok, steps) {
+  for (let i = 0; i < 40 && !ok(); i++)
+    await new Promise((r) => setTimeout(r, 50));
+  assert.ok(ok(), steps.join(" | "));
 }
 
 const untilIn = (api) => async (ok, what) => {

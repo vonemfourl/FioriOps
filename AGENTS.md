@@ -12,7 +12,7 @@ npm run package           # builds the VSIX
 bash factory/checks.sh    # everything the factory gate runs, with the 150-line function check; CI runs it too (.github/workflows/ci.yml)
 ```
 
-`npm run host` needs a desktop VS Code in `CODE_BIN`; it cannot run headless without one. Format changed files with `npx prettier --write <file>`.
+`npm run host` needs a desktop VS Code in `CODE_BIN`; it cannot run headless without one. `npm run host -- --repeat 10` runs it ten times, each in a new profile. `node test/bench.cjs` measures requests and time against the loopback mock. Format changed files with `npx prettier --write <file>`.
 
 ## Layout
 
@@ -20,6 +20,7 @@ bash factory/checks.sh    # everything the factory gate runs, with the 150-line 
 - `src/core.ts` (planner, deploy loop, simulator), `build.ts`, `filestore.ts`, `sap.ts`, `diff.ts`, `cts.ts`, `session.ts`, `importer.ts`, `pull.ts`, `config.ts`, `launch.ts`, `xml.ts`, `names.ts`, `cookies.ts`, `ui5deploy.ts` (reader for `ui5-deploy.yaml`), `ui5project.ts` (source folder and build reuse, from `ui5.yaml`), `yaml.ts` (YAML subset reader), `appindex.ts` (application index), `deployment.ts` (the deploy flow: target, plan, preview or deployment, behind the `Ui` port of `ui.ts`), `rowcommands.ts` (compare, open and pull from a row of Changes to Deploy), `local.ts` (Changes to Deploy after a local edit, without SAP), `importflow.ts` (import a BSP into a new folder), `connections.ts` (add, edit, test and delete connections; diagnostics), `flow.ts` (modes, review record, rows and texts of a deployment), `retry.ts` (which run a Continue Deployment continues), `status.ts` (the status shown in Applications and Changes to Deploy), `diagnostics.ts` (read-only system report), `fresh.ts` (Start Fresh: forget remembered choices and Simulation data) are the headless engine.
 - `test/commands.test.cjs` runs the registered commands in an in-memory editor (`test/vscode-fake.cjs`) against Simulation.
 - `docs/live-test-prompt.md` is the prompt for the live SAP test on the owner's laptop; its results stay outside the repository.
+- `docs/live-qualification.md` is the checklist of a live run and `docs/live-result-template.md` the only form in which its results become public; `test/evidence.test.cjs` scans the public documents for system details.
 - `docs/scorecard.md` is the fixed quality rubric; `specs/021-quality-plan/plan.md` the current quality plan.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
 - `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
@@ -63,4 +64,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - The layout in `ui5.yaml` is read by the built-in reader; a build with inputs it cannot list is not reused: `docs/adr/2026-12-17-ui5-yaml-layout-is-read-by-the-built-in-reader.md`
 - A preload is replaced only when the project holds every module SAP got since the last deployment: `docs/adr/2026-12-17-preload-replacement-needs-every-bundle-input.md`
 - An identical preload is not uploaded again; a run with nothing to upload moves the baseline: `docs/adr/2026-12-22-an-identical-preload-is-not-uploaded-again.md`
+- A cancelled final check is Unverified, never Verified; confirmed by the owner with the merge of 0.4.0: `docs/adr/2026-12-22-a-cancelled-final-check-is-unverified.md`
 - Older decisions are in `DECISION-LOG.md`.

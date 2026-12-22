@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The final check of a deployment can be cancelled.** The result is then **Unverified**: every file is on SAP, the baseline does not move, and Continue Deployment repeats the check without uploading. It is never shown as Verified. Tested with SAP service mocks and the engine tests.
 - **Changes by others during a deployment are named.** If files outside your deployment change on SAP while it runs, the result stays Verified, and the message, the log and History name them. Before, nobody was told. Tested with SAP service mocks and the engine tests.
 - **SAP Diagnostics names what a listing carries.** The report lists the field names of a filestore entry (names only) and says for each file whether SAP stores it as text or binary. It still only reads. Tested with mocks.
 - **The first edit after Open in New Window is compared with the import.** A folder imported in another window now shows the files changed since the import from the first edit, without a preview or a sign-in, and Applications names its BSP. Nothing is taken over if two connections have the same address and client and none was chosen for the folder, if the import is older than 30 days, or if the folder already has a deployment or another target. Tested in the test editor with a loopback SAP that receives no request.
