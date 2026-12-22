@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { digest, digests, ensure, preload, snapshot } from "./build";
 import { Base, Index, Simulator, approvals, approvedNow } from "./core";
 import { STALE, compare, remote as readRemote, rowFile } from "./diff";
-import { appName, keepable, planRows, plural, Row } from "./flow";
+import { appName, choices, keepable, planRows, plural, Row } from "./flow";
 import { printable } from "./names";
 import {
   collect,
@@ -19,7 +19,8 @@ import {
   toolConflicts,
   write,
 } from "./pull";
-import { Ctx, forgetPreview, history, Preview } from "./deployment";
+import { NO_RECORD, SOURCES_ONLY } from "./selection";
+import { Ctx, forgetPreview, history, Preview, run } from "./deployment";
 import { remember } from "./common";
 import { APP_DIRS } from "./filestore";
 import { localTarget } from "./local";
@@ -222,6 +223,36 @@ function editing(c: Ctx, items: Pulled[]) {
       return "edited" as const;
   };
 }
+/** Preview some of the local changes only: the user ticks them. */
+export async function selectFiles(c: Ctx, r?: Row, rows: Row[] = []) {
+  if (refuseStale(c, [r, ...rows])) return;
+  const pv = c.preview;
+  if (!pv) return outdated(c);
+  ensure(pv.source === "webapp", SOURCES_ONLY);
+  ensure(c.state.get<Base>(pv.base), NO_RECORD);
+  ensure(pv.selectable, SOURCES_ONLY);
+  const names = choices(pv.plan, pv.selected);
+  if (!names.length) {
+    c.ui.notify("info", "There is no changed file to select.");
+    return;
+  }
+  const ticked = new Set(
+    rows.length > 1 ? rows.map((x) => x.file) : (pv.selected?.names ?? []),
+  );
+  const chosen = await c.ui.pickMany(
+    names.map((n) => ({ label: n, picked: ticked.has(n) })),
+    {
+      title: "Choose the files to deploy",
+      placeHolder: "The other changed files stay as last deployed",
+    },
+  );
+  if (!chosen?.length || c.preview !== pv) return;
+  await run(c, "preview", {
+    label: "",
+    root: pv.root,
+    selection: chosen.map((x) => x.label),
+  });
+}
 /** The text of the pull's confirmation: every path, and what is left out. */
 function detail(from: string, items: Pulled[], left: number, many: boolean) {
   const changed = items.filter((i) => i.changed).map((i) => i.name);
@@ -314,6 +345,7 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
     review: "",
     preview: pv.id,
     mergeable: pv.mergeable,
+    selected: pv.selected,
     open: (f) => c.ui.file(f),
   });
   pv.remote = pulls.remote;

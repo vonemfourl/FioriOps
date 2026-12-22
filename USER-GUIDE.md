@@ -82,6 +82,19 @@ Deleted files are listed but never deleted on SAP. `Component-preload.js` is reb
 
 Select **Deploy … files** in the message or in **Changes to Deploy** to deploy exactly what the preview listed. If anything changed since the preview (a file on SAP, a local file, the target, the source or the build), FioriOps uploads nothing and says "The deployment plan changed. Review the files again." Nothing is uploaded until you confirm the summary.
 
+### Deploy selected files
+
+To deploy one finished change while another is still in progress, preview, choose **Preview Selected Files…** on the **Upload** group and tick the files. FioriOps builds a temporary copy of the project in which the other changed files have the content of the last deployment, rebuilds `Component-preload.js` from it and shows the plan: your files, the preload, and under **Not selected** what stays behind. Your project is not touched. After the deployment the other changes are still listed as local changes.
+
+The content of the last deployment comes from the committed version in Git or from a stored common version (see [Merge a file changed here and on SAP](#merge-a-file-changed-here-and-on-sap)), and only when it is exactly what was deployed. The selection is refused, and nothing is sent, when
+
+- that content of a changed file is not found: commit after each deployment, or deploy all changes;
+- SAP changed a file that belongs in the preload since your last deployment;
+- a selected file names a new file that is not selected;
+- the project deploys build files, uses TypeScript, custom build tasks or a source folder other than `webapp/`, or has no deployment record here.
+
+Test the result: FioriOps cannot see that a selected file relies on a change inside another file you left out. A deleted file cannot be selected. **Continue Deployment** after a cancel or an error builds the same selection.
+
 ### Full or incremental
 
 - **Deploy Changed Files (Incremental)** uploads the files that differ. If there are conflicts, it uploads nothing. Pull the SAP version, or deploy Full to overwrite it.

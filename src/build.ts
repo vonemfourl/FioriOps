@@ -351,6 +351,33 @@ async function fingerprint(
   }
   return hash(JSON.stringify(values));
 }
+/** The project's own UI5 CLI and the Node.js that runs it. */
+async function tools(root: string) {
+  const req = createRequire(path.resolve(root, "package.json"));
+  let pkg: string;
+  try {
+    pkg = req.resolve("@ui5/cli/package.json");
+  } catch {
+    throw new Shown(
+      "UI5 CLI not found in the project. Run npm install (needs @ui5/cli in devDependencies).",
+    );
+  }
+  const cli = path.join(
+    path.dirname(pkg),
+    JSON.parse(await fs.readFile(pkg, "utf8")).bin.ui5,
+  );
+  await regular(path.join(root, "ui5.yaml"));
+  const node = await nodeBinary();
+  const version = (
+    await promisify(execFile)(node, ["--version"])
+  ).stdout.trim();
+  return { pkg, cli, node, version };
+}
+/** The build fingerprint of source files in webapp/, without a build. */
+export async function toolState(root: string) {
+  const { pkg, cli, version } = await tools(root);
+  return fingerprint(root, false, "webapp", version, [pkg, cli], "webapp");
+}
 /** The finished build's preload, checked; for build files also the staged files. */
 async function output(
   dest: string,
@@ -422,24 +449,7 @@ export async function prepare(
     left?: string[];
   }> => (dist ? sources(root, web) : snapshot(root));
   const { files, id, skipped = [], left = [] } = await read();
-  const req = createRequire(path.resolve(root, "package.json"));
-  let pkg: string;
-  try {
-    pkg = req.resolve("@ui5/cli/package.json");
-  } catch {
-    throw new Shown(
-      "UI5 CLI not found in the project. Run npm install (needs @ui5/cli in devDependencies).",
-    );
-  }
-  const cli = path.join(
-    path.dirname(pkg),
-    JSON.parse(await fs.readFile(pkg, "utf8")).bin.ui5,
-  );
-  await regular(path.join(root, "ui5.yaml"));
-  const node = await nodeBinary();
-  const version = (
-    await promisify(execFile)(node, ["--version"])
-  ).stdout.trim();
+  const { pkg, cli, node, version } = await tools(root);
   const inputs = () => fingerprint(root, dist, from, version, [pkg, cli], web);
   const build = await inputs();
   const verify = async () =>

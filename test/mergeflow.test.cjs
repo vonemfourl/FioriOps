@@ -3,11 +3,9 @@
 const test = require("node:test"),
   a = require("node:assert/strict"),
   fs = require("node:fs"),
-  os = require("node:os"),
   path = require("node:path");
-const { editor, load } = require("./vscode-fake.cjs");
+const { setup: app, bodiesKey, remoteKey } = require("./app.cjs");
 const { digest, preload } = require("../out/build");
-const { key } = require("../out/core");
 
 const FILE = "controller/Main.controller.js";
 const BODY =
@@ -16,61 +14,18 @@ const BODY =
 const MINE = BODY.replace("a = 1", "a = 10"),
   THEIRS = BODY.replace("e = 5", "e = 50"),
   BOTH = MINE.replace("e = 5", "e = 50");
-const target = { system: "SIM", client: "000", bsp: "ZAPP" };
-const remoteKey = "remote" + key(target),
-  bodiesKey = "bodies" + key(target);
-
-/** An application deployed to Simulation from an editor with the setting. */
+/** The deployed application with FILE, and the merge of both sides. */
 async function setup(t, o = {}) {
-  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-merge-"));
-  t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
-  const root = path.join(ws, "freestyle");
-  fs.cpSync(path.resolve("test/freestyle"), root, { recursive: true });
-  fs.symlinkSync(
-    path.resolve("node_modules"),
-    path.join(root, "node_modules"),
-    process.platform === "win32" ? "junction" : "dir",
-  );
-  const at = (n) => path.join(root, "webapp", ...n.split("/"));
-  for (const [n, text] of Object.entries({ [FILE]: BODY, ...o.files })) {
-    fs.mkdirSync(path.dirname(at(n)), { recursive: true });
-    fs.writeFileSync(at(n), text);
-  }
-  const ed = editor(ws);
-  const st = ed.ctx.workspaceState;
-  ed.settings["fdm.keepCommonVersions"] = o.keep ?? true;
-  if (o.remote) ed.vscode.env.remoteName = o.remote;
-  const { api } = load(ed);
-  await api.refresh;
-  ed.answers.push("Simulation", 0, "$TMP", "New BSP", "ZAPP", "App");
-  ed.answers.push("Continue");
-  await ed.run("fdm.full", { label: "", root });
-  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
-  const store = path.join(ed.ctx.globalStorageUri.fsPath, "content-v1");
-  const x = { ed, root, st, at, store };
-  x.baseKey = st.keys().find((k) => st.get(k)?.index?.[FILE]);
-  x.base = () => st.get(x.baseKey);
-  /** A teammate's change of one file on (simulated) SAP. */
-  x.sap = async (text, n = FILE) => {
-    const b = Buffer.from(text);
-    await st.update(remoteKey, { ...st.get(remoteKey), [n]: digest(b) });
-    await st.update(bodiesKey, {
-      ...st.get(bodiesKey),
-      [n]: b.toString("base64"),
-    });
-  };
-  x.preview = async () => {
-    ed.answers.push("Simulation");
-    await ed.run("fdm.preview", { label: "", root });
-    a.equal(ed.answers.length, 0);
-  };
-  x.row = (n = FILE) =>
-    ed
-      .rows()
-      .flatMap((r) => r.children ?? [])
-      .find((r) => r.label === n);
-  x.group = (n = FILE) =>
-    ed.rows().find((g) => g.children?.some((r) => r.label === n))?.label ?? "";
+  const x = await app(t, {
+    keep: true,
+    ...o,
+    files: { [FILE]: BODY, ...o.files },
+  });
+  const { ed, at } = x;
+  const { sap, row, group } = x;
+  x.sap = (text, n = FILE) => sap(text, n);
+  x.row = (n = FILE) => row(n);
+  x.group = (n = FILE) => group(n);
   /** Both sides changed, compared and the merge started. */
   x.start = async (mine = MINE, theirs = THEIRS) => {
     fs.writeFileSync(at(FILE), mine);
@@ -88,7 +43,6 @@ async function setup(t, o = {}) {
     const d = drafts(x);
     return { m, draft: d.at(-1), drafts: d };
   };
-  x.said = (re) => ed.messages.some((m) => re.test(m.text));
   return x;
 }
 const drafts = (x) => {

@@ -625,6 +625,9 @@ export type Review = {
   remote: Index;
   mode: string;
   upload: string[];
+  /** The files the user selected, and the raw size of what goes up then. */
+  selection: string[];
+  sizes: Record<string, number>;
 };
 /** Name of the first field in which a run differs from its review. */
 export function reviewMismatch(r: Review, now: Omit<Review, "id">) {
@@ -634,7 +637,7 @@ export function reviewMismatch(r: Review, now: Omit<Review, "id">) {
     const same =
       k === "local" || k === "remote"
         ? sameIndex(x as Index, y as Index)
-        : k === "upload"
+        : k === "upload" || k === "selection" || k === "sizes"
           ? JSON.stringify(x) === JSON.stringify(y)
           : x === y;
     if (!same) return k;

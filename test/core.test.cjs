@@ -1323,3 +1323,11 @@ describe("remote changes", () => {
     }
   });
 });
+
+test("reviewMismatch: another selection or another raw size is not what was reviewed", () => {
+  const { reviewMismatch } = require("../out/core");
+  const now = { selection: ["a.js"], sizes: { "a.js": 3 }, upload: ["a.js"] };
+  a.equal(reviewMismatch({ id: "r", ...structuredClone(now) }, now), undefined);
+  a.equal(reviewMismatch({ ...now, selection: [] }, now), "selection");
+  a.equal(reviewMismatch({ ...now, sizes: { "a.js": 4 } }, now), "sizes");
+});

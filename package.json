@@ -160,6 +160,12 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "fdm.previewSelected",
+        "title": "Preview Selected Files…",
+        "category": "FioriOps",
+        "icon": "$(list-selection)"
+      },
+      {
         "command": "fdm.merge",
         "title": "Merge with SAP…",
         "category": "FioriOps",
@@ -379,6 +385,16 @@
           "command": "fdm.merge",
           "when": "view == fdm2 && viewItem =~ /^file.* merge/",
           "group": "1_file@5"
+        },
+        {
+          "command": "fdm.previewSelected",
+          "when": "view == fdm2 && viewItem == uploads",
+          "group": "inline@1"
+        },
+        {
+          "command": "fdm.previewSelected",
+          "when": "view == fdm2 && viewItem == uploads",
+          "group": "1_file@1"
         }
       ],
       "commandPalette": [

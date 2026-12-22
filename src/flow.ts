@@ -14,6 +14,8 @@ export type Row = {
   /** An open merge, and one to start over with the sides as they are now. */
   merge?: string;
   again?: string;
+  /** Preview these local changes only. */
+  selection?: string[];
   label: string;
   description?: string;
   tooltip?: string;
@@ -147,6 +149,9 @@ export function reviewOf(x: {
   remote: Index;
   mode: string;
   hash: (s: string) => string;
+  /** Of a selection: its files, and the staged content. */
+  selection?: string[];
+  files?: Files;
 }): Omit<Review, "id"> {
   return {
     root: x.root,
@@ -170,6 +175,12 @@ export function reviewOf(x: {
           : "Full"
         : x.mode,
     upload: x.plan.upload,
+    selection: x.selection ?? [],
+    sizes: Object.fromEntries(
+      x.selection?.length
+        ? x.plan.upload.map((n) => [n, x.files?.get(n)?.length ?? 0])
+        : [],
+    ),
   };
 }
 
@@ -330,6 +341,73 @@ function rowContext(
   );
 }
 
+/** The files a user can select for a deployment of their own. */
+export const choices = (p: Plan, selected?: { rest: string[] }) =>
+  [
+    ...p.upload.filter((n) => n !== preloadName),
+    ...(selected?.rest ?? []),
+  ].sort();
+type FileRow = (
+  n: string,
+  note: string,
+  icon: string,
+  diff?: boolean,
+  pull?: boolean,
+  conflict?: boolean,
+) => Row;
+function uploadRows(p: Plan, file: FileRow, selected: boolean) {
+  return p.upload.map((n) => {
+    if (n === preloadName)
+      return file(
+        n,
+        selected ? "generated · rebuilt from your selection" : "generated",
+        "gear",
+      );
+    const added = p.added.includes(n);
+    return file(
+      n,
+      added ? "new" : p.modified.includes(n) ? "changed" : "differs from SAP",
+      added ? "diff-added" : "diff-modified",
+      !added,
+    );
+  });
+}
+/** Local changes a selection leaves out. */
+const notSelected = (root: string, names: string[]) =>
+  group(
+    root,
+    "Not selected",
+    names.map((n) => ({
+      label: n,
+      description: "changed here, stays as last deployed",
+      icon: "circle-slash",
+      root,
+      file: n,
+    })),
+    "circle-slash",
+    true,
+    "not deployed",
+  );
+const unchangedRows = (root: string, p: Plan, file: FileRow, rest: string[]) =>
+  group(
+    root,
+    "Unchanged",
+    p.unchanged
+      .filter((n) => !rest.includes(n))
+      .map((n) =>
+        file(
+          n,
+          p.states.get(n)?.kind === "converged"
+            ? "same here and on SAP"
+            : p.added.includes(n) || p.modified.includes(n)
+              ? "changed here, already the same on SAP"
+              : "",
+          "file",
+        ),
+      ),
+    "check",
+    false,
+  );
 /** Changes to Deploy for a plan: the next step first, then the files. */
 export function planRows(x: {
   root: string;
@@ -351,6 +429,10 @@ export function planRows(x: {
   preview: string;
   /** Conflicts with a stored common version. */
   mergeable?: ReadonlySet<string>;
+  /** A preview of selected files: these, and the changes left out. */
+  selected?: { names: string[]; rest: string[] };
+  /** Whether files can be selected: a baseline, and source files. */
+  selectable?: boolean;
   /** The editor's address of a local file, for "vscode.open". */
   open: (path: string) => unknown;
 }) {
@@ -401,24 +483,7 @@ export function planRows(x: {
           }
         : {}),
   });
-  const uploads = p.upload.map((n) =>
-    file(
-      n,
-      n === preloadName
-        ? "generated"
-        : p.added.includes(n)
-          ? "new"
-          : p.modified.includes(n)
-            ? "changed"
-            : "differs from SAP",
-      n === preloadName
-        ? "gear"
-        : p.added.includes(n)
-          ? "diff-added"
-          : "diff-modified",
-      n !== preloadName && !p.added.includes(n),
-    ),
-  );
+  const uploads = uploadRows(p, file, Boolean(x.selected));
   const next = nextRow(p, mode, where, x);
   next.description += " · " + SOURCES[source].short;
   const rows = [
@@ -435,7 +500,16 @@ export function planRows(x: {
         ]
       : []),
     ...syncRows(root, p, file, pulls),
-    ...group(root, "Upload", uploads, "cloud-upload", true, kb(p.bytes)),
+    ...group(
+      root,
+      "Upload",
+      uploads,
+      "cloud-upload",
+      true,
+      kb(p.bytes),
+      x.selectable && choices(p, x.selected).length > 1 ? "uploads" : undefined,
+    ),
+    ...notSelected(root, x.selected?.rest ?? []),
     ...group(
       root,
       "Kept on SAP",
@@ -448,23 +522,7 @@ export function planRows(x: {
       false,
       "not deleted",
     ),
-    ...group(
-      root,
-      "Unchanged",
-      p.unchanged.map((n) =>
-        file(
-          n,
-          p.states.get(n)?.kind === "converged"
-            ? "same here and on SAP"
-            : p.added.includes(n) || p.modified.includes(n)
-              ? "changed here, already the same on SAP"
-              : "",
-          "file",
-        ),
-      ),
-      "check",
-      false,
-    ),
+    ...unchangedRows(root, p, file, x.selected?.rest ?? []),
   ];
   return { rows: stamp(rows, x.preview), uploads, pulls };
 }

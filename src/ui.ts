@@ -40,6 +40,11 @@ export interface Ui {
       ignoreFocusOut?: boolean;
     },
   ): PromiseLike<T | undefined>;
+  /** Several of these items; `picked` ones are ticked first. */
+  pickMany<T extends { label: string; picked?: boolean }>(
+    items: readonly T[],
+    o: { title: string; placeHolder?: string },
+  ): PromiseLike<readonly T[] | undefined>;
   inputBox(o: {
     title?: string;
     placeHolder?: string;

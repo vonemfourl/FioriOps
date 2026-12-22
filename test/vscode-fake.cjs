@@ -139,6 +139,9 @@ function editor(folder, global = new Memento()) {
       const a = await answer("pick", opts.title ?? "", list);
       if (a === undefined) return undefined;
       if (typeof a === "number") return list[a];
+      // Several items, by label; canPickMany gives a list.
+      if (opts.canPickMany)
+        return a.map((n) => list.find((x) => x.label === n) ?? n);
       const hit = list.find((x) => (typeof x === "string" ? x : x.label) === a);
       if (!hit) throw Error("No item " + a + " in " + opts.title);
       return hit;

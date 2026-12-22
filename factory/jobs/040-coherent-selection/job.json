@@ -1,0 +1,11 @@
+{
+  "id": "040-coherent-selection",
+  "spec": "specs/040-coherent-selection/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "high",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.5.0",
+  "base": "0.5.0"
+}

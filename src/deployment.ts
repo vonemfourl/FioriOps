@@ -1,5 +1,6 @@
 // The deploy flow: target, plan, then the preview or the deployment. Headless:
 // it reaches the editor only through the Ui of src/ui.ts.
+import { prepareSelected } from "./selection";
 import { mergeable, remember as keepCommon } from "./common";
 import type { ContentStore, Scope } from "./content";
 import type { Merge } from "./mergeflow";
@@ -15,6 +16,7 @@ import {
   Files,
   Cancelled,
   Shown,
+  snapshot,
 } from "./build";
 import {
   NOT_OPEN,
@@ -158,6 +160,8 @@ export type Entry = Journal & {
   canon?: string;
   /** When Use SAP Version as Baseline resolved this run. */
   settled?: string;
+  /** The files the user selected; a retry builds the same selection. */
+  selection?: string[];
 };
 /** What the user picked for an application, reused by the row buttons. */
 export type Selection = {
@@ -205,6 +209,10 @@ export type Preview = {
   scope: Scope;
   /** Conflicts whose common version was stored when this was made. */
   mergeable: ReadonlySet<string>;
+  /** Built from these local changes only; `rest` was left out. */
+  selected?: { names: string[]; rest: string[] };
+  /** Whether files of it can be selected. */
+  selectable: boolean;
 };
 export const STALE_PLAN =
   "The deployment plan changed. Review the files again.";
@@ -697,7 +705,10 @@ async function transport(c: Ctx, tx: Tx, pkg: string, previous = "") {
   return r.label;
 }
 type Live = { p: Profile; client: SapSession };
-type Bundle = Awaited<ReturnType<typeof prepare>>;
+type Bundle = Awaited<ReturnType<typeof prepare>> & {
+  /** Built from selected files only: these, and the changes left out. */
+  selected?: { names: string[]; rest: string[] };
+};
 type Known = Awaited<ReturnType<typeof remembered>>;
 type Before = {
   c: Ctx;
@@ -893,6 +904,7 @@ type WriterIn = Pick<
 /** What the journal of a deployment reads. */
 type JournalIn = Pick<
   Displayed,
+  | "bundle"
   | "canon"
   | "live"
   | "mode"
@@ -1218,8 +1230,10 @@ async function remembered(
   const reuse = reuses(op === "retry", changed) ? known : undefined;
   // Simulation is a practice run, never the silent target of a row button:
   // only a retry of a simulated run, or the Deploy button of a simulated
-  // preview, keeps it without asking for the system again.
-  const ask = reuse?.profile === "" && op !== "retry" && !arg?.review;
+  // preview, keeps it without asking for the system again. So do files
+  // selected in a simulated preview.
+  const ask =
+    reuse?.profile === "" && op !== "retry" && !arg?.review && !arg?.selection;
   return {
     pin,
     ask,
@@ -1564,6 +1578,10 @@ function planBaseline(
 async function resolveBundle(
   x: Pick<PlanIn, "c" | "canon" | "root" | "source">,
   review: Review | undefined,
+  /** Selected files, when not every change is deployed. */
+  only?: Omit<Parameters<typeof prepareSelected>[3], "signal"> & {
+    names: string[];
+  },
 ): Promise<Bundle> {
   const { ui } = x.c;
   const { canon, root, source } = x;
@@ -1590,12 +1608,50 @@ async function resolveBundle(
       async (_, token) => {
         const stop = new AbortController();
         token.onCancellationRequested(() => stop.abort());
-        const built = await prepare(root, source, true, stop.signal);
+        const built = only
+          ? await prepareSelected(root, source, only.names, {
+              ...only,
+              signal: stop.signal,
+            })
+          : await prepare(root, source, true, stop.signal);
         if (token.isCancellationRequested) throw new Cancelled();
         return built;
       },
     ))
   );
+}
+const inventoryOf = (
+  x: Pick<PlanIn, "bsp" | "c" | "live">,
+  repo: RepositoryAdapter,
+) =>
+  x.c.ui.progress(
+    {
+      title: x.live
+        ? "Reading " + x.bsp + " from SAP"
+        : "Reading simulated " + x.bsp,
+      cancellable: true,
+    },
+    async (_, token) => {
+      const index = await repo.inventory(() => token.isCancellationRequested);
+      if (token.isCancellationRequested) throw new Cancelled();
+      return index;
+    },
+  );
+/** The stored common versions as a source of deployed content. */
+async function storedFor(
+  x: Pick<PlanIn, "c" | "canon" | "pkg" | "root" | "target">,
+) {
+  if (x.c.keep() !== "on") return undefined;
+  const app = await snapshot(x.root).then(
+    (s) => s.id,
+    () => undefined,
+  );
+  return app === undefined
+    ? undefined
+    : (n: string, want: string) =>
+        x.c.content
+          .base(scopeOf(x), { pkg: x.pkg, app }, n, want)
+          .catch(() => undefined);
 }
 /** Mode, build, SAP's files and the plan: reads only. */
 async function planStage(
@@ -1603,7 +1659,7 @@ async function planStage(
   arg: Row | undefined,
   review: Review | undefined,
 ) {
-  const { ui, state } = x.c;
+  const { state } = x.c;
   const {
     canon,
     config,
@@ -1648,18 +1704,23 @@ async function planStage(
       x.tx.seen,
     );
   await repo.validate(target);
-  const bundle = await resolveBundle(x, review);
-  const remoteIndex = await ui.progress(
-    {
-      title: live ? "Reading " + bsp + " from SAP" : "Reading simulated " + bsp,
-      cancellable: true,
-    },
-    async (_, token) => {
-      const index = await repo.inventory(() => token.isCancellationRequested);
-      if (token.isCancellationRequested) throw new Cancelled();
-      return index;
-    },
+  // Of the run itself, never of a button: the review or the unfinished run.
+  const names = x.pin
+    ? x.pin.entry.selection
+    : review
+      ? review.selection
+      : x.op === "preview"
+        ? arg?.selection
+        : undefined;
+  let remoteIndex = names?.length ? await inventoryOf(x, repo) : undefined;
+  const bundle = await resolveBundle(
+    x,
+    review,
+    names?.length
+      ? { names, base, remote: remoteIndex!, stored: await storedFor(x) }
+      : undefined,
   );
+  remoteIndex ??= await inventoryOf(x, repo);
   const folder = "folder" in repo ? (repo.folder ?? "") : "";
   const { effective, movedFrom, direct, approved, ref } = planBaseline(
     base,
@@ -1695,6 +1756,8 @@ async function planStage(
     remote: remoteIndex,
     mode,
     hash,
+    selection: bundle.selected?.names,
+    files: bundle.files,
   });
   return {
     base: effective,
@@ -1826,6 +1889,8 @@ async function showPlan(x: ShowIn) {
     states: p.states,
     base: x.c.state.get<Base>(k),
   });
+  const selectable =
+    source === "webapp" && !bundle.rebuild && Boolean(x.c.state.get<Base>(k));
   // The Deploy buttons of this preview carry its review.
   const id = randomUUID();
   const { rows, uploads, pulls } = planRows({
@@ -1842,6 +1907,8 @@ async function showPlan(x: ShowIn) {
     review: id,
     preview: id,
     mergeable: can,
+    selected: bundle.selected,
+    selectable,
     open: (f) => ui.file(f),
   });
   replace(x.c, {
@@ -1870,6 +1937,8 @@ async function showPlan(x: ShowIn) {
     folder,
     scope,
     mergeable: can,
+    selected: bundle.selected,
+    selectable,
   });
   ui.changes(withOpen(x.c, root, x.canon, rows));
   showHeading(x.c);
@@ -1893,7 +1962,7 @@ async function showPlan(x: ShowIn) {
   );
   // A conflict is work left too: never "up to date".
   setEvidence(x.c.status, x.sk, {
-    pending: p.upload.length,
+    pending: p.upload.length + (bundle.selected?.rest.length ?? 0),
     conflicts: p.full ? 0 : p.conflicts.length,
     remote: p.remoteChanged.length,
   });
@@ -1962,6 +2031,8 @@ async function previewEnd(x: PreviewIn) {
       local: Object.freeze({ ...now.local }),
       remote: Object.freeze({ ...now.remote }),
       upload: Object.freeze([...now.upload]) as string[],
+      selection: Object.freeze([...now.selection]) as string[],
+      sizes: Object.freeze({ ...now.sizes }),
     }),
   );
   ui.notify(
@@ -2213,6 +2284,7 @@ async function newJournal(x: JournalIn) {
     result: "In progress",
     profile: x.live?.p.id ?? "",
     canon: x.canon,
+    ...(x.bundle.selected ? { selection: x.bundle.selected.names } : {}),
   };
   return j;
 }
@@ -2390,14 +2462,18 @@ async function deployed(
 ) {
   const { ui, state } = x.c;
   const { k, source, live, bsp, p, bundle, config } = x;
-  setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
+  const left = bundle.selected?.rest.length ?? 0;
+  setEvidence(x.c.status, x.sk, { pending: left, conflicts: 0 });
   await state.update(k, verified);
   await state.update("src" + k, source);
   replace(x.c, undefined);
   ui.changes([
     {
       label: "Deployed " + plural(p.upload.length, "file"),
-      description: "verified on " + where,
+      description:
+        "verified on " +
+        where +
+        (left ? " · " + plural(left, "local change") + " not deployed" : ""),
       icon: "pass",
     },
   ]);

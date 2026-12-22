@@ -50,6 +50,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 037 | [Remote changes are not conflicts](037-sync-classifier/spec.md)                               | Roadmap 0.5.0 (050-A)           | v0.5.0                                                 | B     | 025, 029, 030                                                                |
 | 038 | [The view says what it compared, and old rows do nothing](038-live-review-surface/spec.md)    | Roadmap 0.5.0 (050-B)           | v0.5.0                                                 | B     | 026, 037                                                                     |
 | 039 | [Merge a file changed on both sides](039-three-way-merge/spec.md)                             | Roadmap 0.5.0 (050-C)           | v0.5.0                                                 | B     | 037, 038                                                                     |
+| 040 | [Deploy selected files with a preload of only them](040-coherent-selection/spec.md)               | Roadmap 0.5.0 (050-D)           | v0.5.0                                                 | B     | 037, 038, 039                                                                |
 
 ## Groups
 

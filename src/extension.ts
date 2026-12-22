@@ -24,7 +24,7 @@ import {
   run as deployRun,
 } from "./deployment";
 import { Ui, cancel } from "./ui";
-import { diff, keepLocal, openLocal, pull } from "./rowcommands";
+import { diff, keepLocal, openLocal, pull, selectFiles } from "./rowcommands";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
@@ -117,6 +117,8 @@ function editorUi(o: {
   const { ctx, output, views, changes, cache, docs, refOf, fail } = o;
   return {
     quickPick: (items, o) => w.showQuickPick(items as never, o) as never,
+    pickMany: (items, o) =>
+      w.showQuickPick(items, { ...o, canPickMany: true, ignoreFocusOut: true }),
     inputBox: (o) => w.showInputBox(o),
     modal: (title, detail, ...actions) =>
       w.showWarningMessage(title, { modal: true, detail }, ...actions),
@@ -593,6 +595,7 @@ function registerRowCommands(o: {
     "fdm.keepLocal": (r) => keepLocal(cx, false, r),
     "fdm.keepAllLocal": (r) => keepLocal(cx, true, r),
     "fdm.merge": (r) => merge(cx, r),
+    "fdm.previewSelected": (r, selected) => selectFiles(cx, r, selected),
     // From a button, the draft's editor or the Command Palette.
     "fdm.acceptMerge": (r) => acceptMerge(cx, r),
     "fdm.discardMerge": (r) => discardMerge(cx, r),

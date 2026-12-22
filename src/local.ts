@@ -101,7 +101,14 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
     return changed("preview to see what can be deployed");
   }
   // Back to what the preview showed: its rows and buttons stand again.
-  if (pv && planned && sameFiles(files, pv.files, preloadName)) {
+  // Of a selection only the selected files matter: the others are not in it.
+  const as = pv?.selected
+    ? pv.selected.names.every((n) => {
+        const b = files.get(n);
+        return b && pv.files.get(n)?.equals(b);
+      })
+    : pv && sameFiles(files, pv.files, preloadName);
+  if (pv && planned && as) {
     note(0);
     return show(planned.rows);
   }
