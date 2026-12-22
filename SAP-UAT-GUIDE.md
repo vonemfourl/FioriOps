@@ -24,6 +24,8 @@ Use reviewed contracts to implement the real adapter and contract fixtures. Requ
 
 ## D. The live transport test
 
+The qualification of a release candidate follows `docs/live-qualification.md`; its cases LQ-T01 to LQ-T14 are the transport scenarios below.
+
 To run sections A and D with Claude Code on the owner's laptop, use the prompt in `docs/live-test-prompt.md`. It keeps every SAP detail, log and result outside the repository.
 
 Since 0.3.1 the released build deploys to transportable packages: `TRANSPORT_DEPLOY` in `src/cts.ts` is `true` by owner decision (2026-12-16). The owner reported transport deployments run end to end on 2026-12-21; creating a new request from FioriOps was not reported separately. Up to 0.3.0 the build refused it.

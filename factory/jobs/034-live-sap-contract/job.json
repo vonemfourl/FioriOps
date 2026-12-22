@@ -1,0 +1,1 @@
+{"id":"034-live-sap-contract","spec":"specs/034-live-sap-contract/spec.md","stage":"review","round":1,"risk":"low","surfaces":["code"],"reviewers":["code"],"branch":"0.4.0","base":"0.3.8"}

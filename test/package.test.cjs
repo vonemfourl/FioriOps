@@ -268,3 +268,89 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
     ],
   ]);
 });
+
+test("the live qualification checklist covers the scenario groups and measurements, and the prompt uses it", () => {
+  const list = read("docs/live-qualification.md"),
+    prompt = read("docs/live-test-prompt.md"),
+    template = read("docs/live-result-template.md");
+  for (const h of [
+    "Before the run (with Basis)",
+    "Read-only discovery",
+    "Stop rules",
+    "Existing BSP and import",
+    "Create and update",
+    "Delta and repeat",
+    "Conflict and interruption",
+    "Transport",
+    "Runtime",
+    "Parallel inventory (candidate build)",
+    "Changed since the earlier DEV pass",
+    "Measurements",
+    "Contingency",
+    "Privacy",
+  ])
+    a.match(
+      list,
+      new RegExp("^##+ " + h.replace(/[()]/g, "\\$&") + "$", "m"),
+      h,
+    );
+  const ids = [...list.matchAll(/^- \[ \] (LQ-\w+|M\d) ·/gm)].map((m) => m[1]);
+  a.equal(new Set(ids).size, ids.length, "each case once");
+  const numbered = (p, n) =>
+    Array.from({ length: n }, (_, i) => p + String(i + 1).padStart(2, "0"));
+  for (const id of [
+    ...numbered("LQ-", 23),
+    ...numbered("LQ-T", 14),
+    "LQ-P01",
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+  ])
+    a.ok(ids.includes(id), id);
+  for (const s of [
+    "404 followed by POST",
+    "exactly four",
+    "preload last",
+    "retained remote copy",
+    "zero mutations",
+    "between the file read and its PUT",
+    "SE09",
+    "never release",
+    "runtime freshness",
+  ])
+    a.ok(list.includes(s), s);
+  // Every changed path since the earlier run names its spec and its case.
+  for (let n = 23; n <= 33; n++)
+    a.match(list, new RegExp("\\| 0" + n + " +\\|"));
+  for (const f of [
+    "docs/live-qualification.md",
+    "docs/live-result-template.md",
+  ])
+    a.ok(prompt.includes(f), f);
+  for (const s of [
+    "owner-reported live",
+    "loopback mock",
+    "Simulation",
+    "editor host",
+    "Approved build: kept privately",
+  ])
+    a.ok(template.includes(s), s);
+});
+test("the result template never states a live pass without an evidence class", () => {
+  const rows = read("docs/live-result-template.md")
+    .split("\n")
+    .filter((l) => /^\| LQ-/.test(l))
+    .map((l) => l.split("|").map((c) => c.trim()));
+  a.ok(rows.length > 0);
+  for (const [, id, , capability, evidence, outcome] of rows) {
+    a.ok(capability, id);
+    a.match(
+      evidence,
+      /^(owner-reported live|loopback mock|Simulation|editor host)$/,
+    );
+    a.equal(outcome, "NOT RUN", "the template holds no result");
+  }
+});

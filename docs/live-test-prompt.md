@@ -34,43 +34,23 @@ This repository is public on GitHub. Nothing about my SAP landscape may reach it
 ## Step 1: write the test cases
 
 Read these files in the checkout:
-- FEATURE-PLAN.md, Feature 12 (eleven transport scenarios);
-- SAP-UAT-GUIDE.md, sections A and D;
-- PUBLISHING.md, the list of missing evidence and the open points of the security audit;
+- docs/live-qualification.md: the cases, the measurements and the stop rules;
+- docs/live-result-template.md: the form of the public summary;
 - USER-GUIDE.md, for how each command is used.
 
-Write ~/fioriops-live/test-cases.md. Give each case an ID (LT-01, LT-02, …), a precondition, exact steps in the editor, the expected result, and what evidence to capture (my description, the request contents in SE09, the FioriOps output log saved by me to ~/fioriops-live/logs/LT-xx.log). Cover at least:
+Copy the cases LQ-…, the measurements M1 to M6 and the cases LQ-C… into ~/fioriops-live/test-cases.md, with exact steps in the editor for each. Do not invent cases and do not leave any out. For each one add what evidence to capture (my description, the request contents in SE09, the FioriOps output log saved by me to ~/fioriops-live/logs/<case>.log). Start with "Before the run (with Basis)", then the read-only discovery.
 
-A. Read-only checks
-- Run SAP Diagnostics; Preview Deployment to an existing BSP.
-- Compare with SAP from Changes to Deploy.
-- Import of an application deployed with SAP's own tooling into a new folder: which dot names and .Ui5Repository… files it holds, and whether import refuses or skips them.
-- Sign-in with a wrong password once, then the right one: exactly one refusal, no lockout.
+How to measure:
+- M3 is never measured by failed sign-ins: ask me for the answer of my Basis team and record only "above 6" or "6 or lower".
+- M5 and M6 come from the report of Run SAP Diagnostics (listingFields, and storage per file). Record only yes or no.
+- LQ-P01 (parallel reads) runs only if I agree and M3 is answered, with the test build outside the checkout; otherwise NOT RUN. For comparison numbers without SAP see test/bench.cjs.
 
-B. $TMP deployments
-- New BSP: Full deployment; then Incremental after changing two files (only those are written, plus the preload when the change reaches the bundle: a comment does not; result Verified).
-- A third deployment with no change makes zero writes.
-- Conflict: change a file on SAP (SE80 or a second editor), then deploy. The extension stops and shows the conflict.
-- Cancel mid-deployment, then Retry: only the remaining files are written, and the result is Verified.
-- Pull of a changed file from SAP.
-- How SE80 lists the deployed text files and binaries.
-- An update of a text-mode file keeps its mode.
-
-C. Transportable package: the eleven scenarios of Feature 12, plus the two of SAP-UAT-GUIDE section D:
-- a Preview, and a plan with only conflicts, create no request;
-- a request created and not used (cancel at the confirmation) is reported as empty.
-After each deployment I check SE09/SE10 and tell you whether the BSP and its files are recorded in the request.
-
-D. Application index: recalculation after deployment, if the extension offers it on this system.
-
-E. Editor checks (desktop editor, no SAP details involved)
+Editor checks (desktop editor, no SAP details involved), as ED-01 to ED-05:
 - `npm run host`;
 - whether a notification renders link syntax (SA-02);
 - workspace trust after Add to Workspace and Open in New Window (SA-01, SA-03);
 - a proxy with an untrusted certificate makes the request fail.
 - Changes to Deploy follows local edits: after a deployment, save a change to one file, create one and delete one in webapp/. Within a second all three are listed under Local changes. The view must not ask for a password or show a request to SAP. Undo the changes: the list empties.
-
-F. Optional, only if I agree: parallel reads (PUBLISHING.md, steps 1–5 of the parallel reads item), with the test build outside the checkout. Ask me for login/fails_to_user_lock from my Basis team. Record only whether it is above 6.
 
 Show me the list of cases and wait for my go before running any of them.
 
@@ -80,7 +60,7 @@ Go case by case. For each one:
 1. Tell me the steps in the editor.
 2. Wait for my report, and read the log I saved.
 3. Compare the actual result with the expected one.
-4. Record PASS, FAIL or BLOCKED with the reason in ~/fioriops-live/results.md, using placeholders only.
+4. Record PASS, FAIL, BLOCKED or NOT RUN with the reason in ~/fioriops-live/results.md, using placeholders only.
 
 Before writing a log excerpt into results.md, replace every SAP detail with its placeholder. If a case fails, record what happened and continue with the next independent case. Do not change the extension's code in this session.
 
@@ -88,9 +68,9 @@ Before writing a log excerpt into results.md, replace every SAP detail with its 
 
 Write two files:
 - ~/fioriops-live/results.md: the full private record (placeholders only), with date, extension version (from package.json), editor version and OS.
-- ~/fioriops-live/public-summary.md: a draft I may choose to publish later. One line per case: ID, short generic title, PASS/FAIL/BLOCKED, and for a failure a one-line description of the extension's behaviour with no SAP detail. No system release, no object names, no numbers from SAP, no logs. Below it, list the sentences in README.md, USER-GUIDE.md, PUBLISHING.md and TEST-RESULTS.md that should change if the results hold (for example the "not run on a real system" statements for transport deployment), as suggestions only.
+- ~/fioriops-live/public-summary.md: a draft I may choose to publish later, in exactly the form of docs/live-result-template.md. For a failure add one line on the extension's behaviour with no SAP detail. No object names, no numbers from SAP, no logs; the release only as I tell you. Below it, list the sentences in README.md, USER-GUIDE.md, PUBLISHING.md and TEST-RESULTS.md that should change if the results hold, as suggestions only.
 
-Do not commit either file. Finish with the git status and grep checks of privacy rule 6, and a short summary in chat: counts of PASS/FAIL/BLOCKED and the failures in one line each.
+Do not commit either file. Finish with the git status and grep checks of privacy rule 6, and a short summary in chat: counts of PASS/FAIL/BLOCKED/NOT RUN and the failures in one line each.
 ```
 
 ---

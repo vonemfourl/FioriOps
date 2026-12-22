@@ -24,6 +24,7 @@ Each of these blocks publishing. None was changed by the marketplace-readiness j
 
 Evidence that is missing and needs the SAP system (owner). Until it is in `TEST-RESULTS.md`, README, user guide and change log say "not in the verification record":
 
+- One complete run of `docs/live-qualification.md` on the release candidate, published only in the form of `docs/live-result-template.md`. The points below are cases or measurements of it.
 - How SE80 lists and opens the deployed text files (page fragments) and binaries (MIME objects).
 - An update of a text-mode file that keeps its mode (timestamp ETag), and the EU 275 answer when the mode is changed.
 - Transport creation, selection and CTS recording (spec 002).

@@ -5,9 +5,11 @@
 // contents; server strings are truncated and scrubbed of the host.
 import { hash, Files } from "./build";
 import {
+  contentUrl,
   list,
   readFile,
   bspName,
+  storedAsBinary,
   ByteReader,
   FILESTORE_TERM,
 } from "./filestore";
@@ -75,6 +77,32 @@ export function parseMetadata(xml: string) {
     entitySets: entitySets.sort(),
     functionImports: functionImports.sort(),
   };
+}
+/**
+ * Names, never values, of what the first entry of a listing carries, without
+ * namespace prefixes: whether SAP gives a version there decides if a file
+ * must be read to know that it changed.
+ */
+export function listingFields(xml: string): string[] {
+  const names = new Set<string>();
+  let depth = 0;
+  for (const t of tokens(xml)) {
+    if (t.kind === "open") {
+      if (t.name === "entry" && !t.empty) depth++;
+      if (depth || t.name === "entry")
+        for (const n of [t.name, ...Object.keys(t.attrs)]) names.add(n);
+      if (t.name === "entry" && t.empty && !depth) break;
+    } else if (t.kind === "close" && t.name === "entry" && --depth === 0) break;
+  }
+  return [...names]
+    .filter((n) => n.length <= 60)
+    .sort()
+    .slice(0, 50);
+}
+/** How SAP stores a file, from the form of its ETag. */
+function storage(etag: string | undefined) {
+  const binary = etag === undefined ? undefined : storedAsBinary(etag);
+  return binary === undefined ? "unknown" : binary ? "binary" : "text";
 }
 const lf = (b: Buffer) =>
   Buffer.from(b.toString("latin1").replace(/\r\n/g, "\n"), "latin1");
@@ -178,6 +206,13 @@ async function inspectBsp(
   if (!listing) return { name: bsp, exists: false };
   const errors: Record<string, string> = {};
   const files = [];
+  let fields: string[] = [];
+  try {
+    const top = await s.read(contentUrl(bsp), "application/atom+xml");
+    if (top.status === 200) fields = listingFields(top.body.toString("utf8"));
+  } catch (e) {
+    errors[""] = message(e);
+  }
   let sample: Record<string, string> | undefined;
   for (const path of listing.files.slice(0, maxFiles))
     try {
@@ -189,6 +224,7 @@ async function inspectBsp(
         sha256: hash(r.body),
         contentType: r.headers["content-type"] ?? "",
         etag: Boolean(r.headers.etag),
+        storage: storage(r.headers.etag),
         ...(local
           ? {
               local: local.has(path)
@@ -214,6 +250,7 @@ async function inspectBsp(
     fileCount: listing.files.length,
     folderCount: listing.folders.length,
     readCount: files.length,
+    listingFields: fields,
     truncated: listing.files.length > maxFiles,
     sampleHeaders: sample
       ? {

@@ -11,6 +11,7 @@ const {
   fidelity,
   parseDiscovery,
   scrub,
+  listingFields,
 } = require("../out/diagnostics");
 const { hash } = require("../out/build");
 
@@ -476,4 +477,68 @@ test("appFolder: webapp/ or WebContent/ only when SAP holds the application ther
   );
   two(["WebContent/manifest.json", "ui5.yaml"])();
   two(["manifest.json", "webapp/x.js"])();
+});
+
+test("diagnostics: listing field names are local names, of the first entry only, without values", async () => {
+  a.deepEqual(
+    listingFields(
+      '<atom:feed xmlns:atom="x"><atom:entry><atom:link href="SECRETVALUE" rel="b" type="c"/><atom:title>HIDDENTEXT</atom:title><atom:updated>u</atom:updated></atom:entry><atom:entry><atom:extra/></atom:entry></atom:feed>',
+    ),
+    ["entry", "href", "link", "rel", "title", "type", "updated"],
+  );
+  a.deepEqual(listingFields("<feed/>"), []);
+  a.deepEqual(listingFields('<feed><entry a="1"/><extra/></feed>'), [
+    "a",
+    "entry",
+  ]);
+});
+test("diagnostics: listing fields and how SAP stores each file, still read-only (mock)", async () => {
+  const tags = {
+    "a.js": "20261215000001",
+    "b.png": "0123456789ABCDEF0123456789ABCDEF",
+    "c.txt": '"other"',
+    "d.txt": undefined,
+  };
+  const s = {
+    get: async () => "<service/>",
+    read: async (p) => {
+      const n = /objects\/ZAPP%2F([^/]+)\/content/.exec(p)?.[1];
+      if (n)
+        return {
+          status: 200,
+          headers: tags[n] === undefined ? {} : { etag: tags[n] },
+          body: Buffer.from("x"),
+        };
+      return {
+        status: 200,
+        headers: {},
+        body: Buffer.from(
+          "<feed>" +
+            Object.keys(tags)
+              .map(
+                (x) =>
+                  `<entry etag="SECRETVALUE"><title>ZAPP/${x}</title><category term="file"/><updated>HIDDENTEXT</updated></entry>`,
+              )
+              .join("") +
+            "</feed>",
+        ),
+      };
+    },
+  };
+  const { bsp } = await diagnose(s, { bsp: "ZAPP" });
+  a.deepEqual(bsp.listingFields, [
+    "category",
+    "entry",
+    "etag",
+    "term",
+    "title",
+    "updated",
+  ]);
+  a.deepEqual(Object.fromEntries(bsp.files.map((f) => [f.path, f.storage])), {
+    "a.js": "text",
+    "b.png": "binary",
+    "c.txt": "unknown",
+    "d.txt": "unknown",
+  });
+  a.doesNotMatch(JSON.stringify(bsp), /SECRETVALUE|HIDDENTEXT/);
 });
