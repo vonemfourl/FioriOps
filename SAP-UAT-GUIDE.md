@@ -39,3 +39,15 @@ The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) has no r
 Until that record exists, no document names a supported SAP release. If a scenario fails, set the constant back to `false`, say in README and listing that live deployment is only for local objects (package `$TMP`), and release that; `test/package.test.cjs` checks both states. The prepared `specs/020-reliability-0.3.3/close-transport-gate.patch` is for 0.3.3 and no longer applies.
 
 Since 0.3.3 a transport request is chosen or created only after the plan, when files are to be uploaded. Add to the scenarios: a Preview and a plan with only conflicts create no request; a request created and then not used (cancel at the confirmation) is reported as empty.
+
+## E. Recovery drills
+
+Run these on a development system with a throw-away BSP before you rely on FioriOps. The steps for each result are in `USER-GUIDE.md`, "Recover from a failed or wrong deployment".
+
+1. **Cancelled.** Cancel a deployment after the first file, then Continue Deployment. Only the remaining files are uploaded.
+2. **Connection lost.** Cut the network during an upload, reconnect, then Continue Deployment. The uncertain file is read first.
+3. **Colleague's change.** Cancel a deployment, change one of its files in SE80, then Continue Deployment. It stops, and the change in SE80 is still there.
+4. **Go back.** With recovery snapshots on, deploy a wrong version, then Restore Previous Version. SAP holds the old content, and files the deployment created are still there and listed.
+5. **By hand.** Remove a created file in SE80, and an unused request in SE09.
+
+Restore was tested with mocks and Simulation only (`TEST-RESULTS.md`), so drill 4 is also its first live test.

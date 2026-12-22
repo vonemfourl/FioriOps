@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An update from 0.2.0, 0.3.3 or 0.3.4 keeps connections, history, targets and unfinished deployments; tested with the state those releases store.
+- User guide: installing FioriOps, and how to recover from a failed or wrong deployment. The README names what was not tested on a live SAP system yet.
+- [SAP requests and access](OPERATIONS.md): every request to SAP, what starts it, what it changes and what access it needs, for SAP administrators.
 - A deleted connection stays deleted. Rarely it was listed again a moment later.
 - A folder added to an open workspace is listed under **Applications** at once.
 - Readiness says "not applicable" in words when no check applies, instead of a green icon alone.

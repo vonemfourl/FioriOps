@@ -23,6 +23,7 @@ bash factory/checks.sh    # everything the factory gate runs, with the 150-line 
 - `docs/live-test-prompt.md` is the prompt for the live SAP test on the owner's laptop; its results stay outside the repository.
 - `docs/ux-study.md` is the protocol for watching people use FioriOps for the first time.
 - `docs/live-qualification.md` is the checklist of a live run and `docs/live-result-template.md` the only form in which its results become public; `test/evidence.test.cjs` scans the public documents for system details.
+- `OPERATIONS.md` lists every request to SAP; `test/qualification.test.cjs` checks it against `src/` and checks the capability matrix of `TEST-RESULTS.md`. `test/upgrade.test.cjs` opens the state of earlier releases; `test/upgrade-fixtures.cjs` records it.
 - `docs/scorecard.md` is the fixed quality rubric; `specs/021-quality-plan/plan.md` the current quality plan.
 - `test/*.test.cjs` test the compiled `out/*.js` with `node:test`. `test/host.cjs` runs inside an editor.
 - `specs/` holds the Spec Kit specifications, `specs/README.md` the prioritized, grouped list.
@@ -67,6 +68,7 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A preload is replaced only when the project holds every module SAP got since the last deployment: `docs/adr/2026-12-17-preload-replacement-needs-every-bundle-input.md`
 - An identical preload is not uploaded again; a run with nothing to upload moves the baseline: `docs/adr/2026-12-22-an-identical-preload-is-not-uploaded-again.md`
 - A cancelled final check is Unverified, never Verified; confirmed by the owner with the merge of 0.4.0: `docs/adr/2026-12-22-a-cancelled-final-check-is-unverified.md`
+- Every SAP request is in `OPERATIONS.md`, and every claim of 1.0 names its kind of evidence: `docs/adr/2026-12-22-requests-are-documented-and-claims-carry-their-evidence.md`
 - The demo is known by its place in the extension's folder, deploys to Simulation only and ships ready-made bundles: `docs/adr/2026-12-22-the-demo-is-known-by-its-place-and-uses-ready-made-bundles.md`
 - The Transports view is read-only; only SAP's own list confirms that an application is recorded: `docs/adr/2026-12-22-the-transports-view-reads-and-never-changes.md`
 - Check Application Health reads only, and calls Unknown what it cannot see: `docs/adr/2026-12-22-the-health-check-says-only-what-it-saw.md`

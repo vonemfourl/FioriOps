@@ -21,6 +21,7 @@ Each of these blocks publishing. None was changed by the marketplace-readiness j
 | Supported SAP release       | None is claimed: `TEST-RESULTS.md` records the owner's reports of live runs without the release (constitution principle VI)                                                                                                                                                    | Add releases as they are tested.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Transportable packages      | Switched on in 0.3.1 by owner decision of 2026-12-16 (`docs/adr/2026-12-16-transport-deployment-ships-before-its-live-test.md`); covered by mocks and Simulation, and run live by the owner (reported 2026-12-21, `TEST-RESULTS.md`); the "experimental" note was removed then | Record the eleven scenarios of Feature 12 with the SAP release in `TEST-RESULTS.md` before a release is named as supported. **Decided 2026-12-16 (owner): stays on.** The external review of 0.3.2 recommended closing the gate until then; the patch prepared for that is for 0.3.3 and no longer applies. To close the gate, see `SAP-UAT-GUIDE.md`, section D.                                                                                                                                                                |
 | Import and pull of own apps | Refused, no override, when the BSP holds a `*.config.js` module, a nested manifest or a dot name                                                                                                                                                                               | Keep the refusal, or skip such files and report them. A deployment uploads `*.config.js` modules and nested manifests, so a deployed application can be refused. Details below.                                                                                                                                                                                                                                                                                                                                                  |
+| Verified publisher domain   | None chosen. The badge is not applied for                                                                                                                                                                                                                                      | Choose a root domain, note its registration date and the day you may apply; see "Verified publisher" below. A changed display name removes the badge                                                                                                                                                                                                                                                                                                                                                                             |
 
 Evidence that is missing and needs the SAP system (owner). Until it is in `TEST-RESULTS.md`, README, user guide and change log say "not in the verification record":
 
@@ -78,8 +79,63 @@ Before the first publication, decide whether the repository is public. While it 
 2. Set `version` in `package.json` and the top heading of `CHANGELOG.md` as decided above.
 3. On a clean checkout: `npm ci --ignore-scripts`, then `npm run lint`, `npm test` and, on a desktop with `CODE_BIN` set, `npm run host`. `npm audit` and `npm audit --omit=dev`.
 4. `npm run package`. It builds first (`vscode:prepublish`) and must succeed without `--allow-missing-repository` and `--no-rewrite-relative-links`. (`factory/checks.sh` still packages with both flags; the orchestrator removes them after this job is merged.)
-5. `npx vsce ls --no-dependencies` and review the list. Expected: `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `icon.png`, `icon.svg`, `USER-GUIDE.md`, `TROUBLESHOOTING.md` and `out/*.js`. `.vscodeignore` is an allowlist, so a new file ships only when it is added there; a guide that the README links to must be added, and `test/package.test.cjs` fails if it is missing.
+5. `npx vsce ls --no-dependencies` and review the list. Expected: `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `icon.png`, `icon.svg`, `USER-GUIDE.md`, `TROUBLESHOOTING.md`, `OPERATIONS.md`, `samples/playground/` and `out/*.js`. `.vscodeignore` is an allowlist, so a new file ships only when it is added there; a guide that the README links to must be added, and `test/package.test.cjs` fails if it is missing.
 6. Open every link of the README as the listing will show it (`https://github.com/<owner>/<repo>/blob/HEAD/<file>`) without being signed in to GitHub.
 7. Install the VSIX in a clean editor profile and try it: add a connection, preview, deploy to Simulation, check Keyboard Shortcuts for leftovers.
 8. Publish: `npx vsce login <publisher>`, then `npx vsce publish --no-dependencies`. For Open VSX: `npx ovsx publish <file>.vsix -p <token>`. Tokens are entered at the prompt or come from the environment; never put them in a file of this repository.
 9. Check the listing: icon, description, category, tags, the three links, README links, change log.
+
+## Verified publisher
+
+Status: pending (not applied)
+
+VS Code asks before the first installation whether you trust **Kei Vi**. The blue badge of a verified publisher comes only from the Visual Studio Marketplace, after a review of the publisher's domain. Nothing in this repository can grant it: not `package.json`, not signing in with `vsce`, not a reinstallation, and not **Trust Publisher & Install**. No shipped document may say that the publisher is verified before step 10 is done.
+
+Every step here is for the owner (publisher account and DNS). None is done from this repository or by Claude, and no TXT value, token or account detail is written into it.
+
+**When you may apply.** Both must be at least six months old: an extension published under this publisher, and the registration of the domain. The first publication recorded here is 0.3.0 on 2026-12-15, so the earliest day is 2027-06-15, or six months after the domain was registered if that is later. The age of the domain is not known here. Confirm the first publication and the publisher's good standing in the portal.
+
+**Before you apply:**
+
+- The publisher ID `keivi` and the extension ID `keivi.fioriops` stay as they are. The display name `Kei Vi` is decided for good.
+- You control the DNS of a root domain that belongs to the publisher's name or brand. A subdomain such as `name.github.io` or `app.example.com` does not count, and a GitHub repository address does not either. The root domain may point at a hosted site.
+- A real public website answers at the root of that domain over HTTPS, and a `HEAD` request for `/` gets 200.
+
+**While you wait:** let the site name Kei Vi and FioriOps, link the Marketplace listing, the GitHub repository, how passwords are handled, where to report a security problem and where to get help, and use the same branding and contact as the publisher page.
+
+**Steps:**
+
+1. Sign in to Manage Publishers & Extensions with the account that manages Kei Vi, and select `keivi`. Confirm the first publication, the good standing, and that both six months have passed.
+2. Check the site: `curl --head --silent --show-error https://example.com/`, with your domain. It must answer 200. Fix a redirect, a sign-in, 403 or 405 first, and keep certificate checks on.
+3. Open Publisher management, Kei Vi, Details, Verified domain. Enter the domain, select **Save**, then **Verify**. The button can stay disabled until the change is saved.
+4. Copy the host name and the value of the TXT record exactly as the portal shows them. Never guess them.
+5. Add them as a separate TXT record at your DNS provider. Keep the records for email, SPF and other ownership checks. Some providers add the domain to the host name by themselves.
+6. Wait until `nslookup -type=TXT <full record name>` or `dig +short TXT <full record name>` shows the portal's value.
+7. Go back to the dialog and select **Verify**.
+8. Wait for the review. Microsoft names five business days after the TXT record was found. The record alone is no approval: the review also looks at the site, the identity, legitimacy and reputation.
+9. Look for the badge in the publisher management, on the public listing and beside the publisher in a clean VS Code profile. If nothing happens, check both ages, the TXT host name, the DNS answer and the `HEAD` answer again, then use **Contact Microsoft** in the publisher management.
+10. When the badge can be seen, write the date here and change the status.
+
+**Afterwards:** keep the display name (a change removes the badge), both IDs, the domain, its TXT record and the site at its root. Look at the badge again after each release.
+
+Check these pages of Microsoft on the day you apply: [Verify a publisher](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#verify-a-publisher), [Eligible domains](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#eligible-domains) and [Extension publisher trust](https://code.visualstudio.com/docs/configure/extensions/extension-runtime-security#_extension-publisher-trust).
+
+## 1.0.0 release checklist
+
+**The release is blocked** while any of these is open: a high-severity finding of a review; any finding of data loss, an unreported overwrite, secret exposure or false verification; an advertised live path without live evidence. Only the owner decides to publish.
+
+| Item                                                                                     | Status            | Note                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capability matrix complete, unknown cells shown as `not run`                             | done (2026-12-22) | `TEST-RESULTS.md`, checked by `test/qualification.test.cjs`                                                                                                   |
+| Upgrade tests from 0.2.0, 0.3.3 and 0.3.4 pass                                           | done (2026-12-22) | `test/upgrade.test.cjs`; the state was recorded by running those releases                                                                                     |
+| `OPERATIONS.md` reviewed by an SAP administrator                                         | open              | Owner arranges it                                                                                                                                             |
+| Desktop editor runs on VS Code 1.96 and stable                                           | open              | CI job `host`; results in the matrix                                                                                                                          |
+| Security review without an open high-severity finding                                    | open              | `docs/reviews/1.0-security.md`; a review by a person is still wanted before publication                                                                       |
+| UX review without an open high-severity finding                                          | open              | `docs/reviews/1.0-ux.md`; no session with users was held                                                                                                      |
+| Live evidence for each path the README describes without the mock label                  | open              | The owner's reports of 2026-12-17 and 2026-12-21 are older than the changes of 0.3.7 to 1.0.0: run `docs/live-qualification.md` on the release build          |
+| Runtime npm dependencies: 0; list of shipped files reviewed; VSIX run in a clean profile | done (2026-12-22) | `test/package.test.cjs`; CI job `firstrun`                                                                                                                    |
+| All review probes pass, or a test in the repository holds the same rule                  | done (2026-12-22) | Run with `--assert`; three needed their set-up adapted to the current questions, no rule was changed (`factory/jobs/049-release-qualification/build.md`)      |
+| 1.0 measures and scorecard recorded                                                      | done (2026-12-22) | The measures with people are `not run`                                                                                                                        |
+| Open audit items above: closed or carried                                                | open              | Carried: desktop checks of link syntax and workspace trust, file names on Windows and macOS, storage of dot names on SAP. They need a person or an SAP system |
+| Version number, date in `CHANGELOG.md`                                                   | open              | `package.json` still says 0.3.6                                                                                                                               |
+| Owner decision (date, commit)                                                            | open              |                                                                                                                                                               |

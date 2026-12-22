@@ -162,6 +162,7 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 - FioriOps connects only to the SAP systems you set up. It collects no telemetry.
 - Connection details, the history and diagnostics reports stay on your computer. They can contain system addresses and user names, so review them before you share them.
 - Copies of SAP files are kept only if you turn on **Configure Recovery Snapshots**: encrypted, on this computer, for a limited time.
+- Every request to SAP is listed in [SAP requests and access](OPERATIONS.md), for your SAP administrators.
 - The UI5 build runs your project's own tooling with your user rights. Open only projects you trust.
 
 ## Known limits
@@ -173,6 +174,7 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 - **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
 - **Import and pull** skip files that local tools would run or read as configuration, such as `package.json` and `*.config.js`: they stay on SAP and the log lists them. Pulling one such file from its row is refused. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).
 - **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. After a deployment the whole application, files and folders kept on SAP included, must stay within 5,000 files and folders and 512 MiB as stored on SAP. FioriOps checks this before the first upload and names what it cannot deploy.
+- **Tested with SAP service mocks only, not yet on a live SAP system:** creating a transport request, **Restore Previous Version** with recovery snapshots, the **Transports** view, and **Check Application Health**. Try them on a development system first. [The evidence for every feature](https://github.com/vonemfourl/FioriOps/blob/main/TEST-RESULTS.md) is public.
 - **Command-line pipelines** and ZIP upload through the OData repository service are not supported.
 
 ## Help

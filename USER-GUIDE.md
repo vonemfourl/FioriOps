@@ -13,6 +13,15 @@
 - [Settings from ui5-deploy.yaml](#settings-from-ui5-deployyaml)
 - [Files that are never deployed](#files-that-are-never-deployed)
 
+## Installing FioriOps
+
+Install **FioriOps** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=keivi.fioriops). VS Code asks once whether you trust the publisher, **Kei Vi**. It asks this for every publisher you install from for the first time.
+
+- Check that the extension ID is `keivi.fioriops`. An extension with another ID is not this one.
+- A badge beside a publisher's name means that the Marketplace has checked the publisher's web domain. Kei Vi has no badge yet. A badge says who publishes, not that the code is safe.
+- FioriOps is open source under the MIT licence ([LICENSE](LICENSE)). You can read the code before you trust it.
+- Questions and problems: [issues on GitHub](https://github.com/vonemfourl/FioriOps/issues). Security problems: **Report a vulnerability** on the [Security tab](https://github.com/vonemfourl/FioriOps/security).
+
 ## Try it in Simulation
 
 **The demo.** Run **FioriOps: Try the Interactive Demo**, or use the button in the empty **Applications** view. FioriOps copies a small application into its own folder and opens it in a new window with `TUTORIAL.md`. If VS Code asks, trust the folder. The demo always deploys to Simulation and never uses your SAP connections. It ships ready-made bundles for the tutorial's edits only; a preview says so if you change something else. **Demo: Reset the Sample** starts again. Each start makes a new numbered folder; old ones can be deleted.
@@ -174,6 +183,8 @@ With snapshots on, each deployment first reads the files it will overwrite and s
 
 ### Restore a previous version
 
+> Tested with SAP service mocks and Simulation only, not yet on a live SAP system. Try it on a development system first.
+
 Right-click a run in **History** that has stored copies and choose **Restore Previous Version**. FioriOps compares SAP with that run and asks before it writes:
 
 - A file that is still as that run left it gets its earlier version back. `Component-preload.js` goes last.
@@ -272,6 +283,31 @@ To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment*
 Each **Continue Deployment** button continues the run it belongs to. If a later deployment of the same application and target finished or replaced that run, the button says so and sends nothing. **Retry Interrupted Deployment** asks which run to continue when there is more than one. While a deployment is unfinished, a preview or deployment plan of its target starts with its **Continue Deployment** row. **Use SAP Version as Baseline** also ends it, when SAP holds the same files as your project.
 
 If no deployment to this application has finished before, continuing overwrites every file that differs on SAP. Review the files under **Upload** first. Files you confirmed to overwrite are checked as above.
+
+## Recover from a failed or wrong deployment
+
+First look at the result under **Deployment History**. It decides what to do.
+
+| Result                                 | What it means                                           | What to do                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Cancelled or Interrupted               | Some files are on SAP, the others are not               | **Continue Deployment**. It uploads only what is missing, and stops if a colleague changed a file meanwhile |
+| A file is listed as uncertain          | SAP gave no answer, so the file may or may not be there | **Continue Deployment**. It reads the file from SAP first                                                   |
+| Unverified                             | Everything was sent, but the final check did not finish | **Continue Deployment**. It checks again and uploads only what differs                                      |
+| Verified, but the application is wrong | Your files are on SAP as they were on your computer     | Restore the version before (below), or fix the project and deploy again                                     |
+
+Until a cancelled or interrupted deployment is finished, the application on SAP can hold new files with the old `Component-preload.js`. Finish it before others test.
+
+**Go back to the version before.** This works only if recovery snapshots were on during that deployment (**Configure Recovery Snapshots**). Run **Restore Previous Version** and choose the run. The restore is a new deployment with its own preview and confirmation. Its limits:
+
+- It deletes nothing. Files that the deployment created stay on SAP and are listed.
+- A file that a colleague changed since then blocks the restore. Their change is kept.
+- Without a snapshot, take the old files from Git, and deploy them.
+
+**What only you can do on SAP.** Remove a file that should not be there in SE80. Check the objects of a transport request in SE09 or SE10, and release it there when the application is right. If a new request was created and not used, delete it there.
+
+**What FioriOps never does:** delete anything on SAP, release a transport request, overwrite a colleague's change without asking you, or repeat an unclear change without checking first.
+
+**Practise it.** The interactive demo has a conflict to resolve. In Simulation you can also cancel a deployment, continue it and restore the version before, without any risk.
 
 ## Open the deployed application
 

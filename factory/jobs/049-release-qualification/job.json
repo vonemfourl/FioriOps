@@ -1,0 +1,1 @@
+{"id":"049-release-qualification","spec":"specs/049-release-qualification/spec.md","stage":"review","round":1,"risk":"low","surfaces":["code"],"reviewers":["code"],"branch":"1.0.0","base":"0.9.0"}

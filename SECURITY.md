@@ -1,5 +1,7 @@
 # Security assessment
 
+Report a vulnerability through **Report a vulnerability** on the repository's Security tab, not in a public issue. Every request to SAP is listed in `OPERATIONS.md`; what was tested, and how, in `TEST-RESULTS.md`.
+
 Not tested beyond what `TEST-RESULTS.md` records. A trusted desktop workspace and trusted Node, Git and local UI5 tooling are prerequisites. Review ui5.yaml, tasks, plugins and dependency lockfiles. The CLI runs without shell interpolation but with user privileges and inherited environment. It may access files and network independently. Restrict build egress and use an isolated account for sensitive projects. No extension telemetry or source upload code is enabled.
 
 The code was audited on 2026-12-15 (`docs/SECURITY-AUDIT.md`: 1 high, 2 medium, 6 low findings, 7 notes). The table at the end of that report says what became of each finding. The fixes are covered by unit tests against local mocks and temporary folders. None of them was tried on a desktop editor, on Windows or against an SAP system, and the audit was made by one agent without an independent second review; `PUBLISHING.md` lists these points as open before a first public release.
@@ -21,6 +23,32 @@ Cookie handling (`src/cookies.ts`, no package):
 | Limits             | At most 32 cookies per session, and at most 4096 bytes of name plus value per cookie. A cookie over the size limit, with characters outside printable ASCII, or a new one when 32 are stored, is dropped; the session keeps working with the others.                                                                                                  |
 | Not implemented    | A public suffix list (nothing is shared between hosts), SameSite and HttpOnly (there is no page and no script), cookie name prefixes.                                                                                                                                                                                                                 |
 | Nothing is kept of | A redirect, a proxy challenge (407) and a sign-in page: no cookie, no token, no body.                                                                                                                                                                                                                                                                 |
+
+## Life of a password
+
+| Step    | What happens                                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add     | You type it into a VS Code password box. It is stored in VS Code SecretStorage under the connection's random ID, and nowhere else                       |
+| Use     | Each operation reads it and sends it to the connection's HTTPS address only                                                                             |
+| Change  | **Manage SAP Connections**, Reauthenticate, replaces it. Editing a connection gives it a new ID and asks for the password again; the old one is deleted |
+| Refused | After SAP answers 401 the operation sends nothing more                                                                                                  |
+| Delete  | Deleting the connection deletes the password, the remembered packages and their requests. The history stays                                             |
+
+## What is kept on the computer
+
+| Data                                      | Where                            | How long                                                |
+| ----------------------------------------- | -------------------------------- | ------------------------------------------------------- |
+| Connections, without passwords            | VS Code global state             | Until deleted                                           |
+| Deployment history, targets, baselines    | VS Code state of the workspace   | The newest 100 runs, and older ones that are unfinished |
+| Recovery snapshots, only if turned on     | Global storage folder, encrypted | The limit you choose                                    |
+| Stored common versions, only if turned on | Global storage folder, encrypted | 90 days                                                 |
+| Exported and diagnostics reports          | The file you choose              | Until you delete it                                     |
+
+## Trust boundaries
+
+- **The workspace.** FioriOps runs only in a trusted workspace. The project's own UI5 build runs with your rights, so open only projects you trust.
+- **SAP.** Names, texts and files from SAP are treated as untrusted input (next section).
+- **The network.** HTTPS with certificate checks. Outbound proxies, single sign-on and client certificates are not supported.
 
 ## What SAP can make the extension write, show and log
 

@@ -28,11 +28,23 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: bash factory/checks.sh
         shell: bash
-  # The editor host test (test/host.cjs) in a downloaded stable VS Code under
-  # a virtual display. Locally test/run.cjs never downloads: CODE_BIN names
-  # an installed editor; here the download is this job's explicit step.
+  # The editor host test (test/host.cjs) in a downloaded VS Code: the oldest
+  # supported and the stable one, on Linux under a virtual display. Locally
+  # test/run.cjs never downloads: CODE_BIN names an installed editor;
+  # here the download is this job's explicit step.
   host:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        code: ["1.96.4", stable]
+        include:
+          - { os: windows-latest, code: stable }
+          - { os: macos-latest, code: stable }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,9 +57,9 @@ jobs:
       - run: npx tsc
       - name: Download VS Code
         run: >-
-          node -e "require('@vscode/test-electron').downloadAndUnzipVSCode('stable').then(p =>
+          node -e "require('@vscode/test-electron').downloadAndUnzipVSCode('${{ matrix.code }}').then(p =>
           require('fs').appendFileSync(process.env.GITHUB_ENV, 'CODE_BIN=' + p + '\\n'))"
-      - run: xvfb-run -a npm run host
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run host
   # The packaged extension in a clean profile, from the empty view to a
   # verified deployment of the demo (test/run-firstrun.cjs).
   firstrun:

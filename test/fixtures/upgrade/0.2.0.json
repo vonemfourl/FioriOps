@@ -1,0 +1,167 @@
+{
+  "_commit": "56f690b",
+  "global": {
+    "connections": [
+      {
+        "id": "c1",
+        "name": "DEV",
+        "url": "https://sap.example.com",
+        "client": "100",
+        "user": "DEVELOPER",
+        "sid": "DEV",
+        "timeout": 5000
+      }
+    ],
+    "active": "c1",
+    "reqc1ZDEMO": "D01K900001",
+    "pkgsc1": [
+      "ZDEMO"
+    ]
+  },
+  "workspace": {
+    "sel{WS}/other": {
+      "profile": "",
+      "pkg": "$TMP",
+      "bsp": "ZSIM",
+      "description": "Demo application"
+    },
+    "remote{KEY SIM ZSIM }": {
+      "Component.js": "a78544ae7c6858995f0b5657dc3d0009f138ad57fddca1c1c3d57cf2987abd11",
+      "manifest.json": "be12ea7ee431d108c0be214ee14afceea863ba6302a0bbc799c7ea371ef85b8f",
+      "Component-preload.js": "845fe94ab12535c72c454adefa4d05cc979f096a2c9ca76469fbd0107f4850c6"
+    },
+    "history": [
+      {
+        "target": {
+          "system": "https://sap.example.com",
+          "client": "100",
+          "user": "DEVELOPER",
+          "pkg": "ZDEMO",
+          "bsp": "ZAPP",
+          "request": "D01K900001"
+        },
+        "root": "{WS}/freestyle",
+        "id": "8ecee76e-d304-405e-9330-b3bd2d0749e2",
+        "start": "2026-12-22T10:53:54.950Z",
+        "mode": "Incremental",
+        "git": "- -",
+        "planned": [
+          "Component.js",
+          "Component-preload.js"
+        ],
+        "completed": [],
+        "uncertain": [],
+        "failed": [
+          "Component.js"
+        ],
+        "result": "Interrupted",
+        "end": "2026-12-22T10:53:54.965Z"
+      },
+      {
+        "target": {
+          "system": "https://sap.example.com",
+          "client": "100",
+          "user": "DEVELOPER",
+          "pkg": "ZDEMO",
+          "bsp": "ZAPP",
+          "request": "D01K900001"
+        },
+        "root": "{WS}/freestyle",
+        "id": "d301992a-1c7f-41d4-8c6d-5e19281da237",
+        "start": "2026-12-22T10:53:53.892Z",
+        "mode": "Full",
+        "git": "- -",
+        "planned": [
+          "Component.js",
+          "manifest.json",
+          "Component-preload.js"
+        ],
+        "completed": [
+          "Component.js",
+          "manifest.json",
+          "Component-preload.js"
+        ],
+        "uncertain": [],
+        "failed": [],
+        "result": "Verified",
+        "end": "2026-12-22T10:53:53.917Z"
+      },
+      {
+        "target": {
+          "system": "SIM",
+          "client": "000",
+          "user": "Developer",
+          "pkg": "$TMP",
+          "bsp": "ZSIM",
+          "request": ""
+        },
+        "root": "{WS}/other",
+        "id": "01305b4d-930b-4aa8-b370-c5906d46ea21",
+        "start": "2026-12-22T10:53:52.835Z",
+        "mode": "Full",
+        "git": "- -",
+        "planned": [
+          "Component.js",
+          "manifest.json",
+          "Component-preload.js"
+        ],
+        "completed": [
+          "Component.js",
+          "manifest.json",
+          "Component-preload.js"
+        ],
+        "uncertain": [],
+        "failed": [],
+        "result": "Verified",
+        "end": "2026-12-22T10:53:52.844Z"
+      }
+    ],
+    "catalog": [
+      {
+        "label": "ZSIM",
+        "description": "Demo application",
+        "pkg": "$TMP"
+      }
+    ],
+    "{KEY SIM ZSIM other}": {
+      "index": {
+        "Component.js": "a78544ae7c6858995f0b5657dc3d0009f138ad57fddca1c1c3d57cf2987abd11",
+        "manifest.json": "be12ea7ee431d108c0be214ee14afceea863ba6302a0bbc799c7ea371ef85b8f",
+        "Component-preload.js": "845fe94ab12535c72c454adefa4d05cc979f096a2c9ca76469fbd0107f4850c6"
+      },
+      "build": "056711503e1b96541e28a35a4601ac656c69e46f35dce8ef06d73b5871032fd0"
+    },
+    "last{KEY SIM ZSIM other}": "",
+    "sel{WS}/freestyle": {
+      "profile": "c1",
+      "pkg": "ZDEMO",
+      "bsp": "ZAPP",
+      "description": "",
+      "request": "D01K900001"
+    },
+    "{KEY SAP ZAPP freestyle}": {
+      "index": {
+        "Component.js": "a78544ae7c6858995f0b5657dc3d0009f138ad57fddca1c1c3d57cf2987abd11",
+        "manifest.json": "be12ea7ee431d108c0be214ee14afceea863ba6302a0bbc799c7ea371ef85b8f",
+        "Component-preload.js": "845fe94ab12535c72c454adefa4d05cc979f096a2c9ca76469fbd0107f4850c6"
+      },
+      "build": "77b2be09e11154e2bd5873fedb003df7f9dfdb602c2acc3952246c35c285f727"
+    },
+    "last{KEY SAP ZAPP freestyle}": "D01K900001",
+    "bspc1{WS}/freestyle": "ZAPP",
+    "{KEY SAP ZAPP import/zapp}": {
+      "index": {
+        "Component-preload.js": "845fe94ab12535c72c454adefa4d05cc979f096a2c9ca76469fbd0107f4850c6",
+        "Component.js": "a78544ae7c6858995f0b5657dc3d0009f138ad57fddca1c1c3d57cf2987abd11",
+        "manifest.json": "be12ea7ee431d108c0be214ee14afceea863ba6302a0bbc799c7ea371ef85b8f"
+      },
+      "build": ""
+    },
+    "bspc1{WS}/import/zapp": "ZAPP"
+  },
+  "sap": {
+    "Component.js": "c2FwLnVpLmRlZmluZShbInNhcC91aS9jb3JlL1VJQ29tcG9uZW50Il0sIGZ1bmN0aW9uIChCYXNlKSB7DQogIHJldHVybiBCYXNlLmV4dGVuZCgiZGVtby5mcmVlc3R5bGUuQ29tcG9uZW50Iiwgew0KICAgIG1ldGFkYXRhOiB7IG1hbmlmZXN0OiAianNvbiIgfSwNCiAgfSk7DQp9KTsNCg==",
+    "manifest.json": "ew0KICAic2FwLmFwcCI6IHsgInR5cGUiOiAiYXBwbGljYXRpb24iLCAiaWQiOiAiZGVtby5mcmVlc3R5bGUiIH0sDQogICJzYXAudWk1IjogeyAiZGVwZW5kZW5jaWVzIjogeyAibGlicyI6IHsgInNhcC5tIjoge30gfSB9IH0NCn0NCg==",
+    "Component-preload.js": "Ly9AdWk1LWJ1bmRsZSBkZW1vL2ZyZWVzdHlsZS9Db21wb25lbnQtcHJlbG9hZC5qcw0Kc2FwLnVpLnByZWRlZmluZSgiZGVtby9mcmVlc3R5bGUvQ29tcG9uZW50IiwgWyJzYXAvdWkvY29yZS9VSUNvbXBvbmVudCJdLGZ1bmN0aW9uKGUpe3JldHVybiBlLmV4dGVuZCgiZGVtby5mcmVlc3R5bGUuQ29tcG9uZW50Iix7bWV0YWRhdGE6e21hbmlmZXN0OiJqc29uIn19KX0pOw0Kc2FwLnVpLnJlcXVpcmUucHJlbG9hZCh7DQoJImRlbW8vZnJlZXN0eWxlL21hbmlmZXN0Lmpzb24iOid7InNhcC5hcHAiOnsidHlwZSI6ImFwcGxpY2F0aW9uIiwiaWQiOiJkZW1vLmZyZWVzdHlsZSJ9LCJzYXAudWk1Ijp7ImRlcGVuZGVuY2llcyI6eyJsaWJzIjp7InNhcC5tIjp7fX19LCJmbGV4QnVuZGxlIjpmYWxzZX19Jw0KfSk7DQovLyMgc291cmNlTWFwcGluZ1VSTD1Db21wb25lbnQtcHJlbG9hZC5qcy5tYXANCg=="
+  }
+}
