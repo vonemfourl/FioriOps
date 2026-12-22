@@ -41,6 +41,10 @@
       "command": "fdm.preview"
     },
     {
+      "label": "No common baseline",
+      "description": "concurrent edits cannot be identified"
+    },
+    {
       "label": "Upload (1)",
       "description": "158 B",
       "children": [
