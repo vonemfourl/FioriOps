@@ -28,6 +28,17 @@ Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8
 | `bash factory/checks.sh`                 | `0.5.0`: exit 0, 576 tests, 575 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
 
+## Build reuse benchmark (loopback mock) • 2026-12-22
+
+`node test/bench.cjs --delays 20 --files 10,100 --limits 1,3,6 --trials 3 --build` on `0.4.0` at `8be1444`. Linux (cloud container), Intel Xeon 2.10 GHz, Node 22.23.5, seed 1. Not measured on SAP.
+
+| Files | UI5 build ms | Check before a reuse ms |
+| ----: | -----------: | ----------------------: |
+|    10 |         1036 |                      12 |
+|   100 |         1172 |                      29 |
+
+A second preview of unchanged files pays the check instead of the build. Requests and writes of every step are those of the benchmark below; SAP is read for each preview as before, one read at a time by default.
+
 ## 0.4.0 benchmark (loopback mock) • 2026-12-22
 
 `node test/bench.cjs --delays 0,20 --files 10,100 --trials 3` at `b57fef0` and `--delays 20 --files 500 --trials 1 --no-binary` at `6f61b7a`. Linux (cloud container), Intel Xeon 2.10 GHz, Node 22.23.5, seed 1. A compiler ran at times beside the first command. **Not measured on SAP:** the mock answers after a fixed 20 ms, so the times show the number of requests and how many run at once, nothing more. Milliseconds are medians, a new session each time. The full default matrix takes hours and was not run.
