@@ -170,8 +170,14 @@ const DISCOVERY = `<app:service xmlns:app="http://www.w3.org/2007/app" xmlns:ato
  * `seen` lists every request as "METHOD path" (no query); `created` the
  * transport requests made through it. Like SAP, it answers 401 to a request
  * without the profile's user and `password` (Basic authentication).
+ * `create(n)` may replace the answer to a created request: a reply, "hangup"
+ * or "stall" (never answered).
  */
-async function serve(t, sap = fakeSap(), { delay = 0, password = "pw" } = {}) {
+async function serve(
+  t,
+  sap = fakeSap(),
+  { delay = 0, password = "pw", create } = {},
+) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "fdm-sap-")),
     ca = path.join(d, "cert"),
     key = path.join(d, "key");
@@ -230,10 +236,12 @@ async function serve(t, sap = fakeSap(), { delay = 0, password = "pw" } = {}) {
           const n = "D01K9" + String(100 + created.length).padStart(5, "0");
           created.push(n);
           sap.requests.push(n);
-          return send({
-            status: 200,
-            body: "/com.sap.cts/object_record/" + n,
-          });
+          const x = create?.(n);
+          if (x === "hangup") return q.socket.destroy();
+          if (x === "stall") return;
+          return send(
+            x ?? { status: 200, body: "/com.sap.cts/object_record/" + n },
+          );
         }
         // The application list of the filestore root: the BSP once it exists.
         if (

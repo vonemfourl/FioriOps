@@ -96,7 +96,8 @@ function editor(folder, global = new Memento()) {
     log = [],
     progress = [],
     trees = {},
-    watchers = [];
+    watchers = [],
+    placeHolders = [];
   const answer = (kind, title, items) => {
     asked.push({ kind, title });
     if (!answers.length)
@@ -127,6 +128,7 @@ function editor(folder, global = new Memento()) {
     },
     showQuickPick: async (items, opts = {}) => {
       const list = await items;
+      if (opts.placeHolder) placeHolders.push(opts.placeHolder);
       const a = await answer("pick", opts.title ?? "", list);
       if (a === undefined) return undefined;
       if (typeof a === "number") return list[a];
@@ -279,6 +281,8 @@ function editor(folder, global = new Memento()) {
     messages,
     log,
     watchers,
+    /** Placeholders of the quick picks, in order. */
+    placeHolders,
     /** Titles of the progress notifications, in order. */
     progress,
     trees,

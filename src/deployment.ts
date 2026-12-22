@@ -57,6 +57,10 @@ import { bspName, bspPackage, list, FILESTORE_TERM } from "./filestore";
 import { FilestoreRepository, Lookups } from "./sap";
 import {
   createTransport as createSapTransport,
+  Pending,
+  pendingKey,
+  pendingNote,
+  Unconfirmed,
   packageName,
   REQUEST_RE,
   requestText,
@@ -84,7 +88,7 @@ import {
   reviewOf,
   unfitReport,
 } from "./flow";
-import { Profile, SapSession, discovery } from "./session";
+import { Profile, SapSession, discovery, message } from "./session";
 import {
   Base,
   Index,
@@ -403,6 +407,10 @@ async function chooseRequest(
   if (c.local) return "";
   // The release gate refuses before anything is created.
   ensure(TRANSPORT_DEPLOY, gated(pkg));
+  // An earlier creation that SAP did not confirm: the user looks first.
+  const mark = pendingKey(p.url, p.client, pkg, bsp);
+  const pending = ctx.state.get<Pending>(mark);
+  if (pending) ui.log(pendingNote(pending) + ".");
   if (c.locked) {
     if (!silent)
       ui.notify(
@@ -416,7 +424,12 @@ async function chooseRequest(
       );
     return c.locked.number;
   }
-  if (silent && previous && c.requests.some((r) => r.number === previous))
+  if (
+    silent &&
+    previous &&
+    !pending &&
+    c.requests.some((r) => r.number === previous)
+  )
     return previous;
   const ENTER = "$(edit) Enter transport request number…";
   const CREATE = "$(add) Create new transport request…";
@@ -447,6 +460,9 @@ async function chooseRequest(
       {
         title: "Transport request for " + bsp + " in " + pkg,
         placeHolder:
+          (pending
+            ? pendingNote(pending) + ": if it was created, it is in this list. "
+            : "") +
           (c.requests.length
             ? "Your modifiable requests for this package"
             : "You have no modifiable request for this package. Create a new one, or enter a number.") +
@@ -457,37 +473,8 @@ async function chooseRequest(
       },
     ),
   ).label;
-  if (choice === CREATE) {
-    const text = requestText(
-      await input(
-        ui,
-        "Description of the new transport request (max 60 characters)",
-        bsp + ": ",
-      ),
-    );
-    await confirm(
-      ui,
-      "Create a transport request on " + p.name + " " + p.client + "?",
-      "Package: " +
-        pkg +
-        "\nDescription: " +
-        text +
-        "\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready.",
-    );
-    const created = await ui.progress(
-      {
-        title: "Creating transport request",
-      },
-      () => createSapTransport(s, pkg, bsp, text),
-    );
-    ui.log("Created transport request " + created + " · " + pkg + " · " + text);
-    tx.made = created;
-    ui.notify(
-      "info",
-      "Created transport request " + created + " for " + pkg + ".",
-    );
-    return created;
-  }
+  if (choice === CREATE)
+    return newRequest(ctx, tx, s, p, pkg, bsp, mark, pending);
   const n =
     choice === ENTER
       ? (
@@ -502,7 +489,78 @@ async function chooseRequest(
           .toUpperCase()
       : choice;
   ensure(REQUEST_RE.test(n), "Invalid transport request number");
+  if (pending) await ctx.state.update(mark, undefined);
   return n;
+}
+/**
+ * A new transport request, after its own confirmation. The attempt is stored
+ * under `mark` before it is sent and stays there while SAP's answer leaves
+ * open whether the request exists; it is never sent again by itself.
+ */
+async function newRequest(
+  ctx: Ctx,
+  tx: Tx,
+  s: SapSession,
+  p: Profile,
+  pkg: string,
+  bsp: string,
+  mark: string,
+  pending: Pending | undefined,
+) {
+  const { ui, state } = ctx;
+  const text = requestText(
+    await input(
+      ui,
+      "Description of the new transport request (max 60 characters)",
+      bsp + ": ",
+    ),
+  );
+  await confirm(
+    ui,
+    (pending
+      ? "Create another transport request on "
+      : "Create a transport request on ") +
+      p.name +
+      " " +
+      p.client +
+      "?",
+    (pending
+      ? pendingNote(pending) +
+        ". If it was created, choose it from the list instead.\n\n"
+      : "") +
+      "Package: " +
+      pkg +
+      "\nDescription: " +
+      text +
+      "\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready.",
+  );
+  let created: string;
+  try {
+    created = await ui.progress({ title: "Creating transport request" }, () =>
+      createSapTransport(s, pkg, bsp, text, TRANSPORT_DEPLOY, () =>
+        state.update(mark, { ts: Date.now(), user: p.user, text }),
+      ),
+    );
+  } catch (e) {
+    if (e instanceof Unconfirmed)
+      ui.log(
+        "Transport request creation in " +
+          pkg +
+          " got no clear answer from SAP (" +
+          (e.status ? "HTTP " + e.status : message(e.cause)) +
+          "). Nothing was uploaded.",
+      );
+    else await state.update(mark, pending);
+    throw e;
+  }
+  ui.log("Created transport request " + created + " · " + pkg + " · " + text);
+  tx.made = created;
+  await state.update(mark, undefined);
+  ui.notify(
+    "info",
+    "Created transport request " + created + " for " + pkg + ".",
+  );
+  return created;
 }
 /** System, BSP, package and request for a live deployment. */
 async function liveTarget(

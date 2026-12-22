@@ -142,7 +142,7 @@ test("create request: body like SAP tooling, number parsed, bad input refused", 
     /Invalid transport request description/,
   );
   a.equal(parseCreated("/com.sap.cts/object_record/D01K900123"), "D01K900123");
-  a.throws(() => parseCreated("<html>error</html>"), /not created/);
+  a.equal(parseCreated("<html>error</html>"), undefined);
   const fake = (status, body) => ({
     createTransport: async () => ({
       status,
@@ -183,4 +183,106 @@ test("release gate: closed, no transport request is created", async () => {
       /^Transportable deployment is switched off in this build: package ZDEMO /,
   });
   a.equal(calls, 0);
+});
+
+// Spec 028: created, refused, or not known.
+const cts = require("../out/cts");
+const { Shown } = require("../out/names");
+const ID = "/com.sap.cts/object_record/D01K900124";
+const answering = (f) => ({ createTransport: async () => f() });
+const reply = (status, body = "") =>
+  answering(() => ({ status, headers: {}, body: Buffer.from(body) }));
+const throwing = (e) =>
+  answering(() => {
+    throw e;
+  });
+const outcome = (s, before) =>
+  createTransport(s, "ZDEMO", "ZAPP", "t", true, before).then(
+    () => a.fail("created"),
+    (e) => e,
+  );
+
+test("create request: only a readable number proves creation", async () => {
+  for (const [status, body] of [
+    [201, "<ok id='D01K900123'/>"],
+    [200, "x".repeat(5000)],
+    [200, ID + " ".repeat(4100)],
+    [204],
+    [202, ID],
+    [302],
+    [408],
+    [500],
+    [503],
+  ]) {
+    const e = await outcome(reply(status, body));
+    a.ok(e instanceof cts.Unconfirmed && e instanceof Shown, String(status));
+    a.equal(e.status, status);
+    a.equal(
+      e.message,
+      "SAP did not confirm whether the transport request was created in package ZDEMO. Nothing was uploaded. Check SE09 or SE10 for a new request, then deploy again and choose it from the list.",
+    );
+  }
+});
+
+test("create request: an error after sending is unconfirmed, one before is not", async () => {
+  for (const text of [
+    "Authentication failed or expired",
+    "Missing authorization",
+    "Unsupported service",
+    "Unexpected HTTP 500",
+  ]) {
+    const e = Error(text);
+    a.equal(await outcome(throwing(e)), e);
+  }
+  for (const text of ["Network timeout", "Check SAP host and connectivity"]) {
+    const cause = Error(text);
+    const e = await outcome(throwing(cause));
+    a.ok(e instanceof cts.Unconfirmed);
+    a.deepEqual([e.status, e.cause], [undefined, cause]);
+  }
+});
+
+test("create request: a refusal stays not created", async () => {
+  for (const status of [400, 401, 403, 404, 409, 429]) {
+    const e = await outcome(reply(status));
+    a.ok(e instanceof Shown && !(e instanceof cts.Unconfirmed));
+    a.equal(e.message, "Transport request was not created: HTTP " + status);
+  }
+});
+
+test("create request: the hook runs once, after the checks and before the request", async () => {
+  const order = [];
+  const sap = answering(() => {
+    order.push("post");
+    return { status: 200, headers: {}, body: Buffer.from(ID) };
+  });
+  const before = async () => void order.push("before");
+  await createTransport(sap, "ZDEMO", "ZAPP", "t", true, before);
+  a.deepEqual(order, ["before", "post"]);
+  order.length = 0;
+  for (const [text, allow] of [
+    ["t", false],
+    ["x".repeat(61), true],
+  ])
+    await a.rejects(createTransport(sap, "ZDEMO", "ZAPP", text, allow, before));
+  const full = Error("storage");
+  a.equal(await outcome(sap, async () => Promise.reject(full)), full);
+  a.deepEqual(order, []);
+});
+
+test("pending creation: key and note", () => {
+  const parts = ["https://sap.example.com", "100", "ZDEMO", "ZAPP"];
+  const keys = [parts, ...parts.map((_, i) => parts.with(i, "X"))].map((x) =>
+    cts.pendingKey(...x),
+  );
+  a.equal(new Set(keys).size, 5);
+  a.ok(keys.every((k) => k.startsWith("ctsPending") && !k.includes("ZDEMO")));
+  a.equal(
+    cts.pendingNote({
+      ts: Date.UTC(2026, 11, 17, 9, 5),
+      user: "DEVELOPER",
+      text: "ZAPP: [test]",
+    }),
+    'An earlier transport request "ZAPP: test" (2026-12-17 09:05 UTC) got no clear answer from SAP',
+  );
 });

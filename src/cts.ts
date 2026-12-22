@@ -8,9 +8,9 @@
 //   requests;
 // - existing BSP already in a request: LOCKS/LOCK_HOLDER names that request;
 // - unknown package: RESULT S but an empty DEVCLASS.
-import { ensure } from "./build";
+import { ensure, hash } from "./build";
 import { bspName, PACKAGE_RE } from "./filestore";
-import { plain } from "./names";
+import { plain, Shown } from "./names";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
 
@@ -202,30 +202,81 @@ export function createBody(pkg: string, bsp: string, text: string) {
   );
 }
 
+/** SAP may have created the request: its answer does not say. */
+export class Unconfirmed extends Shown {
+  constructor(
+    pkg: string,
+    readonly status?: number,
+    options?: ErrorOptions,
+  ) {
+    super(
+      "SAP did not confirm whether the transport request was created in package " +
+        pkg +
+        ". Nothing was uploaded. Check SE09 or SE10 for a new request, then deploy again and choose it from the list.",
+      options,
+    );
+  }
+}
+/** A creation sent without a clear answer, kept in workspace state. */
+export type Pending = { ts: number; user: string; text: string };
+export const pendingKey = (
+  url: string,
+  client: string,
+  pkg: string,
+  bsp: string,
+) => "ctsPending" + hash(JSON.stringify([url, client, pkg, bsp]));
+export const pendingNote = (x: Pending) =>
+  'An earlier transport request "' +
+  plain(x.text, 60) +
+  '" (' +
+  new Date(x.ts).toISOString().slice(0, 16).replace("T", " ") +
+  " UTC) got no clear answer from SAP";
+/**
+ * Session errors thrown before the creation request is sent: they come from
+ * the token fetch before it, or from a session SAP already refused.
+ */
+const SENT_NOTHING =
+  /^(Authentication failed or expired|Missing authorization|Unsupported service|Unexpected HTTP \d+)$/;
+
+/** The number of the created request; undefined for any other answer. */
 export function parseCreated(body: string) {
   const m = /^\s*\/com\.sap\.cts\/object_record\/([A-Z0-9]{3}K\d{6})\s*$/.exec(
     body,
   );
-  ensure(m, "Transport request was not created: unexpected answer");
-  return m![1];
+  return m?.[1];
 }
 
+/**
+ * A creation answer means created, refused (4xx but 408) or unconfirmed.
+ * `before` runs after the checks and before the request is sent.
+ */
 export async function createTransport(
   s: TransportCreator,
   pkg: string,
   bsp: string,
   text: string,
   allow = TRANSPORT_DEPLOY,
+  before?: () => PromiseLike<unknown>,
 ) {
   ensure(allow, gated(pkg));
-  const r = await s.createTransport(createBody(pkg, bsp, text));
+  const body = createBody(pkg, bsp, text);
+  await before?.();
+  let r: Reply;
+  try {
+    r = await s.createTransport(body);
+  } catch (e) {
+    if (e instanceof Error && SENT_NOTHING.test(e.message)) throw e;
+    throw new Unconfirmed(pkg, undefined, { cause: e });
+  }
+  // 408: the server may have worked on the request.
   ensure(
-    r.status === 200 || r.status === 201,
+    r.status < 400 || r.status > 499 || r.status === 408,
     "Transport request was not created: HTTP " + r.status,
   );
-  ensure(
-    r.body.length <= 4096,
-    "Transport request was not created: unexpected answer",
-  );
-  return parseCreated(r.body.toString("utf8"));
+  const id =
+    (r.status === 200 || r.status === 201) && r.body.length <= 4096
+      ? parseCreated(r.body.toString("utf8"))
+      : undefined;
+  if (!id) throw new Unconfirmed(pkg, r.status);
+  return id;
 }

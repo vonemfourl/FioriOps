@@ -324,9 +324,10 @@ test("redirect, sign-in page and proxy challenge: clear message, nothing followe
   await a.rejects(cts.transportCheck(client, "$TMP", "ZAPP"), {
     message: "Unexpected transport check answer",
   });
-  await a.rejects(cts.createTransport(client, "ZPKG", "ZAPP", "text", true), {
-    message: "Transport request was not created: unexpected answer",
-  });
+  await a.rejects(
+    cts.createTransport(client, "ZPKG", "ZAPP", "text", true),
+    (e) => e instanceof cts.Unconfirmed && e.status === 200,
+  );
   // Nothing of a redirect, a 407 or a sign-in page answered to a read was
   // kept: no cookie, no token. A 2xx answer to a write is absorbed as before.
   mode = "ok";

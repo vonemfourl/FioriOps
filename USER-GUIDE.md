@@ -42,6 +42,8 @@ Add a connection with **Add SAP Connection** and check it with **Test SAP Connec
 
 Check transport requests in SE09 or SE10 before releasing them; FioriOps never releases a transport request.
 
+If SAP does not confirm a new request (an unreadable answer, a server error, a lost connection), nothing is uploaded. Look in SE09 or SE10 for the request, then deploy again: the request choice names the earlier attempt, and you pick the request if it was created.
+
 FioriOps never releases a transport request. After the first deployment, check in SE09 or SE10 that the request contains your objects, and release it there when you are ready.
 
 ### Review the changes

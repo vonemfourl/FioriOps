@@ -7,7 +7,7 @@ const test = require("node:test"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
-const { editor, load } = require("./vscode-fake.cjs");
+const { editor, load, Memento } = require("./vscode-fake.cjs");
 const { serve } = require("./fake-sap.cjs");
 const { trace, golden } = require("./trace.cjs");
 
@@ -23,10 +23,11 @@ function workspace() {
   return { ws, root };
 }
 
-async function setup(t, pkg = "$TMP") {
+async function setup(t, pkg = "$TMP", { timeout = 5000, ...opts } = {}) {
   const { ws, root } = workspace();
   t.after(() => fs.rmSync(ws, { recursive: true, force: true }));
-  const srv = await serve(t, undefined, { password: "secret" });
+  const srv = await serve(t, undefined, { password: "secret", ...opts });
+  srv.profile.timeout = timeout;
   srv.sap.pkg = pkg;
   const ed = editor(ws);
   await ed.ctx.globalState.update("connections", [srv.profile]);
@@ -737,4 +738,179 @@ test("live transport: a blocked Continue Deployment creates and asks no transpor
   );
   a.deepEqual(created, ["D01K900100"]);
   a.ok(warned(ed, 1));
+});
+
+// Spec 028: a creation without a clear answer is remembered, never repeated.
+const CREATE = "$(add) Create new transport request…";
+const UNCLEAR =
+  "SAP did not confirm whether the transport request was created in package ZDEMO. Nothing was uploaded. Check SE09 or SE10 for a new request, then deploy again and choose it from the list.";
+const EARLIER =
+  /^An earlier transport request "ZAPP: test" \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\) got no clear answer from SAP/;
+const pendingKeys = (ed) =>
+  [...ed.ctx.workspaceState.keys()].filter(
+    (k) =>
+      k.startsWith("ctsPending") && ed.ctx.workspaceState.get(k) !== undefined,
+  );
+const TARGET = [
+  "DEV 100",
+  0,
+  "New BSP application",
+  "ZAPP",
+  "$(edit) Enter package name…",
+  "ZDEMO",
+  "Test app",
+];
+const creations = (seen) =>
+  seen.filter((x) => x === "POST /sap/bc/adt/cts/transports").length;
+const writes = (seen) =>
+  seen.filter((x) => /^(POST|PUT|DELETE) \/sap\/bc\/adt\/filestore/.test(x));
+/** A Full to a new BSP in ZDEMO whose request creation SAP answers with `create`. */
+async function creating(t, create, opts) {
+  const x = await setup(t, "ZDEMO", { create, ...opts });
+  x.ed.answers.push(...TARGET, CREATE, "ZAPP: test", "Continue");
+  await x.ed.run("fdm.full", { label: "", root: x.root });
+  a.equal(x.ed.answers.length, 0, JSON.stringify(x.ed.messages));
+  return x;
+}
+/** Another editor window that shares only what VS Code stores. */
+async function restarted({ ed, root, profile }) {
+  const again = editor(path.dirname(root), ed.ctx.globalState);
+  again.ctx.workspaceState = new Memento(
+    new Map(structuredClone(ed.ctx.workspaceState.data)),
+  );
+  await again.ctx.workspaceState.update("sel" + root, undefined);
+  await again.ctx.secrets.store(profile.id, "secret");
+  const { api } = load(again);
+  await api.refresh;
+  return again;
+}
+
+for (const [what, answer, line, opts] of [
+  [
+    "an unreadable 201",
+    { status: 201, body: "<created trkorr='X'/>" },
+    "HTTP 201",
+  ],
+  ["an oversized 200", { status: 200, body: "x".repeat(5000) }, "HTTP 200"],
+  ["a 500", { status: 500, body: "<h1>dump</h1>" }, "HTTP 500"],
+  ["a dropped connection", "hangup", "Check SAP host and connectivity"],
+  ["no answer in time", "stall", "Network timeout", { timeout: 1500 }],
+])
+  test(
+    "live transport: " +
+      what +
+      " to a creation stops before any upload and is remembered",
+    async (t) => {
+      const { ed, seen, created } = await creating(t, () => answer, opts);
+      a.equal(created.length, 1);
+      a.equal(creations(seen), 1, "never repeated");
+      a.deepEqual(writes(seen), []);
+      const texts = ed.messages.map((m) => m.text);
+      a.ok(
+        texts.includes(
+          UNCLEAR + (line.startsWith("HTTP") ? "" : " Cause: " + line),
+        ),
+        JSON.stringify(texts),
+      );
+      a.ok(!texts.some((x) => /was not created|for this deployment/.test(x)));
+      a.equal(history(ed).length, 0);
+      const [k, ...more] = pendingKeys(ed);
+      a.equal(more.length, 0);
+      const { ts, ...kept } = ed.ctx.workspaceState.get(k);
+      a.ok(Number.isFinite(ts));
+      a.deepEqual(kept, { user: "DEVELOPER", text: "ZAPP: test" });
+      const lines = ed.log.filter((x) => x.includes("got no clear answer"));
+      a.equal(lines.length, 1);
+      a.ok(lines[0].includes("(" + line), lines[0]);
+      a.ok(!ed.log.some((x) => /trkorr|dump|xxxx/.test(x)));
+    },
+  );
+
+test("live transport: after a restart the attempt is named and the created request can be chosen", async (t) => {
+  const x = await creating(t, () => ({ status: 201, body: "?" }));
+  const ed = await restarted(x);
+  ed.answers.push(...TARGET, "D01K900100", "Continue");
+  await ed.run("fdm.full", { label: "", root: x.root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.ok(ed.placeHolders.some((x) => EARLIER.test(x)));
+  a.ok(ed.log.some((l) => l.includes("got no clear answer from SAP.")));
+  a.equal(history(ed)[0].result, "Verified");
+  a.equal(history(ed)[0].target.request, "D01K900100");
+  a.equal(x.created.length, 1);
+  a.deepEqual(pendingKeys(ed), []);
+});
+
+test("live transport: creating another request after the warning says so", async (t) => {
+  let first = true;
+  const x = await creating(t, () => {
+    if (!first) return undefined;
+    first = false;
+    return { status: 201, body: "?" };
+  });
+  const ed = await restarted(x);
+  ed.answers.push(...TARGET, CREATE, "ZAPP: again", "Continue", "Continue");
+  await ed.run("fdm.full", { label: "", root: x.root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  const m = ed.messages.find(
+    (m) => m.text === "Create another transport request on DEV 100?",
+  );
+  a.match(m.detail, EARLIER);
+  a.equal(x.created.length, 2);
+  a.equal(history(ed)[0].result, "Verified");
+  a.equal(history(ed)[0].target.request, x.created[1]);
+  a.deepEqual(pendingKeys(ed), []);
+});
+
+test("live transport: an unfinished run's remembered request is not reused silently past an unclear creation", async (t) => {
+  const x = await setup(t, "ZDEMO");
+  const { ed, root, sap } = x;
+  ed.answers.push(...TARGET, CREATE, "ZAPP: test", "Continue", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  const { pendingKey } = require("../out/cts");
+  const k = pendingKey(x.profile.url, "100", "ZDEMO", "ZAPP");
+  await ed.ctx.workspaceState.update(k, { ts: 1, user: "U", text: "other" });
+  // The BSP is not locked in a request: without the entry it is reused.
+  ed.asked.length = 0;
+  fs.appendFileSync(webapp(root, "Component.js"), "\n// edit\n");
+  ed.answers.push("D01K900100", "Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.equal(history(ed)[0].result, "Verified");
+  a.deepEqual(pendingKeys(ed), []);
+  a.ok(sap.files.size);
+});
+
+test("live transport: a refused creation is not created and leaves the entry as it was", async (t) => {
+  let n = 0;
+  const x = await creating(t, () =>
+    n++ ? { status: 403, body: "" } : { status: 201, body: "?" },
+  );
+  const { ed, root, seen } = x;
+  const [k] = pendingKeys(ed),
+    before = ed.ctx.workspaceState.get(k);
+  const again = await restarted(x);
+  again.answers.push(...TARGET, CREATE, "ZAPP: two", "Continue");
+  await again.run("fdm.full", { label: "", root });
+  a.ok(
+    again.messages.some(
+      (m) => m.text === "Transport request was not created: HTTP 403",
+    ),
+    JSON.stringify(again.messages),
+  );
+  a.deepEqual(again.ctx.workspaceState.get(k), before);
+  a.deepEqual(writes(seen), []);
+
+  const y = await creating(t, () => ({ status: 403, body: "" }));
+  a.deepEqual(pendingKeys(y.ed), []);
+  a.deepEqual(writes(y.seen), []);
+});
+
+test("live transport: a cancelled creation sends nothing and remembers nothing", async (t) => {
+  const { ed, root, seen } = await setup(t, "ZDEMO");
+  ed.answers.push(...TARGET, CREATE, "ZAPP: test", undefined);
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0);
+  a.equal(creations(seen), 0);
+  a.deepEqual(pendingKeys(ed), []);
 });

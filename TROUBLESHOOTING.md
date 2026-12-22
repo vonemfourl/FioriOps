@@ -32,15 +32,16 @@ Run **FioriOps: Show FioriOps Log** to see the details of the last run.
 
 ## Packages and transport requests
 
-| Message or symptom                                                                    | What to do                                                                                                                             |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Transport request required for package …                                              | Choose a request, enter a number, or choose **Create new transport request…**.                                                         |
-| Transport request … cannot record changes in package …                                | The request is released, belongs to someone else, or does not fit the package. Choose one from the list.                               |
-| BSP … is locked in transport request …                                                | The application is recorded in another open request. Use that request, or ask its owner to release it.                                 |
-| BSP … belongs to package …                                                            | The application exists in another package. Choose that package.                                                                        |
-| Package … was not found on SAP                                                        | Check the name in SE80, or choose **Search packages on SAP…**.                                                                         |
-| Transportable deployment is switched off in this build                                | You have version 0.3.0 or earlier. Update the extension.                                                                               |
-| Transport request … was created for this deployment, but no file was uploaded into it | The deployment stopped after the request was created. Deploy again into the same request, or delete the empty request in SE09 or SE10. |
+| Message or symptom                                                                    | What to do                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transport request required for package …                                              | Choose a request, enter a number, or choose **Create new transport request…**.                                                                                                                      |
+| Transport request … cannot record changes in package …                                | The request is released, belongs to someone else, or does not fit the package. Choose one from the list.                                                                                            |
+| BSP … is locked in transport request …                                                | The application is recorded in another open request. Use that request, or ask its owner to release it.                                                                                              |
+| BSP … belongs to package …                                                            | The application exists in another package. Choose that package.                                                                                                                                     |
+| Package … was not found on SAP                                                        | Check the name in SE80, or choose **Search packages on SAP…**.                                                                                                                                      |
+| Transportable deployment is switched off in this build                                | You have version 0.3.0 or earlier. Update the extension.                                                                                                                                            |
+| SAP did not confirm whether the transport request was created …                       | Look in SE09 or SE10 for a new workbench request with your description. Deploy again: if it exists, choose it from the list; otherwise create one. FioriOps does not create a second one by itself. |
+| Transport request … was created for this deployment, but no file was uploaded into it | The deployment stopped after the request was created. Deploy again into the same request, or delete the empty request in SE09 or SE10.                                                              |
 
 ## Deployment
 

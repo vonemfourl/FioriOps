@@ -38,6 +38,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 025 | [A retry overwrites only what the user approved](025-retry-consent-per-file/spec.md)          | Review of 0.3.4, R3 (035-C)     | v0.3.7           | B     | 024                                                                          |
 | 026 | [Applications and Changes to Deploy tell the same status](026-unified-sidebar-status/spec.md) | Review of 0.3.4, R9 (035-D)     | v0.3.7           | E     | 024                                                                          |
 | 027 | [A build is reused only when its inputs are known](027-ui5-input-fingerprint/spec.md)         | Review of 0.3.4, R10 (035-E)    | v0.3.7           | C     | 024, 025, 026                                                                |
+| 028 | [An unconfirmed request creation is remembered](028-ambiguous-transport-creation/spec.md)     | Review of 0.3.4, R4 (035-F)     | v0.3.7           | B     | 024                                                                          |
 
 ## Groups
 
