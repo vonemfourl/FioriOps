@@ -2330,9 +2330,8 @@ test("review U3, U5: conflict buttons lead to the changes; leaving Full keeps th
   a.match(status, /conflicts? to review/);
   ed.asked.length = 0;
   ed.answers.push("Review Conflicts");
-  await m.click("Deploy All Files (Full)…");
-  await until(() => !ed.answers.length);
-  await new Promise((r) => setTimeout(r, 200));
+  // What the button runs, awaited.
+  await ed.run("fdm.full", { label: "", root });
   a.equal(ed.answers.length, 0);
   a.equal(ed.asked.length, 1, JSON.stringify(ed.asked));
   a.equal(app(ed), status);
@@ -2423,4 +2422,87 @@ test("review S8: continuing a run says when a file changed on SAP since", async 
     JSON.stringify(ed.messages),
   );
   a.deepEqual(puts(sap), []);
+});
+test("review U15: History names the system, the kind of run and a run that sent nothing", async (t) => {
+  const x = await restorable(t);
+  x.ed.answers.push("Continue");
+  await x.restore();
+  const said = () => x.ed.rows("fdm3").map((r) => r.description);
+  a.match(said()[0], /^Restore · Verified · \d files? · DEV 100 · /);
+  a.match(said()[1], /^Verified · \d files? · DEV 100 · /);
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  editCode(root);
+  ed.answers.push(() => {
+    sap.external("Component.js", Buffer.from("// theirs\n"));
+    return "Deploy";
+  });
+  await ed.run("fdm.incremental");
+  a.match(
+    ed.rows("fdm3")[0].description,
+    /^Stopped before the upload · 0 of 2 files · DEV 100 · /,
+  );
+});
+test("review U23: without a connection the error offers to add one", async (t) => {
+  const { ed, profile } = await setup(t);
+  await ed.ctx.globalState.update("connections", []);
+  await ed.run("fdm.test");
+  a.deepEqual(ed.messages.at(-1).buttons, ["Add SAP Connection"], profile.name);
+});
+test("review S7: looking up a BSP, checking a baseline and the diagnostics can be cancelled", async (t) => {
+  const { ed, root } = await setup(t, "$TMP", { delay: 15 });
+  await first(ed, root);
+  const stopped = async (title, run) => {
+    ed.cancel.title = title;
+    ed.log.length = ed.messages.length = 0;
+    await run();
+    ed.cancel.title = undefined;
+    a.ok(
+      ed.progress.some((p) => title.test(p)),
+      String(title),
+    );
+    a.ok(
+      ed.log.some((l) => /^Cancelled\./.test(l)),
+      JSON.stringify(ed.log),
+    );
+    a.deepEqual(
+      ed.messages.filter((m) => m.level === "error"),
+      [],
+    );
+  };
+  await stopped(/^Looking for ZAPP/, async () => {
+    ed.answers.push(0, "DEV 100", 0, "Existing BSP application", "ZAPP");
+    await ed.run("fdm.deploy");
+  });
+  await stopped(/^Reading ZAPP again/, () =>
+    ed.run("fdm.reconcile", { label: "", root }),
+  );
+  await stopped(/^Read-only SAP diagnostics/, async () => {
+    ed.answers.push("DEV 100", "ZAPP", "No local comparison");
+    await ed.run("fdm.diagnostics");
+  });
+});
+test("live: Preview Selected Files writes the chosen file and leaves the other out (mock)", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  ed.settings["fdm.keepCommonVersions"] = true;
+  fs.writeFileSync(webapp(root, "a.json"), "{}\n");
+  fs.writeFileSync(webapp(root, "b.json"), "{}\n");
+  await first(ed, root);
+  fs.writeFileSync(webapp(root, "a.json"), '{"a":1}\n');
+  fs.writeFileSync(webapp(root, "b.json"), '{"b":1}\n');
+  await ed.run("fdm.preview", { label: "", root });
+  ed.answers.push(["a.json"]);
+  await ed.run(
+    "fdm.previewSelected",
+    ed.rows().find((r) => /^Upload/.test(r.label)),
+  );
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  const row = ed.rows().find((r) => r.command === "fdm.deploy");
+  await ed.run(row.command, ...row.args);
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(history(ed)[0].result, "Verified");
+  a.ok(puts(sap).includes("PUT a.json"), sap.log.join());
+  a.ok(!puts(sap).includes("PUT b.json"));
+  a.match(sap.files.get("b.json").bytes.toString(), /^\{\}/);
 });

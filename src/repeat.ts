@@ -89,7 +89,7 @@ export function repeatQuestion(o: {
     title: "Deploy to " + o.system + "?",
     detail: [
       [
-        o.bsp + (o.folder ? "/" + o.folder : ""),
+        o.bsp + (o.folder ? "/" + o.folder.replace(/\/$/, "") : ""),
         o.pkg,
         o.request,
         SOURCES[o.source].short,

@@ -439,7 +439,7 @@ async function showRows(c: Ctx, views: View[]) {
       label: h.target.bsp,
       description:
         (h.mode === RESTORE ? "Restore · " : "") +
-        h.result +
+        (h.unsent ? "Stopped before the upload" : h.result) +
         (h.settled ? " · resolved" : "") +
         " · " +
         (h.result === "Verified" ? "" : h.completed.length + " of ") +

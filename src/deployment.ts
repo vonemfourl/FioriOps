@@ -400,6 +400,18 @@ export function replace(c: Ctx, p: Preview | undefined) {
   c.planned = undefined;
   c.ui.heading(undefined);
 }
+/** Reads with a Cancel, which counts even when the last answer came first. */
+const reading = <T>(
+  c: Ctx,
+  title: string,
+  read: (stop: () => boolean) => Promise<T>,
+) =>
+  c.ui.progress({ title, cancellable: true }, async (_, token) => {
+    const found = await read(() => token.isCancellationRequested);
+    if (token.isCancellationRequested) throw new Cancelled();
+    return found;
+  });
+
 export const dropPreview = (c: Ctx) => replace(c, undefined);
 async function chooseLiveBsp(
   c: Ctx,
@@ -466,11 +478,12 @@ async function chooseLiveBsp(
     .toUpperCase();
   bspName(name);
   const advertised = (await s.get(discovery)).includes(FILESTORE_TERM);
-  const listing = await ui.progress(
-    { title: "Looking for " + name + " on " + sys, cancellable: true },
-    (_, token) =>
-      list(s, name, advertised, () => token.isCancellationRequested),
+  const listing = await reading(
+    c,
+    "Looking for " + name + " on " + sys,
+    (stop) => list(s, name, advertised, stop),
   );
+
   ensure(
     kind !== EXISTING_BSP || listing,
     "BSP application " +
@@ -1250,6 +1263,12 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     ui.notify(
       "warn",
       blockedText(p, Object.keys(y.approved), bsp) + unbundledNote(p),
+      { label: "Show Changes", command: "fdm2.focus" },
+      {
+        label: "Deploy All Files (Full)…",
+        command: "fdm.full",
+        arg: { label: "", root },
+      },
     );
     return;
   }
@@ -1330,7 +1349,8 @@ function needsReview(x: Pick<Displayed, "checks" | "base" | "p">) {
     (c) =>
       ["connection", "build", "concurrency"].includes(c.id) &&
       c.status !== "Pass" &&
-      // Files that are overwritten knowingly are named in the question.
+      // Files that are overwritten knowingly are named in the question. With
+      // a base the run never compares directly with SAP (planBaseline()).
       !(c.id === "concurrency" && x.base && !x.p.conflicts.length),
   );
   return c && c.label + ": " + c.explanation;
@@ -2396,10 +2416,10 @@ async function previewEnd(x: PreviewIn, because?: string) {
 async function adopt(x: AdoptIn) {
   const { ui, state } = x.c;
   const { root, fresh, repo, p, bsp, summary, bundle, k, source } = x;
-  const now = await ui.progress(
-    { title: "Reading " + bsp + " again", cancellable: true },
-    (_, token) => repo.inventory(() => token.isCancellationRequested),
+  const now = await reading(x.c, "Reading " + bsp + " again", (stop) =>
+    repo.inventory(stop),
   );
+
   if (fresh || !matches(now, p.next)) {
     ui.notify(
       "warn",
@@ -3115,6 +3135,8 @@ function unfinishedRows(x: StoppedIn, j: Entry) {
 /** A run that failed: the rows and the message lead on from there. */
 function broken(x: StoppedIn, j: Entry, e: unknown) {
   const { root } = x;
+  // Only what follows a verified run failed: nothing is left to continue.
+  if (j.result === "Verified") return e;
   if (j.unsent) {
     const again = { command: "fdm.preview", arg: { label: "", root } };
     replace(x.c, undefined);

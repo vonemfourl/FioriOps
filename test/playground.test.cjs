@@ -193,6 +193,8 @@ test("the whole tutorial, offline: deploy, edit, conflict, merge, look back", as
   a.deepEqual(ed.asked, []);
   a.ok(ed.progress.includes("Simulation · sample build"));
   const rows = JSON.stringify(ed.rows());
+  // The demo has no system to choose.
+  a.doesNotMatch(rows, /Preview on SAP/);
   a.match(rows, /Main\.controller\.js/);
   await deployAll(x);
   a.equal(last(x).result, "Verified");

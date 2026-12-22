@@ -43,6 +43,7 @@ async function setup(t, o = {}) {
   };
   return x;
 }
+const app0 = (x) => x.ed.rows("fdm0")[0].description;
 const names = (g) => (g?.children ?? []).map((r) => r.label);
 
 test("selected files: only they and the rebuilt preload are written; the rest stays a local change", async (t) => {
@@ -57,6 +58,10 @@ test("selected files: only they and the rebuilt preload are written; the rest st
     "generated · rebuilt from your selection",
   );
   const rest = x.ed.rows().find((r) => /^Not selected \(2\)/.test(r.label));
+  // Applications, the view and the log count the same two files.
+  a.match(app0(x), /^2 files to deploy/);
+  a.equal(x.button().label, "Deploy 2 files to Simulation");
+  a.ok(x.ed.log.some((l) => l.includes("2 changed files not selected")));
   a.deepEqual(names(rest), [B, NEW]);
   a.ok(!names(x.ed.rows().find((r) => /^Unchanged/.test(r.label))).includes(B));
   // The row of the earlier preview is void.
@@ -76,6 +81,8 @@ test("selected files: only they and the rebuilt preload are written; the rest st
   a.equal(x.base().index[A], digest(Buffer.from(js("A_NEW"))));
   a.ok(!(NEW in x.base().index));
   a.match(x.ed.rows()[0].description, / · 2 local changes not deployed$/);
+  // As the next preview: the two left out and the preload built with them.
+  a.match(app0(x), /^3 files to deploy/);
   a.equal(fs.readFileSync(x.at(B), "utf8"), js("B_NEW"), "nothing local moved");
   // The rest is an ordinary deployment.
   await x.preview();

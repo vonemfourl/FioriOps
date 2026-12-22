@@ -183,6 +183,27 @@ test("an unfinished run is offered to continue; nothing is planned", async (t) =
   a.ok(x.said(/^ZAPP has an unfinished deployment\. Continue it or preview/));
   a.equal(x.runs(), 2);
 });
+test("the question names the application's folder in the BSP and what it overwrites", () => {
+  const o = {
+    system: "DEV 001",
+    bsp: "ZAPP",
+    pkg: "ZPKG",
+    source: "webapp",
+    upload: ["a.js"],
+    preload: "Component-preload.js",
+    bytes: 10,
+    index: "off",
+    folder: "WebContent/",
+  };
+  a.match(repeatQuestion(o).detail, /^ZAPP\/WebContent · ZPKG/);
+  const over = ["a.js", "b.js", "c.js", "d.js", "e.js", "f.js"];
+  const { detail } = repeatQuestion({ ...o, over });
+  a.match(
+    detail,
+    /\nOverwrites 6 files changed on SAP: a\.js, .*e\.js and 1 more\n/,
+  );
+  a.doesNotMatch(detail, /0 conflicts/);
+});
 test("a wizard that was dismissed does not redirect the repeat", async (t) => {
   const x = await changed(t);
   // Another BSP is chosen and planned, but its deployment never confirmed.
