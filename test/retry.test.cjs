@@ -49,6 +49,9 @@ test("resolvePin: every refusal, in order", () => {
   a.match(p.refused, /is the one to continue/);
   a.equal(p.later, open);
   a.match(pin([done, za], "2").refused, /already completed/);
+  const settled = { ...za, settled: "2026-01-02T04:00:00.000Z" };
+  a.match(pin([settled], "1").refused, /resolved with Use SAP Version/);
+  a.deepEqual(r.openRuns([settled], "/w/app", "/real/app"), []);
   a.deepEqual(pin([entry("2", "ZB", "Verified"), za], "1"), {
     entry: za,
     profile: undefined,

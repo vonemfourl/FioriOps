@@ -32,8 +32,10 @@ async function setup(t, pkg = "$TMP") {
   await ed.ctx.globalState.update("connections", [srv.profile]);
   await ed.ctx.globalState.update("active", srv.profile.id);
   await ed.ctx.secrets.store(srv.profile.id, "secret");
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;
+  ed.edits = api.edits;
   return { ed, root, ...srv };
 }
 
@@ -558,4 +560,75 @@ test("live transport: a pinned retry whose request was released asks for a reque
     ["Transport request for ZAPP in ZDEMO"],
   );
   a.ok(!seen.some((x) => x.startsWith("PUT")));
+});
+
+// Spec 026.
+const app = (ed) => ed.rows("fdm0")[0].description;
+
+test("live: a save after a cancelled deployment sends nothing and shows the incomplete deployment", async (t) => {
+  const { ed, root, seen } = await setup(t);
+  const file = webapp(root, "Component.js");
+  await first(ed, root);
+  const original = fs.readFileSync(file);
+  fs.appendFileSync(file, "\n// edited\n");
+  ed.cancel.after = 2;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  ed.cancel.after = undefined;
+  seen.length = 0;
+  fs.writeFileSync(file, original);
+  ed.touch("change", file);
+  await new Promise((r) => setTimeout(r, 450));
+  await ed.edits();
+  a.deepEqual(seen, [], "a save sends nothing to SAP");
+  a.equal(
+    app(ed),
+    "Deployment incomplete · 1 of 2 files uploaded · ZAPP on DEV 100",
+  );
+});
+
+test("live: choices survive a plan that fails, for example by a timeout", async (t) => {
+  const { ed, root, sap, profile } = await setup(t);
+  const st = ed.ctx.workspaceState;
+  await first(ed, root);
+  // The last choice is Simulation; the next run switches back to SAP.
+  ed.answers.push(0, "Simulation", 0, "$TMP", "New BSP", "ZSIM", "Sim app");
+  await ed.run("fdm.preview");
+  a.equal(st.get("sel" + root).profile, "");
+  const read = sap.read;
+  let down = false;
+  sap.read = async function (u) {
+    return down && u.includes("/content")
+      ? { status: 500, headers: {}, body: Buffer.alloc(0) }
+      : read.call(this, u);
+  };
+  ed.answers.push(0, "DEV 100", 0, "Existing BSP application", "ZAPP");
+  // SAP stops answering once every choice is made.
+  ed.answers.push(() => ((down = true), "Full"));
+  await ed.run("fdm.deploy");
+  sap.read = read;
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  const sel = st.get("sel" + root);
+  a.equal(ed.messages.at(-1).level, "error", "the plan failed");
+  a.deepEqual([sel.profile, sel.bsp], [profile.id, "ZAPP"], "not asked again");
+  a.equal(app(ed), "up to date · ZAPP on DEV 100", "deployed from here before");
+});
+
+test("live: the first choices survive a dismissed mode question", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  const st = ed.ctx.workspaceState;
+  await first(ed, root);
+  await st.update("sel" + root, undefined);
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "Existing BSP application",
+    "ZAPP",
+    undefined, // the mode
+  );
+  sap.log.length = 0;
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.equal(st.get("sel" + root).bsp, "ZAPP");
+  a.deepEqual(sap.log, []);
 });

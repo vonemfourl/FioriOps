@@ -46,6 +46,15 @@ FioriOps never releases a transport request. After the first deployment, check i
 
 ### Review the changes
 
+Each application in **Applications** shows one status, the first of these that applies:
+
+- **Deployment incomplete · 1 of 3 files uploaded**: a deployment was cancelled or interrupted. Continue it, or preview again.
+- **local files changed · preview to build and compare**, **local files unreadable**, **not compared with SAP yet** or **connection removed**: preview to know more. After VS Code is reloaded every application needs a new preview.
+- **2 conflicts to review**: files changed on SAP since your last deployment.
+- **1 local file changed · not checked with SAP**: edited here since the last deployment.
+- **3 files to deploy**: what the last preview found.
+- **up to date**: compared or deployed in this session, with no local change since.
+
 **Changes to Deploy** groups the files of the last preview:
 
 | Group         | Meaning                                                                                                 |
@@ -156,7 +165,7 @@ Files that were already uploaded stay on SAP. Because `Component-preload.js` is 
 
 To finish, choose **Continue Deployment** or run **Retry Interrupted Deployment**. FioriOps reads SAP again, asks you to confirm, and uploads the remaining files. If you had confirmed to overwrite files that changed on SAP, it continues with them, unless one was changed on SAP again: that file is then a conflict.
 
-Each **Continue Deployment** button continues the run it belongs to. If a later deployment of the same application and target finished or replaced that run, the button says so and sends nothing. **Retry Interrupted Deployment** asks which run to continue when there is more than one. While a deployment is unfinished, a preview or deployment plan of its target starts with its **Continue Deployment** row.
+Each **Continue Deployment** button continues the run it belongs to. If a later deployment of the same application and target finished or replaced that run, the button says so and sends nothing. **Retry Interrupted Deployment** asks which run to continue when there is more than one. While a deployment is unfinished, a preview or deployment plan of its target starts with its **Continue Deployment** row. **Use SAP Version as Baseline** also ends it, when SAP holds the same files as your project.
 
 If no deployment to this application has finished before, continuing overwrites every file that differs on SAP. Review the files under **Upload** first.
 

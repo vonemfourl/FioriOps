@@ -665,7 +665,9 @@ test("build files: an edit keeps the preview's rows, marked out of date", async 
   const c = {
     ui: { changes: (r) => shown.push(r), file: (f) => f },
     state: ed.ctx.workspaceState,
-    counts: new Map(),
+    status: new Map(),
+    profiles: () => [],
+    canonical: async (r) => r,
     preview: {
       root,
       source: "dist",
@@ -674,7 +676,7 @@ test("build files: an edit keeps the preview's rows, marked out of date", async 
       files: new Map(),
       conflicts: [],
     },
-    planned: { root, rows, count: 2 },
+    planned: { root, rows },
   };
   a.equal(await localEdit(c, root, () => true), true);
   a.deepEqual(
@@ -1046,8 +1048,10 @@ async function empty(bsps, second = false) {
   );
   for (const bsp of bsps)
     await st.update("remote" + key({ system: "SIM", client: "000", bsp }), {});
+  ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;
+  ed.edits = api.edits;
   return { ed, ws, root, st };
 }
 /** A Full to `bsp` cancelled after its first file; its notification. */
@@ -1198,7 +1202,7 @@ test("a preview of a target with an unfinished deployment keeps Continue Deploym
   a.equal(first.label, "Continue Deployment");
   a.equal(
     first.description,
-    "last deployment cancelled · continues with your current files",
+    "Deployment incomplete · 1 of 3 files uploaded · ZA on simulation",
   );
   a.equal(first.args[0].journal, st.get("history")[0].id);
   a.equal(second.label, "Deploy 2 files to Simulation");
@@ -1211,4 +1215,250 @@ test("a journal without root is a palette Retry", async () => {
   ed.answers.push(0, undefined);
   await ed.run("fdm.retry", { label: "", journal: st.get("history")[0].id });
   a.deepEqual(titles(ed), ["Choose the application", SIM_CONFIRM]);
+});
+
+// Spec 026: Applications and Changes to Deploy tell the same status.
+const AT = " · ZREVIEW on simulation";
+const app = (ed, i = 0) => ed.rows("fdm0")[i];
+const component = (root) => path.join(root, "webapp", "Component.js");
+/** A verified Full to ZREVIEW. */
+async function verified(ed, root) {
+  ed.answers.push("Simulation", 0, "$TMP", BSP, "Full", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.equal(app(ed).description, "up to date" + AT);
+  a.equal(app(ed).icon, "pass");
+}
+async function cancelFull(ed, root) {
+  ed.cancel.after = 2;
+  ed.answers.push("Simulation", 0, "$TMP", BSP, "Full", "Continue");
+  await ed.run("fdm.deploy", { label: "", root });
+  ed.cancel.after = undefined;
+}
+async function edit(ed, api, file, text) {
+  if (text === undefined) fs.appendFileSync(file, "\n// edited\n");
+  else fs.writeFileSync(file, text);
+  ed.touch("change", file);
+  await settled(api);
+}
+const all = (ed) =>
+  JSON.stringify([ed.rows(), ed.rows("fdm0")].flat()).toLowerCase();
+
+test("status: a cancelled partial upload stays incomplete after the edit is undone", async () => {
+  const { ed, root, st, api } = await setup();
+  await verified(ed, root);
+  const file = component(root),
+    original = fs.readFileSync(file);
+  await edit(ed, api, file);
+  ed.cancel.after = 2;
+  ed.answers.push("Simulation", "Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  ed.cancel.after = undefined;
+  const text = "Deployment incomplete · 1 of 2 files uploaded" + AT;
+  a.equal(app(ed).description, text);
+  a.equal(ed.rows()[0].description, text, "both views say the same");
+  await edit(ed, api, file, original);
+  a.equal(app(ed).description, text);
+  a.equal(app(ed).icon, "circle-slash");
+  const [first, second] = ed.rows();
+  a.equal(first.label, "Continue Deployment");
+  a.equal(first.description, text);
+  a.equal(first.args[0].journal, st.get("history")[0].id);
+  a.equal(second.label, "Preview Deployment");
+  a.equal(second.command, "fdm.preview");
+  a.doesNotMatch(all(ed), /no local changes|up to date/);
+});
+
+test("status: a target switch dismissed at the mode question keeps the previous target", async () => {
+  const { ed, root, st } = await setup();
+  await st.update("catalog", [
+    ...st.get("catalog"),
+    { label: "ZB", description: "ZB", pkg: "$TMP" },
+  ]);
+  await verified(ed, root);
+  ed.answers.push(0, "Simulation", 0, "$TMP", "ZB", undefined);
+  await ed.run("fdm.deploy");
+  a.equal(ed.answers.length, 0);
+  a.equal(app(ed).description, "up to date" + AT);
+  a.equal(st.get("sel" + root).bsp, BSP);
+  a.doesNotMatch(all(ed), /zb/);
+  // The row button follows the target shown.
+  fs.appendFileSync(component(root), "\n// edited\n");
+  ed.answers.push("Simulation", undefined);
+  await ed.run("fdm.incremental", { label: "", root });
+  a.match(ed.messages.at(-1).detail, /ZREVIEW on simulation/);
+});
+
+test("status: a target switch dismissed at the confirmation shows the new target's own plan", async () => {
+  const { ed, root, st } = await setup();
+  await st.update("catalog", [
+    ...st.get("catalog"),
+    { label: "ZB", description: "ZB", pkg: "$TMP" },
+  ]);
+  await verified(ed, root);
+  ed.answers.push(0, "Simulation", 0, "$TMP", "ZB", "Full", undefined);
+  await ed.run("fdm.deploy");
+  a.equal(ed.answers.length, 0);
+  a.match(app(ed).description, /^\d+ files? to deploy · ZB on simulation$/);
+  a.equal(st.get("sel" + root).bsp, "ZB");
+});
+
+test("status: after a reload an incomplete deployment stays and nothing is green", async (t) => {
+  const reload = async (root, st, ed) => {
+    const again = editor(path.dirname(root), ed.ctx.globalState);
+    again.ctx.workspaceState = new Memento(st.data);
+    again.ctx.extensionMode = again.vscode.ExtensionMode.Test;
+    const { api } = load(again);
+    await api.refresh;
+    return { again, api };
+  };
+  await t.test("cancelled", async () => {
+    const { ed, root, st } = await setup();
+    await cancelFull(ed, root);
+    const { again, api } = await reload(root, st, ed);
+    const text = "Deployment incomplete · 1 of 3 files uploaded" + AT;
+    a.equal(app(again).description, text);
+    again.touch("change", component(root));
+    await settled(api);
+    a.equal(again.rows()[0].label, "Continue Deployment");
+    a.equal(again.rows()[0].description, text);
+    a.equal(again.rows()[0].args[0].journal, st.get("history")[0].id);
+    a.doesNotMatch(all(again), /no local changes|up to date/);
+  });
+  await t.test("verified", async () => {
+    const { ed, root, st } = await setup();
+    await verified(ed, root);
+    const { again } = await reload(root, st, ed);
+    a.equal(app(again).description, "not compared with SAP yet" + AT);
+  });
+});
+
+test("status: an edit in one application while another's preview is on screen updates its row", async () => {
+  const { ed, ws, root, st } = await empty([BSP, "ZB"], true);
+  const second = path.join(ws, "second");
+  const i = ed.rows("fdm0").findIndex((r) => r.root === second);
+  const { edits } = ed;
+  a.ok(i >= 0 && edits);
+  for (const [r, bsp] of [
+    [root, BSP],
+    [second, "ZB"],
+  ]) {
+    ed.answers.push("Simulation", 0, "$TMP", bsp, "Continue");
+    await ed.run("fdm.full", { label: "", root: r });
+    a.equal(st.get("history")[0].result, "Verified");
+  }
+  ed.answers.push("Simulation");
+  await ed.run("fdm.preview", { label: "", root });
+  const before = JSON.stringify(ed.rows());
+  await edit(ed, { edits }, component(second));
+  a.equal(
+    app(ed, i).description,
+    "1 local file changed · not checked with SAP · ZB on simulation",
+  );
+  a.equal(JSON.stringify(ed.rows()), before, "the preview stays");
+});
+
+test("status: Use SAP Version as Baseline resolves a cancelled deployment", async () => {
+  const { ed, root, st } = await setup();
+  await cancelFull(ed, root);
+  const old = ed.rows()[0];
+  const { files, build } = await prepare(root, "webapp");
+  a.ok(build !== undefined);
+  const remote = {};
+  for (const [n, b] of files) remote[n] = digest(b);
+  await st.update(remoteKey, remote);
+  ed.answers.push("Simulation", "Continue");
+  await ed.run("fdm.reconcile", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.ok(st.get("history")[0].settled);
+  a.equal(app(ed).description, "up to date" + AT);
+  a.match(ed.rows("fdm3")[0].description, /^Cancelled · resolved · /);
+  a.ok(!ed.rows().some((r) => r.command === "fdm.retry"));
+  ed.asked.length = 0;
+  await ed.run(old.command, ...old.args);
+  a.equal(
+    lastText(ed),
+    "This deployment was resolved with Use SAP Version as Baseline." + NOTHING,
+  );
+  a.deepEqual(titles(ed), []);
+});
+
+test(
+  "status: an unreadable webapp needs a comparison",
+  { skip: process.platform === "win32" },
+  async () => {
+    const { ed, root, api } = await setup();
+    await verified(ed, root);
+    const link = path.join(root, "webapp", "link.js");
+    fs.symlinkSync(path.resolve("package.json"), link);
+    ed.touch("create", link);
+    await settled(api);
+    a.equal(
+      app(ed).description,
+      "local files unreadable · preview to see why" + AT,
+    );
+    a.equal(ed.rows()[0].command, "fdm.preview");
+    a.doesNotMatch(all(ed), /no local changes|up to date/);
+  },
+);
+
+test("status: an edit then a preview shows the files to deploy; a deployment shows up to date", async () => {
+  const { ed, root, api } = await setup();
+  await verified(ed, root);
+  const original = fs.readFileSync(component(root));
+  await edit(ed, api, component(root));
+  a.equal(
+    app(ed).description,
+    "1 local file changed · not checked with SAP" + AT,
+  );
+  ed.answers.push("Simulation");
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(app(ed).description, "2 files to deploy" + AT);
+  // Undone after the preview: its number no longer holds.
+  await edit(ed, api, component(root), original);
+  a.equal(
+    app(ed).description,
+    "local files changed · preview to compare with SAP" + AT,
+  );
+  await edit(ed, api, component(root));
+  a.equal(app(ed).description, "2 files to deploy" + AT, "as previewed again");
+  ed.answers.push("Continue");
+  await ed.run(deployRow(ed).command, ...deployRow(ed).args);
+  a.equal(app(ed).description, "up to date" + AT);
+});
+
+test("status: a build-files edit after a verified deployment needs a comparison, also after undo", async () => {
+  const { ed, root, api } = await setup();
+  ed.answers.push(
+    "Simulation",
+    "Build files (output of ui5 build)",
+    "$TMP",
+    BSP,
+    "Full",
+    "Continue",
+  );
+  await ed.run("fdm.deploy", { label: "", root });
+  a.equal(app(ed).description, "up to date" + AT);
+  const original = fs.readFileSync(component(root)),
+    text = "local files changed · preview to build and compare" + AT;
+  await edit(ed, api, component(root));
+  a.equal(app(ed).description, text);
+  a.equal(ed.rows()[0].command, "fdm.preview");
+  await edit(ed, api, component(root), original);
+  a.equal(app(ed).description, text);
+});
+
+test("status: another unfinished target is named beside the current one", async () => {
+  const { ed, root, st } = await empty(["ZA", "ZB"]);
+  await cancelled(ed, "ZA");
+  ed.answers.push(0, "Simulation", 0, "$TMP", "ZB", "Continue");
+  await ed.run("fdm.full");
+  a.equal(st.get("history")[0].result, "Verified");
+  a.equal(
+    app(ed).description,
+    "up to date · ZB on simulation · 1 other deployment incomplete",
+  );
+  a.match(app(ed).tooltip, /\nAlso incomplete: ZA on simulation · Cancelled/);
+  a.equal(app(ed).journal, st.get("history")[1].id);
+  a.equal(app(ed).root, root);
 });

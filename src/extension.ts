@@ -10,7 +10,6 @@ import { Review } from "./core";
 import {
   Ctx,
   Handoff,
-  Selection,
   history as entries,
   run as deployRun,
 } from "./deployment";
@@ -18,6 +17,7 @@ import { Ui, cancel } from "./ui";
 import { diff, keepLocal, openLocal, pull } from "./rowcommands";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
+import { appStatus } from "./status";
 import { localEdit } from "./local";
 import {
   choose,
@@ -267,69 +267,34 @@ function watchEdits(
 }
 /** The Applications, Connections and History views. */
 async function showRows(c: Ctx, views: View[]) {
-  const { state, g, counts, conflicted } = c;
+  const { g } = c;
   const profiles = c.profiles,
     history = () => entries(c);
-  const systemName = (sel?: Selection) =>
-    !sel
-      ? ""
-      : sel.profile
-        ? (() => {
-            const p = profiles().find((x) => x.id === sel.profile);
-            return p ? p.name + " " + p.client : "removed connection";
-          })()
-        : "simulation";
   const apps = await projects();
+  const status = await Promise.all(apps.map((a) => appStatus(c, a)));
   views[0].set(
-    apps.map((a) => {
+    apps.map((a, i) => {
       const h = history().find((x) => x.root === a);
-      const sel = state.get<Selection>("sel" + a);
-      const pending = counts.get(a);
-      const where = sel ? sel.bsp + " on " + systemName(sel) : "";
-      const status =
-        h && h.result === "Cancelled" && pending !== 0
-          ? "Cancelled · " +
-            h.completed.length +
-            " of " +
-            plural(h.planned.length, "file") +
-            " uploaded · Retry to continue"
-          : h && h.result !== "Verified" && pending !== 0
-            ? "last deployment " + h.result.toLowerCase() + " · Retry"
-            : pending === undefined
-              ? sel
-                ? where
-                : "not previewed yet · click to preview"
-              : pending === 0
-                ? "up to date · " + where
-                : conflicted.has(a)
-                  ? plural(pending, "file") + " to review · " + where
-                  : plural(pending, "file") + " to deploy · " + where;
+      const { description, icon, journal, also } = status[i];
       return {
         label: appName(a),
-        description: status,
-        tooltip:
-          a +
-          (h
-            ? "\nLast deployment: " +
-              h.target.bsp +
-              " · " +
-              h.result +
-              " · " +
-              when(h.start)
-            : "") +
-          (sel ? "\nDeploys: " + SOURCES[sel.source ?? "webapp"].label : "") +
-          "\nClick to preview. Use the buttons to preview or deploy.",
-        icon:
-          h && h.result === "Cancelled" && pending !== 0
-            ? "circle-slash"
-            : h && h.result !== "Verified" && pending !== 0
-              ? "warning"
-              : pending === 0
-                ? "pass"
-                : "package",
+        description,
+        tooltip: [
+          a,
+          ...(h
+            ? [
+                "Last deployment: " +
+                  [h.target.bsp, h.result, when(h.start)].join(" · "),
+              ]
+            : []),
+          ...also,
+          "Click to preview. Use the buttons to preview or deploy.",
+        ].join("\n"),
+        icon,
         command: "fdm.preview",
         context: "app",
         root: a,
+        journal,
       };
     }),
   );
@@ -352,6 +317,7 @@ async function showRows(c: Ctx, views: View[]) {
       label: h.target.bsp,
       description:
         h.result +
+        (h.settled ? " · resolved" : "") +
         " · " +
         (h.result === "Cancelled" ? h.completed.length + " of " : "") +
         plural(
@@ -521,9 +487,6 @@ export function activate(ctx: v.ExtensionContext) {
   // Every refresh, the first included, comes after the cleanup.
   const cleaned = dropOldHandoffs(g);
   const { docs, refOf } = comparisons(ctx, cache);
-  const counts = new Map<string, number>();
-  // Applications whose last plan has conflicts.
-  const conflicted = new Set<string>();
   // The editor for the headless flows.
   const ui = editorUi({
     ctx,
@@ -546,8 +509,7 @@ export function activate(ctx: v.ExtensionContext) {
     cache,
     reviews,
     built: new Map(),
-    counts,
-    conflicted,
+    status: new Map(),
     told,
     apps: new Map(),
   };

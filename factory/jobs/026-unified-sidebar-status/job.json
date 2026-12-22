@@ -1,0 +1,1 @@
+{"id":"026-unified-sidebar-status","spec":"specs/026-unified-sidebar-status/spec.md","stage":"review","round":1,"risk":"medium","surfaces":["code","ui"],"reviewers":["code","ux"],"branch":"0.3.7","base":"0.3.7"}

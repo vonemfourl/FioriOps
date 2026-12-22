@@ -9,8 +9,8 @@ export const NOT_OPEN =
   "This deployment belongs to a folder that is not open in this workspace. Nothing was sent.";
 export const sameApp = (e: Entry, root: string, canon: string) =>
   e.canon !== undefined ? e.canon === canon : e.root === root;
-/** The run of this entry is not resolved yet. */
-export const isOpen = (e: Entry) => e.result !== "Verified";
+/** Neither verified nor resolved with Use SAP Version as Baseline. */
+export const isOpen = (e: Entry) => e.result !== "Verified" && !e.settled;
 /** The newest entry of an application and target. */
 export const newestFor = (
   entries: readonly Entry[],
@@ -74,6 +74,11 @@ export function resolvePin(
     return {
       refused:
         "This deployment belongs to another application. Nothing was sent.",
+    };
+  if (e.settled)
+    return {
+      refused:
+        "This deployment was resolved with Use SAP Version as Baseline. Nothing was sent.",
     };
   const n = newestFor(entries, root, canon, e.target)!;
   if (n.id !== e.id)

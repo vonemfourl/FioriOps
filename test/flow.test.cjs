@@ -262,14 +262,17 @@ test("planSummary and planLog name every part of the plan", () => {
 test("cancelRows: Continue first, uploaded and remaining files grouped", () => {
   const rows = f.cancelRows(
     "/r",
-    "ZAPP on DEV",
+    "Deployment incomplete · 1 of 3 files uploaded · ZAPP on DEV",
     ["a.js"],
     ["b.js", "c.js"],
     true,
     "j1",
   );
   a.equal(rows[0].label, "Continue Deployment");
-  a.equal(rows[0].description, "2 files not uploaded yet · ZAPP on DEV");
+  a.equal(
+    rows[0].description,
+    "Deployment incomplete · 1 of 3 files uploaded · ZAPP on DEV",
+  );
   a.deepEqual(rows[0].args, [{ label: "", root: "/r", journal: "j1" }]);
   a.equal(rows[1].label, "Uploaded (1)");
   a.equal(rows[1].children[0].description, "stays on SAP");
@@ -283,7 +286,7 @@ test("cancelRows: Continue first, uploaded and remaining files grouped", () => {
   );
 });
 
-test("continueRow and resumeRow: a retry pinned to its run", () => {
+test("continueRow: a retry pinned to its run", () => {
   a.deepEqual(f.continueRow("/r", "j1", "why"), {
     label: "Continue Deployment",
     description: "why",
@@ -291,12 +294,6 @@ test("continueRow and resumeRow: a retry pinned to its run", () => {
     command: "fdm.retry",
     args: [{ label: "", root: "/r", journal: "j1" }],
   });
-  const r = f.resumeRow("/r", { id: "j2", result: "Cancelled" });
-  a.equal(
-    r.description,
-    "last deployment cancelled · continues with your current files",
-  );
-  a.equal(r.args[0].journal, "j2");
 });
 
 test("small helpers", () => {

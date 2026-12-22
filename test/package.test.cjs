@@ -226,10 +226,21 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
     ["build", ["isText", "snapshot"]],
     ["core", ["Base", "key"]],
     ["deployment", ["Ctx", "Selection", "history"]],
+    ["flow", ["localChanges", "localRows", "preloadName", "sameFiles"]],
+    ["retry", ["sameApp"]],
     [
-      "flow",
-      ["localChanges", "localRows", "preloadName", "resumeRow", "sameFiles"],
+      "status",
+      [
+        "asTarget",
+        "committed",
+        "openRun",
+        "previewRow",
+        "setLocal",
+        "statusKey",
+        "statusOf",
+        "type Local",
+        "withOpen",
+      ],
     ],
-    ["retry", ["isOpen"]],
   ]);
 });

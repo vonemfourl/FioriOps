@@ -5,6 +5,7 @@ const test = require("node:test"),
   fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
+const { randomUUID } = require("node:crypto");
 const { editor, load, Uri } = require("./vscode-fake.cjs");
 const { serve } = require("./fake-sap.cjs");
 const { trace, golden } = require("./trace.cjs");
@@ -111,10 +112,11 @@ test("deleting or editing a connection removes its active mark, packages and req
 /** An editor with the loopback connection and ZAPP deployed from root. */
 async function deployed(t) {
   const { ws, root } = workspace(t);
-  const srv = await serve(t);
+  const password = randomUUID();
+  const srv = await serve(t, undefined, { password });
   const ed = editor(ws);
   await ed.ctx.globalState.update("connections", [srv.profile]);
-  await ed.ctx.secrets.store(srv.profile.id, "pw");
+  await ed.ctx.secrets.store(srv.profile.id, password);
   ed.ctx.extensionMode = ed.vscode.ExtensionMode.Test; // for api.edits
   const { api } = load(ed);
   await api.refresh;
@@ -617,4 +619,88 @@ test("Changed locally: Compare with SAP reads that one file from SAP, without a 
     seen.every((x) => !/Component-preload|manifest/.test(x)),
     "only the compared file is read: " + seen.join(", "),
   );
+});
+
+// The sequence of an upgrade: 0.3.4 deployed to the root of the BSP, the app
+// was then moved to WebContent/ in SE80, and work goes on from here.
+test("upgrade: root baseline, app moved to WebContent/, deploy, teammate's change pulled, deploy", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  const status = () => ed.rows("fdm0")[0].description;
+  asProject(sap, "WebContent");
+  sap.log.length = 0;
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.deepEqual(sap.log, [
+    "PUT WebContent/Component.js",
+    "PUT WebContent/Component-preload.js",
+  ]);
+  a.equal(status(), "up to date · ZAPP on DEV 100");
+
+  // A teammate changes one file there, this project another.
+  sap.files.set("WebContent/Component.js", {
+    ...sap.files.get("WebContent/Component.js"),
+    bytes: Buffer.from("// theirs\r\n"),
+    etag: "20261218000041",
+  });
+  const manifest = JSON.parse(fs.readFileSync(web("manifest.json"), "utf8"));
+  manifest["sap.app"].title = "Mine";
+  fs.writeFileSync(web("manifest.json"), JSON.stringify(manifest, null, 2));
+  await ed.run("fdm.preview", { label: "", root });
+  a.match(status(), /^1 conflict to review · ZAPP on DEV 100$/);
+  const row = ed
+    .rows()
+    .flatMap((r) => r.children ?? [])
+    .find((r) => r.label === "Component.js");
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", row);
+  a.equal(fs.readFileSync(web("Component.js"), "utf8"), "// theirs\r\n");
+  a.match(status(), /^2 files to deploy · ZAPP on DEV 100$/);
+  sap.log.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.incremental", { label: "", root });
+  a.deepEqual(sap.log, [
+    "PUT WebContent/manifest.json",
+    "PUT WebContent/Component-preload.js",
+  ]);
+  a.ok(!sap.files.has("manifest.json"), "nothing beside WebContent/");
+  a.equal(status(), "up to date · ZAPP on DEV 100");
+});
+
+test("a pull and Keep Local Version keep the unfinished deployment first", async (t) => {
+  const { root, ed, sap } = await deployed(t);
+  ed.cancel.after = 2;
+  ed.answers.push("Continue");
+  await ed.run("fdm.full", { label: "", root });
+  ed.cancel.after = undefined;
+  const { id, result } = ed.ctx.workspaceState.get("history")[0];
+  a.equal(result, "Cancelled");
+  for (const [n, body] of [
+    ["Component.js", "// theirs\r\n"],
+    ["manifest.json", '{"sap.app":{"id":"demo.app"}}\r\n'],
+  ])
+    sap.files.set(n, {
+      ...sap.files.get(n),
+      bytes: Buffer.from(body),
+      etag: "2026121800005" + n.length,
+    });
+  await ed.run("fdm.preview", { label: "", root });
+  const conflict = (n) =>
+    ed
+      .rows()
+      .flatMap((r) => r.children ?? [])
+      .find((r) => r.label === n);
+  const first = () => {
+    a.equal(ed.rows()[0].label, "Continue Deployment");
+    a.equal(ed.rows()[0].args[0].journal, id);
+    a.equal(ed.rows()[0].description, ed.rows("fdm0")[0].description);
+  };
+  first();
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", conflict("Component.js"));
+  first();
+  await ed.run("fdm.keepLocal", conflict("manifest.json"));
+  first();
 });

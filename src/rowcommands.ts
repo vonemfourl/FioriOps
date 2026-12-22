@@ -19,6 +19,7 @@ import {
 import { Ctx, forgetPreview, Preview } from "./deployment";
 import { APP_DIRS } from "./filestore";
 import { localTarget } from "./local";
+import { setEvidence, setLocal, withOpen } from "./status";
 import type { ByteReader } from "./filestore";
 import { confirm } from "./ui";
 
@@ -131,7 +132,7 @@ async function compareLocal(c: Ctx, r: Row) {
   const { ui } = c;
   const root = String(r.root),
     name = String(r.file);
-  const t = localTarget(c, root);
+  const t = localTarget(c, root, await c.canonical(root));
   if (!t || t.system === "SIM") {
     ui.notify(
       "info",
@@ -255,7 +256,7 @@ async function advance(
   );
 }
 /** Redraw Changes to Deploy in place from the updated preview without re-reading SAP. */
-function redraw(c: Ctx, pv: Preview, headline: string) {
+async function redraw(c: Ctx, pv: Preview, headline: string) {
   const p = pv.plan;
   p.bytes = p.upload.reduce((s, n) => s + (pv.files.get(n)?.length ?? 0), 0);
   const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
@@ -274,12 +275,16 @@ function redraw(c: Ctx, pv: Preview, headline: string) {
     review: "",
     open: (f) => c.ui.file(f),
   });
-  c.ui.changes(rows);
-  const count = p.upload.length + (p.full ? 0 : p.conflicts.length);
-  c.counts.set(pv.root, count);
-  if (p.conflicts.length && !p.full) c.conflicted.add(pv.root);
-  else c.conflicted.delete(pv.root);
-  c.planned = { root: pv.root, rows, count };
+  const canon = await c.canonical(pv.root);
+  c.ui.changes(withOpen(c, pv.root, canon, rows));
+  // SAP was not read again; other local edits stay marked as they are.
+  const local = c.status.get(pv.status)?.local;
+  setEvidence(c.status, pv.status, {
+    pending: p.upload.length,
+    conflicts: p.full ? 0 : p.conflicts.length,
+  });
+  if (local) setLocal(c.status, pv.status, local);
+  c.planned = { root: pv.root, rows };
 }
 /** Updates the in-memory preview after files were pulled from SAP. */
 function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
@@ -370,7 +375,7 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     c.cache.clear(pv.conn, pv.ts);
     applyPulled(pv, items, done.written);
     forgetPreview(c, await c.canonical(pv.root));
-    redraw(
+    await redraw(
       c,
       pv,
       "Pulled " + plural(n, "file") + " · preview to rebuild and deploy",
@@ -486,7 +491,7 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
   )
     pv.plan.upload.push(preload);
   forgetPreview(c, await c.canonical(pv.root));
-  redraw(
+  await redraw(
     c,
     pv,
     "Kept local version of " +

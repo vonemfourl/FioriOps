@@ -6,14 +6,19 @@ import { isText, snapshot } from "./build";
 import { Base, key } from "./core";
 import { Ctx, Selection, history } from "./deployment";
 import type { Row } from "./flow";
+import { localChanges, localRows, preloadName, sameFiles } from "./flow";
+import { sameApp } from "./retry";
 import {
-  localChanges,
-  localRows,
-  preloadName,
-  resumeRow,
-  sameFiles,
-} from "./flow";
-import { isOpen } from "./retry";
+  type Local,
+  asTarget,
+  committed,
+  openRun,
+  previewRow,
+  setLocal,
+  statusKey,
+  statusOf,
+  withOpen,
+} from "./status";
 
 /**
  * Shows the local changes of `root` in Changes to Deploy, unless another
@@ -22,28 +27,32 @@ import { isOpen } from "./retry";
  * way to one, so the edit is shown after it.
  */
 export async function localEdit(c: Ctx, root: string, still: () => boolean) {
-  const { ui, state, counts } = c;
-  const pv = c.preview;
-  if (pv && pv.root !== root) return true;
-  const last = history(c).find((h) => h.root === root);
+  const { ui, state } = c;
+  // Another application's preview stays on screen: only the status changes.
+  const other = Boolean(c.preview && c.preview.root !== root);
+  const pv = other ? undefined : c.preview;
+  const canon = await c.canonical(root);
+  const sel = state.get<Selection>("sel" + root);
+  const { target } = committed(sel, c.profiles());
+  const last = lastOf(c, root, canon);
   const saved = pv || last ? undefined : savedKey(c, root);
   const k = pv?.base ?? (last ? key(last.target, root) : saved?.k);
   // A preview without a deployment from here compared with SAP's files.
   const deployed = k ? state.get<Base>(k) : undefined;
   const base = deployed ?? (pv ? { index: pv.index, build: "" } : undefined);
-  const source =
-    pv?.source ??
-    last?.source ??
-    state.get<Selection>("sel" + root)?.source ??
-    "webapp";
+  const source = pv?.source ?? last?.source ?? sel?.source ?? "webapp";
   const preview = { command: "fdm.preview", args: [{ label: "", root }] };
+  const open = openRun(c, root, canon);
+  const sk = target && statusKey(canon, target, sel?.source ?? "webapp");
+  const facts = () => (sk ? c.status.get(sk) : undefined);
+  const note = (l: Local) => {
+    if (sk && still()) setLocal(c.status, sk, l);
+  };
   // A cancelled or interrupted run stays first: Retry continues it with
   // the current files.
-  const retry: Row[] =
-    !pv && last && isOpen(last) ? [resumeRow(root, last)] : [];
   const show = (rows: Row[]) => {
     if (!still()) return false;
-    ui.changes([...retry, ...rows]);
+    if (!other) ui.changes(withOpen(c, root, canon, rows));
     return true;
   };
   const changed = (description: string) =>
@@ -53,7 +62,8 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   const planned = c.planned?.root === root ? c.planned : undefined;
   // Build files exist only after a build: the plan stays, marked out of
   // date, and the preview builds again.
-  if (source === "dist")
+  if (source === "dist") {
+    note("dist");
     return pv && planned
       ? show([
           {
@@ -65,47 +75,59 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
           ...planned.rows.slice(1),
         ])
       : changed("preview to build and compare with SAP");
-  if (!base)
+  }
+  if (!base) {
+    note("unknown");
     return changed(
       last
         ? "preview to compare with SAP"
         : "no deployment from this workspace yet · preview to compare with SAP",
     );
+  }
   let files;
   try {
     files = (await snapshot(root)).files;
   } catch {
     // An unreadable or unsupported folder: the preview says why.
+    note("unreadable");
     return changed("preview to see what can be deployed");
   }
   // Back to what the preview showed: its rows and buttons stand again.
   if (pv && planned && sameFiles(files, pv.files, preloadName)) {
-    if (!show(planned.rows)) return false;
-    counts.set(root, planned.count);
-    return true;
+    note(0);
+    return show(planned.rows);
   }
   const changes = localChanges(files, base.index);
-  const n = changes.added.length + changes.modified.length;
-  if (
-    !show(
-      localRows({
-        root,
-        bsp: pv?.bsp ?? last?.target.bsp ?? saved?.bsp ?? "",
-        since: !deployed ? "preview" : saved ? "baseline" : "deployment",
-        changes,
-        stale: Boolean(pv),
-        conflicts: pv?.conflicts ?? [],
-        text: (m) => isText(m, pv?.files.get(m) ?? Buffer.alloc(0)),
-        open: (f) => ui.file(f),
-      }),
-    )
-  )
-    return false;
-  counts.set(
+  const n =
+    changes.added.length + changes.modified.length + changes.deleted.length;
+  // As last deployed, but not as last compared: that number is void.
+  note(n || !facts()?.evidence?.pending ? n : "unknown");
+  const rows = localRows({
     root,
-    n + (n || changes.deleted.length ? 1 : 0) + (pv?.conflicts.length ?? 0),
+    bsp: pv?.bsp ?? last?.target.bsp ?? saved?.bsp ?? "",
+    since: !deployed ? "preview" : saved ? "baseline" : "deployment",
+    changes,
+    stale: Boolean(pv),
+    conflicts: pv?.conflicts ?? [],
+    checked: !open && statusOf({ target, facts: facts() }).kind === "current",
+    incomplete: Boolean(open),
+    text: (m) => isText(m, pv?.files.get(m) ?? Buffer.alloc(0)),
+    open: (f) => ui.file(f),
+  });
+  return show(open && !n ? [previewRow(root), ...rows] : rows);
+}
+
+/** The newest deployment to the remembered target, or without one, of all. */
+function lastOf(c: Ctx, root: string, canon: string) {
+  const { target } = committed(
+    c.state.get<Selection>("sel" + root),
+    c.profiles(),
   );
-  return true;
+  return history(c).find(
+    (h) =>
+      sameApp(h, root, canon) &&
+      (!target || key(h.target) === key(asTarget(target))),
+  );
 }
 
 /**
@@ -141,8 +163,8 @@ function savedKey(c: Ctx, root: string) {
  * The target whose baseline Changes to Deploy compares `root` with: the last
  * deployment from here, else the saved baseline of its last choices.
  */
-export function localTarget(c: Ctx, root: string) {
-  const last = history(c).find((h) => h.root === root);
+export function localTarget(c: Ctx, root: string, canon: string) {
+  const last = lastOf(c, root, canon);
   if (!last) return savedKey(c, root);
   const { system, client, user, bsp } = last.target;
   return { k: key(last.target, root), bsp, system, client, user };

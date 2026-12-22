@@ -6,12 +6,21 @@ import { promisify } from "node:util";
 import { prepare, ensure, hash, Files, Cancelled, Shown } from "./build";
 import {
   NOT_OPEN,
+  isOpen,
   movedText,
-  openFor,
   openRuns,
   resolvePin,
   runItem,
+  sameApp,
 } from "./retry";
+import {
+  type Facts,
+  forgetEvidence,
+  incompleteText,
+  setEvidence,
+  statusKey,
+  withOpen,
+} from "./status";
 import {
   CONFIG_FILE,
   DEPLOY_FILE,
@@ -63,7 +72,6 @@ import {
   plural,
   preloadName,
   recentPackages,
-  resumeRow,
   reviewOf,
   unfitReport,
 } from "./flow";
@@ -111,6 +119,8 @@ export type Entry = Journal & {
   profile?: string;
   /** Real path of the root. Absent up to 0.3.6. */
   canon?: string;
+  /** When Use SAP Version as Baseline resolved this run. */
+  settled?: string;
 };
 /** What the user picked for an application, reused by the row buttons. */
 export type Selection = {
@@ -139,6 +149,8 @@ export type Preview = {
   files: Files;
   /** Workspace state key of the baseline for this target and application. */
   base: string;
+  /** statusKey() of the plan. */
+  status: string;
   /** Names listed under Conflicts and under Kept on SAP. */
   conflicts: string[];
   kept: string[];
@@ -179,15 +191,14 @@ export type Ctx = {
   reviews: Map<string, Review>;
   /** The built files of each latest preview, by real path and review id. */
   built?: Map<string, { id: string; bundle: Bundle }>;
-  /** Files left to deploy, and applications whose plan has conflicts. */
-  counts: Map<string, number>;
-  conflicted: Set<string>;
+  /** What comparisons and local edits of this session found, by statusKey(). */
+  status: Map<string, Facts>;
   /** Import handoffs already reported as not matching, this session. */
   told: Set<string>;
   /** Each connection's application list, for the import picker. */
   apps: Catalogue;
-  /** The rows and count of the preview on screen, for a local edit undone. */
-  planned?: { root: string; rows: Row[]; count: number };
+  /** The rows of the preview on screen, for a local edit undone. */
+  planned?: { root: string; rows: Row[] };
 };
 /**
  * One run: a transport request created during it, if any, and SAP's
@@ -595,7 +606,7 @@ type ModeIn = Pick<
 /** What the size check reads. */
 type FitIn = Pick<
   Planned,
-  "bsp" | "bundle" | "c" | "mode" | "p" | "remoteIndex" | "root"
+  "bsp" | "bundle" | "c" | "mode" | "p" | "remoteIndex" | "root" | "sk"
 >;
 /** What showing the plan reads. */
 type ShowIn = Pick<
@@ -620,6 +631,7 @@ type ShowIn = Pick<
   | "repo"
   | "root"
   | "sim"
+  | "sk"
   | "source"
   | "target"
 >;
@@ -647,13 +659,16 @@ type AdoptIn = Pick<
   | "bsp"
   | "bundle"
   | "c"
+  | "canon"
   | "fresh"
   | "k"
   | "p"
   | "repo"
   | "root"
+  | "sk"
   | "source"
   | "summary"
+  | "target"
 >;
 /** What a deployment reads. */
 type UploadIn = Pick<
@@ -679,6 +694,7 @@ type UploadIn = Pick<
   | "reuse"
   | "root"
   | "sim"
+  | "sk"
   | "source"
   | "summary"
   | "target"
@@ -741,6 +757,7 @@ type RecordIn = Pick<
   | "remoteIndex"
   | "root"
   | "sim"
+  | "sk"
   | "source"
   | "target"
 >;
@@ -756,6 +773,7 @@ type DoneIn = Pick<
   | "p"
   | "pkg"
   | "root"
+  | "sk"
   | "source"
   | "target"
 >;
@@ -885,25 +903,13 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
   );
   const moved = pin && movedText(pin.entry, app.bsp, app.pkg);
   if (moved) throw new Shown(moved);
-  const keys = await targetKeys(c, canon, root, app.bsp, app.target, sys.live);
-  const pl = await planStage(
-    { c, tx, op, root, canon, ...r, ...sys, ...app, ...keys },
-    arg,
-    review,
+  const keys = await targetKeys(c, canon, root, app.target, sys);
+  const all = { c, tx, op, root, canon, ...r, ...sys, ...app, ...keys };
+  const pl = await committing(c, root, app.selection, () =>
+    planStage(all, arg, review),
   );
   if (!pl) return;
-  const x: Planned = {
-    c,
-    tx,
-    op,
-    root,
-    canon,
-    ...r,
-    ...sys,
-    ...app,
-    ...keys,
-    ...pl,
-  };
+  const x: Planned = { ...all, ...pl };
   if (review) {
     const differs = x.switched ? "source" : reviewMismatch(review, x.now);
     if (differs) return refuse(differs);
@@ -931,6 +937,30 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     return;
   }
   return upload(y);
+}
+/**
+ * Remembers the choices of a run for the row buttons once it has a plan, so
+ * a switch to another target that is dismissed before leaves the previous
+ * one. The first choices, and those of a plan that failed (SAP did not
+ * answer, say), are kept too: nothing has to be entered again.
+ */
+async function committing<T>(
+  c: Ctx,
+  root: string,
+  selection: Selection,
+  plan: () => Promise<T>,
+) {
+  const at = "sel" + root,
+    keep = () => c.state.update(at, selection);
+  if (!c.state.get<Selection>(at)) await keep();
+  try {
+    const made = await plan();
+    if (made) await keep();
+    return made;
+  } catch (e) {
+    if (e !== cancel && !(e instanceof Cancelled)) await keep();
+    throw e;
+  }
 }
 /** fdm.config.json, ui5-deploy.yaml and the target remembered for root. */
 async function remembered(
@@ -1107,7 +1137,7 @@ async function chooseSystem(c: Ctx, root: string, r: Known) {
   }
   return { live, source, reuse };
 }
-/** Package, BSP and description; remembered for the row buttons. */
+/** Package, BSP and description, and the choices to remember. */
 async function chooseApp(
   c: Ctx,
   tx: Tx,
@@ -1166,30 +1196,7 @@ async function chooseApp(
           pkg,
         })
       : undefined) ??
-    required(
-      await ui.quickPick(
-        [
-          ...leading(
-            catalog().filter((x) => x.pkg === pkg),
-            bspFile.value,
-            undefined,
-            bspFile.from,
-          ),
-          {
-            label: "New BSP",
-            description: "",
-            pkg,
-            // The name the next box proposes, unless it is listed above.
-            detail:
-              bspFile.value &&
-              !catalog().some((x) => x.label === bspFile.value && x.pkg === pkg)
-                ? bspFile.value + " from " + bspFile.from
-                : undefined,
-          },
-        ],
-        { title: "Simulation • BSP", matchOnDescription: true },
-      ),
-    );
+    (await pickSimBsp(c, pkg, bspFile, catalog));
   const fresh = liveBsp ? !liveBsp.exists : existing.label === "New BSP";
   const bsp = liveBsp
     ? liveBsp.label
@@ -1226,20 +1233,14 @@ async function chooseApp(
         config.description ?? detected.description,
       ))
     : existing.description;
-  await state.update("sel" + root, {
-    profile: live?.p.id ?? "",
+  const selection = selectionOf(c, root, {
+    live,
     pkg,
     bsp,
     description,
-    // Chosen when a run writes: kept for the next run of this target.
-    request:
-      state.get<Selection>("sel" + root)?.pkg === pkg &&
-      state.get<Selection>("sel" + root)?.profile === (live?.p.id ?? "")
-        ? state.get<Selection>("sel" + root)?.request
-        : undefined,
     source,
     seen: seenAfter(config, changed, Boolean(reuse), known?.seen),
-  } satisfies Selection);
+  });
   const target = {
     system: live ? live.p.url : "SIM",
     client: live ? live.p.client : "000",
@@ -1248,18 +1249,70 @@ async function chooseApp(
     bsp,
     request: "",
   };
-  return { pkg, bsp, fresh, description, target, catalog };
+  return { pkg, bsp, fresh, description, target, catalog, selection };
+}
+/** The Simulation BSP picker: the catalogue of the package, then New BSP. */
+async function pickSimBsp(
+  c: Ctx,
+  pkg: string,
+  bspFile: { value?: string; from: string },
+  catalog: () => { label: string; description: string; pkg: string }[],
+) {
+  const { ui } = c;
+  return required(
+    await ui.quickPick(
+      [
+        ...leading(
+          catalog().filter((x) => x.pkg === pkg),
+          bspFile.value,
+          undefined,
+          bspFile.from,
+        ),
+        {
+          label: "New BSP",
+          description: "",
+          pkg,
+          // The name the next box proposes, unless it is listed above.
+          detail:
+            bspFile.value &&
+            !catalog().some((x) => x.label === bspFile.value && x.pkg === pkg)
+              ? bspFile.value + " from " + bspFile.from
+              : undefined,
+        },
+      ],
+      { title: "Simulation • BSP", matchOnDescription: true },
+    ),
+  );
+}
+/** The choices of this run as remembered for the row buttons. */
+function selectionOf(
+  c: Ctx,
+  root: string,
+  s: Pick<Selection, "pkg" | "bsp" | "description" | "source" | "seen"> & {
+    live: Live | undefined;
+  },
+): Selection {
+  const { live, ...rest } = s;
+  const old = c.state.get<Selection>("sel" + root);
+  const profile = live?.p.id ?? "";
+  return {
+    ...rest,
+    profile,
+    // Chosen when a run writes: kept for the next run of this target.
+    request:
+      old?.pkg === s.pkg && old.profile === profile ? old.request : undefined,
+  };
 }
 /** State keys of the target; adopts an import's baseline for it. */
 async function targetKeys(
   c: Ctx,
   canon: string,
   root: string,
-  bsp: string,
   target: Target,
-  live: Live | undefined,
+  { live, source }: { live: Live | undefined; source: Source },
 ) {
   const { ui, state, g, told } = c;
+  const { bsp } = target;
   const k = key(target, root),
     remote = "remote" + key(target),
     bodies = "bodies" + key(target);
@@ -1294,7 +1347,7 @@ async function targetKeys(
         "). Its baseline applies only to that application on that system, so this run compares directly with SAP.",
     );
   }
-  return { k, remote, bodies };
+  return { k, remote, bodies, sk: statusKey(canon, target, source) };
 }
 /**
  * Resolves the effective baseline for planning: when the app on SAP moved
@@ -1508,14 +1561,13 @@ async function modeOf(
 }
 /** Files that cannot be uploaded stop the run before anything is sent. */
 function cannotUpload(x: FitIn) {
-  const { ui, counts, conflicted } = x.c;
+  const { ui } = x.c;
   const { mode, bundle, p, remoteIndex, root, bsp } = x;
   // Every planned file must fit before anything is created or written.
   const bad =
     mode === "Reconcile" ? [] : unfit(bundle.files, p.upload, remoteIndex);
   if (bad.length) {
-    counts.set(root, p.upload.length);
-    conflicted.delete(root);
+    setEvidence(x.c.status, x.sk, { pending: p.upload.length, conflicts: 0 });
     const r = unfitReport(bad, root, bsp, CONFIG_FILE);
     ui.changes(r.rows);
     ui.log(r.log);
@@ -1524,9 +1576,9 @@ function cannotUpload(x: FitIn) {
   }
   return false;
 }
-/** Changes to Deploy, the log and the counts for the plan. */
+/** Changes to Deploy, the log and the status for the plan. */
 function showPlan(x: ShowIn) {
-  const { ui, counts, conflicted } = x.c;
+  const { ui } = x.c;
   const {
     op,
     root,
@@ -1586,11 +1638,11 @@ function showPlan(x: ShowIn) {
     plan: p,
     files: bundle.files,
     base: k,
+    status: x.sk,
     sim: sim ? { index: remote, bodies } : undefined,
     folder,
   });
-  const open = openFor(history(x.c), root, x.canon, x.target);
-  ui.changes(open ? [resumeRow(root, open), ...rows] : rows);
+  ui.changes(withOpen(x.c, root, x.canon, rows));
   const summary = planSummary({
     mode,
     where,
@@ -1610,10 +1662,11 @@ function showPlan(x: ShowIn) {
     planLog(new Date().toLocaleTimeString(), summary, uploads, p, bundle.left),
   );
   // A conflict is work left too: never "up to date".
-  counts.set(root, p.upload.length + (p.full ? 0 : p.conflicts.length));
-  if (p.conflicts.length && !p.full) conflicted.add(root);
-  else conflicted.delete(root);
-  x.c.planned = { root, rows, count: counts.get(root)! };
+  setEvidence(x.c.status, x.sk, {
+    pending: p.upload.length,
+    conflicts: p.full ? 0 : p.conflicts.length,
+  });
+  x.c.planned = { root, rows };
   ui.focus();
   const upToDate = bsp + " is up to date with your " + local + ".";
   return { where, summary, blocked, id, upToDate };
@@ -1690,7 +1743,7 @@ async function previewEnd(x: PreviewIn) {
 }
 /** Use SAP Version as Baseline, or a retry that finds every file there. */
 async function adopt(x: AdoptIn) {
-  const { ui, state, counts } = x.c;
+  const { ui, state } = x.c;
   const { root, fresh, repo, p, bsp, summary, bundle, k, source } = x;
   if (fresh || !matches(await repo.inventory(), p.next)) {
     ui.notify(
@@ -1701,12 +1754,24 @@ async function adopt(x: AdoptIn) {
   }
   await confirm(ui, "Use the files on " + bsp + " as the baseline?", summary);
   await bundle.verify();
-  counts.set(root, 0);
   await state.update(k, {
     ...p.next,
     folder: "folder" in repo ? (repo.folder ?? "") : "",
   });
   await state.update("src" + k, source);
+  // SAP holds these files: the unfinished runs of this target are over.
+  const at = new Date().toISOString();
+  await state.update(
+    "history",
+    history(x.c).map((h) =>
+      isOpen(h) && sameApp(h, root, x.canon) && key(h.target) === key(x.target)
+        ? { ...h, settled: at }
+        : h,
+    ),
+  );
+  setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
+  // The plan stays on screen, without the row of a run that is over.
+  if (x.c.planned) ui.changes(x.c.planned.rows);
 }
 /**
  * Only now, with a plan that writes, is a transport request chosen or
@@ -1978,10 +2043,11 @@ async function record(
     });
   } catch (e) {
     if (!(e instanceof Cancelled)) throw e;
-    stopped(x, j, where);
+    stopped(x, j);
   } finally {
     j.end = new Date().toISOString();
     if (j.result === "In progress") j.result = "Interrupted";
+    if (j.result !== "Verified") forgetEvidence(x.c.status, x.sk);
     await save();
     ui.log("Result: " + j.result);
   }
@@ -2007,9 +2073,9 @@ async function remember(x: UploadIn) {
 }
 /** Verified: baseline, remembered choices, the result and the app index. */
 async function deployed(x: DoneIn, where: string, verified: Base) {
-  const { ui, state, counts } = x.c;
-  const { root, k, source, live, bsp, p, bundle, config } = x;
-  counts.set(root, 0);
+  const { ui, state } = x.c;
+  const { k, source, live, bsp, p, bundle, config } = x;
+  setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
   await state.update(k, verified);
   await state.update("src" + k, source);
   replace(x.c, undefined);
@@ -2051,15 +2117,20 @@ async function deployed(x: DoneIn, where: string, verified: Base) {
   }
 }
 /** Cancelled between two files: what is on SAP and what is left. */
-function stopped(x: StoppedIn, j: Entry, where: string) {
-  const { ui, counts } = x.c;
+function stopped(x: StoppedIn, j: Entry) {
+  const { ui } = x.c;
   const { root, live, bsp, p, remoteIndex } = x;
   // Stopped between two files: every file is either uploaded and read
   // back or untouched. The baseline stays as it was.
   const left = p.upload.filter((n) => !j.completed.includes(n));
-  counts.set(root, left.length);
   replace(x.c, undefined);
-  ui.changes(cancelRows(root, where, j.completed, left, Boolean(live), j.id));
+  const head =
+    incompleteText(j) +
+    " · " +
+    bsp +
+    " on " +
+    (live ? live.p.name + " " + live.p.client : "simulation");
+  ui.changes(cancelRows(root, head, j.completed, left, Boolean(live), j.id));
   const text = cancelText(
     j.completed.length,
     p.upload.length,

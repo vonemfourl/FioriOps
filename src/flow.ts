@@ -556,18 +556,14 @@ export function planLog(
 /** Changes to Deploy after Cancel: what is on SAP now and what is left. */
 export function cancelRows(
   root: string,
-  where: string,
+  head: string,
   completed: string[],
   left: string[],
   live: boolean,
   journal: string,
 ): Row[] {
   return [
-    continueRow(
-      root,
-      journal,
-      plural(left.length, "file") + " not uploaded yet · " + where,
-    ),
+    continueRow(root, journal, head),
     ...group(
       root,
       "Uploaded",
@@ -602,15 +598,6 @@ export const continueRow = (
   command: "fdm.retry",
   args: [{ label: "", root, journal }],
 });
-/** Continue Deployment for the open run of a plan or a local edit. */
-export const resumeRow = (root: string, e: { id: string; result: string }) =>
-  continueRow(
-    root,
-    e.id,
-    "last deployment " +
-      e.result.toLowerCase() +
-      " · continues with your current files",
-  );
 
 /** What changed in webapp/ since a baseline, read locally: no build, no SAP. */
 export function localChanges(files: Files, base: Index) {
@@ -641,6 +628,10 @@ export function localRows(x: {
   /** A preview was on screen and the local files no longer match it. */
   stale: boolean;
   conflicts: string[];
+  /** Compared with SAP in this session, and nothing is left to deploy. */
+  checked: boolean;
+  /** An unfinished run is listed above: "no local changes" would mislead. */
+  incomplete: boolean;
   /** Whether a conflict compares as text. */
   text: (name: string) => boolean;
   open: (path: string) => unknown;
@@ -676,7 +667,7 @@ export function localRows(x: {
         description: x.stale
           ? "the preview is out of date · preview again"
           : x.bsp + " · not checked with SAP",
-        icon: "pass",
+        icon: x.checked ? "pass" : "circle-outline",
         ...(x.stale ? preview : {}),
       };
   const file = (name: string, note: string, icon: string, open: boolean) => ({
@@ -695,7 +686,7 @@ export function localRows(x: {
       : {}),
   });
   return [
-    head,
+    ...(n || !x.incomplete ? [head] : []),
     ...group(
       root,
       "Changed locally",
