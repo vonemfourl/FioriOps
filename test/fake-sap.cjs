@@ -266,6 +266,8 @@ async function serve(
                 : "") +
               "</feed>",
           });
+        if (q.method === "GET" && u.pathname.startsWith("/sap/bc/ui5_ui5/"))
+          return send(sap.served?.(u.pathname) ?? { status: 404 });
         if (q.method === "GET")
           return send(await sap.read(q.url.replace(/[?&]sap-client=\d+/, "")));
         if (u.pathname.startsWith("/sap/bc/adt/filestore/ui5-bsp/objects/"))
@@ -277,7 +279,7 @@ async function serve(
               q.headers["if-match"],
             ),
           );
-        send({ status: 404 });
+        send(sap.other?.(q.method, u.pathname) ?? { status: 404 });
       });
     },
   );

@@ -1960,3 +1960,113 @@ test("live restore: every write goes into the chosen request; the one of that ru
   a.equal(history(ed)[1].target.request, two);
   a.ok(!seen.some((s) => /^DELETE /.test(s) || /newreleasejobs/.test(s)));
 });
+
+// Check Application Health and the outcome of the index request.
+async function deployedApp(t, prepare) {
+  const x = await setup(t);
+  const { ed, root, sap } = x;
+  prepare?.(x);
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$TMP",
+    "Test app",
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(history(ed)[0].result, "Verified");
+  return x;
+}
+test("live health: findings against the verified state, with GET requests only (mock)", async (t) => {
+  const x = await deployedApp(t);
+  const { ed, root, sap, seen, profile } = x;
+  a.equal(history(ed)[0].index.state, "not offered");
+  sap.served = (p) => {
+    const f = sap.files.get(p.replace("/sap/bc/ui5_ui5/sap/zapp/", ""));
+    return f && { status: 200, body: f.bytes };
+  };
+  const report = async (...answers) => {
+    seen.length = ed.messages.length = ed.asked.length = 0;
+    ed.answers.push(...answers);
+    const n = ed.opened?.length ?? 0;
+    await ed.run("fdm.health", { label: "", root });
+    a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+    a.ok(
+      seen.length > 0 && seen.every((s) => s.startsWith("GET ")),
+      seen.join(),
+    );
+    a.ok(!seen.some((s) => /\/cts\/|appindex/i.test(s)));
+    const dir = path.join(ed.ctx.globalStorageUri.fsPath, "diagnostics");
+    const f = fs.readdirSync(dir).filter((f) => /^fdm-health-zapp-/.test(f));
+    const text = fs.readFileSync(path.join(dir, f.sort().at(-1)), "utf8");
+    a.ok(!text.includes("127.0.0.1") && !text.includes(profile.user), text);
+    return text;
+  };
+  const LAST = "Last verified state from this workspace";
+  let text = await report(LAST);
+  a.match(text, /^# ZAPP · DEV 100 · /);
+  a.match(
+    text,
+    /## 1\. Repository content: Pass\n\n3 files match the deployment verified on /,
+  );
+  a.match(text, /## 2\. Served content: Pass/);
+  a.match(text, /## 5\. Transport recording: Not applicable/);
+  a.match(
+    ed.messages.at(-1).text,
+    /^Health of ZAPP: 2 pass · 2 unknown · 1 not applicable\. See/,
+  );
+
+  // A teammate's change, and an old preload in front of it.
+  const served = sap.files.get("Component-preload.js").bytes;
+  sap.external("Component.js", Buffer.from("// teammate"));
+  sap.external("Component-preload.js", Buffer.from("// new"));
+  const own = sap.served;
+  sap.served = (p) =>
+    p.endsWith("preload.js") ? { status: 200, body: served } : own(p);
+  text = await report(LAST);
+  a.match(text, /Repository content: Warning\n\n2 different · 1 file matches/);
+  a.match(text, /- `differs: Component\.js`/);
+  a.match(text, /Component-preload\.js served differs from the repository/);
+  a.deepEqual(ed.messages.at(-1).buttons, ["Preview Deployment"]);
+
+  text = await report("SAP only");
+  a.match(text, /Repository content: Unknown\n\npresence only: 3 files/);
+});
+test("live index: a refusal is recorded, shown and part of the run (mock)", async (t) => {
+  const x = await deployedApp(t, ({ sap }) => {
+    const read = sap.read;
+    sap.read = async (url) => {
+      const r = await read.call(sap, url);
+      return /objects\/ZAPP\/content/.test(url)
+        ? {
+            ...r,
+            body: String(r.body).replace(
+              "</feed>",
+              '<link rel="appindex" href="/sap/bc/adt/filestore/ui5-bsp/appindex/ZAPP"/></feed>',
+            ),
+          }
+        : r;
+    };
+    sap.other = (m, p) => /appindex/.test(p) && { status: 403 };
+  });
+  const { ed } = x;
+  const h = history(ed)[0];
+  a.equal(h.index.state, "warning");
+  a.match(h.index.text, /was not permitted/);
+  a.ok(h.end);
+  a.match(
+    ed.messages.at(-1).text,
+    /^Application index for ZAPP: Deployed & verified, but .* was not permitted/,
+  );
+  const rows = ed.rows();
+  a.deepEqual(
+    [rows[0].label, rows[1].label],
+    ["Deployed 3 files", "Application index"],
+  );
+  a.match(
+    ed.trees.fdm3.getChildren()[0].tooltip,
+    /\nApplication index: warning · /,
+  );
+});

@@ -119,6 +119,11 @@
         "category": "FioriOps"
       },
       {
+        "command": "fdm.health",
+        "title": "Check Application Health (Read-Only)",
+        "category": "FioriOps"
+      },
+      {
         "command": "fdm.fresh",
         "title": "Start Fresh (Forget Remembered Choices)…",
         "category": "FioriOps"
@@ -403,6 +408,11 @@
           "command": "fdm.reconcile",
           "when": "view == fdm0 && viewItem == app",
           "group": "1_more@2"
+        },
+        {
+          "command": "fdm.health",
+          "when": "view == fdm0 && viewItem == app",
+          "group": "1_more@3"
         },
         {
           "command": "fdm.merge",

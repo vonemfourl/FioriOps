@@ -179,6 +179,18 @@ Right-click a run in **History** that has stored copies and choose **Restore Pre
 
 It is a new deployment with its own transport request question, readback and History row. Your project is not changed: its newer files show up as local changes again. A restore that was stopped is continued with **Restore Previous Version**, not with **Continue Deployment**.
 
+## Check application health
+
+"I deployed, but I still see the old version." Right-click the application and choose **Check Application Health (Read-Only)**. FioriOps only reads, and writes a report with five answers:
+
+1. **Repository content**: does SAP hold the files of the last verified state? Missing and different files are listed. Choose **SAP only** to list what is there without comparing.
+2. **Served content**: does SAP's web address of the application return the same `manifest.json` and `Component-preload.js`? A difference points to a cache or a routing problem. (Tested with SAP service mocks only.)
+3. **Application index**: what SAP answered when FioriOps last asked for the recalculation. Whether the index is up to date cannot be seen from here.
+4. **Runtime compatibility**: the SAPUI5 version the application needs. The version of the system is not read. (Tested with SAP service mocks only.)
+5. **Transport recording**: the request to check in SE09 or SE10.
+
+**Unknown** means that it could not be seen from here; the report then names what to check next. The report hides the address of the system and your user name.
+
 ## Source files or build files
 
 | Choice                                | What is deployed                                                                                               | Use it for                                                   |

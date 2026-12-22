@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The answer to the application index request is kept in History and shown there. When SAP refuses it, a warning and a row say so; until now only the log did.
+- **Check Application Health (Read-Only)** on an application, or from the palette: whether SAP holds and serves the last verified state, what became of the application index, which SAPUI5 version the application needs and which request to check. A Markdown report; only GET requests. Findings 2 and 4 are tested with mocks only.
 - **Restore Previous Version** on a History row with recovery snapshots writes SAP's files from before that run back, as a new confirmed deployment. Nothing is written if one of them changed on SAP since, files that the run created stay on SAP, and the project is not changed. Tested in Simulation and against the mock server only.
 - **Export Deployment Report** on a History row saves one run as Markdown or JSON, without system, user, project, BSP, package or transport names. History now records, per file, the digests before, as uploaded and as read back, and never drops a run that still needs a decision.
 - **Recovery snapshots, off by default.** With **Configure Recovery Snapshots**, FioriOps stores SAP's version of every file a deployment overwrites, encrypted on this computer, within a space and time limit you choose. If a copy cannot be stored, nothing is uploaded. **Compare Versions** on a History row shows a file before and after that run.

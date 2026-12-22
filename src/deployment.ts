@@ -207,6 +207,13 @@ export type Entry = Journal & {
   folders?: string[];
   bspCreated?: boolean;
   requestCreated?: boolean;
+  /** What became of the application index after a verified live run. */
+  index?: {
+    state: "recalculated" | "not offered" | "warning" | "off";
+    at: string;
+    /** Of a warning: our own words. */
+    text?: string;
+  };
   /** Whether SAP's previous files were stored (src/snapshots.ts). */
   snapshot?: {
     state: "off" | "complete";
@@ -2895,7 +2902,7 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
     config: x.configured,
   } satisfies Verified);
   replace(x.c, undefined);
-  ui.changes([
+  const rows: Row[] = [
     {
       label: "Deployed " + plural(p.upload.length, "file"),
       description:
@@ -2904,7 +2911,8 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
         (left ? " · " + plural(left, "local change") + " not deployed" : ""),
       icon: "pass",
     },
-  ]);
+  ];
+  ui.changes(rows);
   // Only the ways to open the app that apply to it; none in Simulation.
   const links = live
     ? launchOptions(bundle.files, config, {
@@ -2936,21 +2944,47 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
       { label: "View Log", command: "fdm.logs" },
     );
   await agreed(x, verified.index);
-  if (live && config.appIndex !== false)
-    await indexAfter(x.c, live.client, bsp);
+  await indexAfter(x.c, j, live?.client, config, rows);
 }
 /**
  * The run is verified and recorded, and the user was told: whatever SAP
  * answers here goes to the log and changes nothing.
  */
-export async function indexAfter(c: Ctx, client: SapSession, bsp: string) {
+export async function indexAfter(
+  c: Ctx,
+  j: Entry,
+  client: SapSession | undefined,
+  config: Pick<DeployConfig, "appIndex">,
+  /** Those of the finished run on screen; a warning is added below them. */
+  rows: Row[],
+) {
+  // Simulation has no index.
+  if (!client) return;
+  const at = () => new Date().toISOString();
+  if (config.appIndex === false) {
+    j.index = { state: "off", at: at() };
+    return;
+  }
+  const { bsp } = j.target;
   const index = await c.ui.progress(
     {
       title: "Updating the application index for " + bsp,
     },
     () => recalculateAppIndex(client, bsp),
   );
-  c.ui.log((index.state === "warning" ? "Warning: " : "") + index.text + ".");
+  const { state, text } = index;
+  c.ui.log((state === "warning" ? "Warning: " : "") + text + ".");
+  j.index = { state, at: at(), ...(state === "warning" ? { text } : {}) };
+  if (state !== "warning") return;
+  c.ui.notify("warn", "Application index for " + bsp + ": " + text + ".");
+  c.ui.changes([
+    ...rows,
+    {
+      label: "Application index",
+      description: "Warning · " + text,
+      icon: "warning",
+    },
+  ]);
 }
 /** The final check was cancelled: only that check is left. */
 function unverified(x: StoppedIn, j: Entry) {

@@ -543,19 +543,20 @@ async function write(
   j: Entry,
   decisions: Decision[],
 ) {
-  const { c, live, sim, p, bsp, root, canon, target } = x;
+  const { c, live, sim, p, root, canon, target } = x;
   const { ui } = c;
   // Whatever happens, SAP is no longer what the last preview compared with.
   forgetPreview(c, canon);
   replace(c, undefined);
   const save = () => saveRun(c, j, sim);
+  let rows: Row[] = [];
   if (sim) sim.pace = simPace(p.upload.length);
   try {
     await save();
     await uploadAndCheck(x, writer, j, save);
     await finish(c, e, decisions);
     const retained = decisions.filter((d) => d.kind === "retain");
-    ui.changes([
+    rows = [
       {
         label: "Restored " + plural(p.upload.length, "file"),
         description:
@@ -566,7 +567,8 @@ async function write(
             : ""),
         icon: "pass",
       },
-    ]);
+    ];
+    ui.changes(rows);
     if (j.drift?.length) ui.log(driftText(j.drift));
     ui.notify(
       "info",
@@ -602,8 +604,8 @@ async function write(
     await save();
     ui.log("Result: " + j.result);
   }
-  const { appIndex } = await loadConfig(root);
-  if (live && appIndex !== false) await indexAfter(c, live.client, bsp);
+  await indexAfter(c, j, live?.client, await loadConfig(root), rows);
+  await save();
 }
 /** What is left after a restore that stopped, and the row that goes on. */
 function stopped(x: Restore, e: Entry, j: Entry) {

@@ -131,6 +131,7 @@ Run these from the Command Palette under **FioriOps**.
 | Manage SAP Connections                   | Edit, re-enter the password, refresh capabilities, delete or select the active connection          |
 | Test SAP Connection                      | Read-only check of the connection                                                                  |
 | Run SAP Diagnostics (Read-Only)          | Writes a JSON report about the system's services                                                   |
+| Check Application Health (Read-Only)     | Reports whether SAP holds and serves what you deployed                                             |
 | Start Fresh (Forget Remembered Choices)… | Forgets the target each application used last and, if chosen, the Simulation's data                |
 | Show Deployment History as JSON          | Prints the recorded runs to the output                                                             |
 | Export Deployment Report                 | Saves a report of one run without system, user, project or transport names                         |

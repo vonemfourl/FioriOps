@@ -1,0 +1,11 @@
+{
+  "id": "045-app-health",
+  "spec": "specs/045-app-health/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "medium",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.8.0",
+  "base": "0.8.0"
+}

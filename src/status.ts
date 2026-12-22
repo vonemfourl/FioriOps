@@ -19,7 +19,7 @@ export type Evidence = {
 /** Source files changed here since, or why they were not counted. */
 export type Local = number | "dist" | "unreadable" | "unknown";
 export type Facts = { evidence?: Evidence; local?: Local };
-type At = Pick<Target, "system" | "client" | "bsp">;
+export type At = Pick<Target, "system" | "client" | "bsp">;
 export type Status =
   | { kind: "incomplete"; entry: Entry }
   | {

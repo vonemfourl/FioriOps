@@ -6,6 +6,7 @@ import {
   purgeSnapshots,
 } from "./snapshotflow";
 import { restore } from "./restore";
+import { health } from "./health";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { layout } from "./ui5project";
 import { realpath } from "node:fs/promises";
@@ -447,6 +448,11 @@ async function showRows(c: Ctx, views: View[]) {
         h.root +
         (h.failed.length ? "\nFailed: " + h.failed.join(", ") : "") +
         (h.drift?.length ? "\n" + driftText(h.drift) : "") +
+        (h.index
+          ? "\nApplication index: " +
+            h.index.state +
+            (h.index.text ? " · " + h.index.text : "")
+          : "") +
         (h.snapshot?.state === "complete"
           ? "\nRecovery content stored"
           : "\nNo recovery content"),
@@ -533,6 +539,7 @@ function dispatch(
     snapshots: () => configure(cx),
     exportReport: (row) => exportReport(cx, row),
     restore: (row) => restore(cx, row),
+    health: (row) => health(cx, row),
     compareVersions: (row) => compareVersions(cx, row),
     fresh: async () => {
       await startFresh(cx);
