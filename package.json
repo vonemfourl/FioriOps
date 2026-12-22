@@ -298,12 +298,12 @@
         },
         {
           "command": "fdm.pullConflicts",
-          "when": "view == fdm2 && viewItem == conflicts",
+          "when": "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-pull)",
           "group": "inline@1"
         },
         {
           "command": "fdm.pullConflicts",
-          "when": "view == fdm2 && viewItem == conflicts",
+          "when": "view == fdm2 && (viewItem == conflicts || viewItem == conflicts-pull)",
           "group": "1_file@1"
         },
         {

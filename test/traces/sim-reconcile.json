@@ -9,18 +9,20 @@
   ],
   "messages": [
     "warning: SAP's files differ from yours, so they cannot be used as the baseline. See Changes to Deploy.",
-    "warning: Use the files on ZREVIEW as the baseline?\nReconcile deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n0 files to upload (0 B) · 2 unchanged · 0 conflicts · 0 kept on SAP [Continue]"
+    "warning: Use the files on ZREVIEW as the baseline?\nReconcile deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n0 files to upload (0 B) · 2 unchanged · 0 conflicts · 0 kept on SAP [Continue]"
   ],
   "log": [
     "",
     "<time>  Reconcile deployment · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
+    "No common baseline. Concurrent edits cannot be identified.",
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (changed)",
     "",
     "<time>  Reconcile deployment · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
+    "No common baseline. Concurrent edits cannot be identified.",
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "0 files to upload (0 B) · 2 unchanged · 0 conflicts · 0 kept on SAP"
   ],
@@ -28,6 +30,10 @@
     {
       "label": "Up to date",
       "description": "ZREVIEW on simulation · $TMP · source files"
+    },
+    {
+      "label": "No common baseline",
+      "description": "concurrent edits cannot be identified"
     },
     {
       "label": "Unchanged (2)",

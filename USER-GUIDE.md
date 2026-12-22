@@ -59,13 +59,14 @@ Each application in **Applications** shows one status, the first of these that a
 
 **Changes to Deploy** groups the files of the last preview:
 
-| Group         | Meaning                                                                                                                                                                                                                                |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Upload        | New or different files that will be uploaded                                                                                                                                                                                           |
-| Conflicts     | Files that were changed on SAP since your last deployment. They are not uploaded unless you deploy Full                                                                                                                                |
-| Kept on SAP   | Files that exist only on SAP. They are never deleted                                                                                                                                                                                   |
-| Unchanged     | Files that are the same on both sides now, including files you changed that SAP already has                                                                                                                                            |
-| Cannot deploy | Empty files, files too large for FioriOps to read back, or an application that would hold more than 5,000 files and folders or 512 MiB on SAP after the deployment, files kept there included. Nothing is uploaded until this is fixed |
+| Group          | Meaning                                                                                                                                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Upload         | New or different files that will be uploaded                                                                                                                                                                                                                             |
+| Conflicts      | Files changed or removed both here and on SAP since your last deployment. They are not uploaded unless you deploy Full                                                                                                                                                   |
+| Remote changes | Files only SAP changed, for example by a teammate. Compare or pull them. A file that goes into `Component-preload.js` has to be pulled first (or overwritten with Full); any other, an image or a stylesheet, stays as it is on SAP and does not hold up your deployment |
+| Kept on SAP    | Files that exist only on SAP. They are never deleted                                                                                                                                                                                                                     |
+| Unchanged      | Files that are the same on both sides now, including files you changed that SAP already has                                                                                                                                                                              |
+| Cannot deploy  | Empty files, files too large for FioriOps to read back, or an application that would hold more than 5,000 files and folders or 512 MiB on SAP after the deployment, files kept there included. Nothing is uploaded until this is fixed                                   |
 
 **Changes to Deploy follows your edits.** When you save, create or delete a file in `webapp/` (for build files also in the source folder named in `ui5.yaml`), the view updates within a second, without asking SAP:
 
@@ -82,7 +83,7 @@ Select **Deploy … files** in the message or in **Changes to Deploy** to deploy
 ### Full or incremental
 
 - **Deploy Changed Files (Incremental)** uploads the files that differ. If there are conflicts, it uploads nothing. Pull the SAP version, or deploy Full to overwrite it.
-- **Deploy All Files (Full)** uploads every file and overwrites the versions on SAP, conflicts included. **Review Conflicts** in the confirmation stops the deployment and shows the files.
+- **Deploy All Files (Full)** uploads every file and overwrites the versions on SAP, conflicts included. **Review Conflicts** in the confirmation stops the deployment and shows the files. "No common baseline" means that nothing was deployed or imported from this workspace yet: FioriOps cannot tell a teammate's change from yours. Compare before you overwrite.
 
 **The first incremental deployment to an existing application** has no earlier deployment to compare with. It uploads every file that differs from SAP, including files a colleague changed. Review the list before you confirm. Started from the preview's **Deploy … files** button, it uploads only if SAP still holds what the preview showed.
 
@@ -198,8 +199,8 @@ After a preview, select a changed file in **Changes to Deploy**, or use **Compar
 
 Use this when a file was changed on SAP, or exists only there, and you want that version in your project.
 
-- **Pull File from SAP** is on the rows under **Conflicts** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application.
-- **Pull All Conflicting Files from SAP** is on the **Conflicts** group.
+- **Pull File from SAP** is on the rows under **Conflicts**, **Remote changes** and **Kept on SAP**. It reads only that file from SAP and updates **Changes to Deploy** in place without rebuilding `Component-preload.js` or re-reading the whole application.
+- **Pull All Conflicting Files from SAP** is on the **Conflicts** and **Remote changes** groups, each for its own files.
 - **Keep Local Version (Overwrite SAP)** is on each conflicting source file row (also after editing the file locally). It records SAP's current version as the baseline for that file so your local version can be uploaded on the next deployment.
 - **Keep All Local Versions (Overwrite SAP)** is on the **Conflicts** group, to resolve all source conflicts in favour of your local files without pulling from SAP first.
 

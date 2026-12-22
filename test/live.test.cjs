@@ -951,11 +951,13 @@ async function teammate(t, more, mine) {
   return x;
 }
 const MODULE = "sap.ui.define([], function () { return {}; });\n";
+/** A file listed as changed on SAP: by others only, or on both sides. */
 const conflictRow = (ed, n) =>
   ed
     .rows()
-    .find((r) => /^Conflicts/.test(r.label))
-    ?.children.find((r) => r.label === n);
+    .filter((r) => /^(Conflicts|Remote changes)/.test(r.label))
+    .flatMap((r) => r.children)
+    .find((r) => r.label === n);
 const says = (ed, re) => ed.messages.some((m) => re.test(m.text));
 
 test("live: a module only on SAP keeps their preload a conflict until it is pulled; then the preload holds it", async (t) => {
@@ -1126,7 +1128,7 @@ test("live: Pull All brings a missing module in one go; the next deployment is n
   ed.answers.push("Continue");
   await ed.run(
     "fdm.pullConflicts",
-    ed.rows().find((r) => /^Conflicts/.test(r.label)),
+    ed.rows().find((r) => /^Remote changes/.test(r.label)),
   );
   a.equal(fs.readFileSync(webapp(root, NEW), "utf8"), MODULE);
   ed.answers.push("Continue");
@@ -1156,7 +1158,7 @@ test("live: keeping the last conflicting file does not wave a missing module thr
 // Spec 030: nothing to upload means nothing written.
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 /** A deployment that finds SAP up to date: no question, no write. */
-async function upToDate(x) {
+async function upToDate(x, text = /is up to date with your local files/) {
   const { ed, root, sap, seen, created } = x;
   const runs = history(ed).length;
   ed.asked.length = ed.messages.length = 0;
@@ -1168,7 +1170,7 @@ async function upToDate(x) {
   a.equal(created.length, 1);
   a.equal(creations(seen), 0);
   a.ok(!seen.some((l) => /APP_INDEX_CALCULATE|appindex/i.test(l)));
-  a.ok(says(ed, /is up to date with your local files/));
+  a.ok(says(ed, text), JSON.stringify(ed.messages));
   a.equal(history(ed).length, runs);
 }
 const stored = (ed) => {
@@ -1205,7 +1207,7 @@ test("live transport: what SAP already holds is not written again: no write, no 
 
   // A module only on SAP is recorded, so it cannot block later (spec 029).
   sap.external("Old.js", Buffer.from(MODULE));
-  await upToDate(x);
+  await upToDate(x, /^Nothing to upload to ZAPP\. 1 file changed on SAP/);
   a.ok(stored(ed).base.kept["Old.js"]);
   await upToDate(x);
   a.ok(!ed.log.some((l) => l.includes("baseline updated")), "nothing new");
@@ -1442,9 +1444,9 @@ test("live: a teammate added only a module: after pulling it the view still show
   a.ok(conflictRow(ed, "Component-preload.js"));
   const row = ed
     .rows()
-    .find((r) => /^Kept on SAP/.test(r.label))
+    .find((r) => /^Remote changes/.test(r.label))
     ?.children.find((r) => r.label === NEW);
-  a.ok(row, "listed under Kept on SAP");
+  a.ok(row, "listed under Remote changes");
   ed.answers.push("Continue");
   await ed.run("fdm.pullFile", row);
   a.ok(conflictRow(ed, "Component-preload.js"), "not shown as an upload");

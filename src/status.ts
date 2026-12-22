@@ -9,7 +9,13 @@ import { openFor, openRuns, runName, sameApp } from "./retry";
 import type { Profile } from "./session";
 
 /** What the last comparison with SAP found, or a verified deployment left. */
-export type Evidence = { at: number; pending: number; conflicts: number };
+export type Evidence = {
+  at: number;
+  pending: number;
+  conflicts: number;
+  /** Files changed on SAP only, which a deployment leaves as they are. */
+  remote?: number;
+};
 /** Source files changed here since, or why they were not counted. */
 export type Local = number | "dist" | "unreadable" | "unknown";
 export type Facts = { evidence?: Evidence; local?: Local };
@@ -20,7 +26,7 @@ export type Status =
       kind: "compare";
       why: "dist" | "unreadable" | "unknown" | "unchecked" | "connection";
     }
-  | { kind: "conflicts" | "local" | "deploy"; n: number }
+  | { kind: "conflicts" | "local" | "deploy" | "remote"; n: number }
   | { kind: "current" | "none" };
 
 export const asTarget = (t: At): Target => ({
@@ -134,7 +140,8 @@ export function statusOf(x: {
   if (e?.conflicts) return { kind: "conflicts", n: e.conflicts };
   if (l) return { kind: "local", n: l };
   if (!e) return { kind: "compare", why: "unchecked" };
-  return e.pending ? { kind: "deploy", n: e.pending } : { kind: "current" };
+  if (e.pending) return { kind: "deploy", n: e.pending };
+  return e.remote ? { kind: "remote", n: e.remote } : { kind: "current" };
 }
 export const incompleteText = (
   e: Pick<Entry, "completed" | "planned" | "uncertain" | "result">,
@@ -174,6 +181,8 @@ function words(s: Exclude<Status, { kind: "none" }>): [string, string] {
       ];
     case "deploy":
       return [plural(s.n, "file") + " to deploy", "package"];
+    case "remote":
+      return [plural(s.n, "file") + " changed on SAP, not here", "cloud"];
     default:
       return ["up to date", "pass"];
   }

@@ -13,6 +13,7 @@ import {
   patched,
   Pulled,
   pullRows,
+  listedIn,
   toolConflicts,
   write,
 } from "./pull";
@@ -267,7 +268,7 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
   const p = pv.plan;
   p.bytes = p.upload.reduce((s, n) => s + (pv.files.get(n)?.length ?? 0), 0);
   const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
-  const { rows } = planRows({
+  const { rows, pulls } = planRows({
     root: pv.root,
     source: pv.source,
     files: pv.files,
@@ -282,6 +283,7 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
     review: "",
     open: (f) => c.ui.file(f),
   });
+  pv.remote = pulls.remote;
   const canon = await c.canonical(pv.root);
   c.ui.changes(withOpen(c, pv.root, canon, rows));
   // SAP was not read again; other local edits stay marked as they are.
@@ -289,6 +291,7 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
   setEvidence(c.status, pv.status, {
     pending: p.upload.length,
     conflicts: p.full ? 0 : p.conflicts.length,
+    remote: p.remoteChanged.length,
   });
   if (local) setLocal(c.status, pv.status, local);
   c.planned = { root: pv.root, rows };
@@ -307,6 +310,7 @@ function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
   const several = pv.conflicts.length > 1;
   pv.conflicts = drop(pv.conflicts);
   pv.kept = drop(pv.kept);
+  pv.plan.remoteChanged = drop(pv.plan.remoteChanged);
   pv.plan.conflicts = drop(pv.plan.conflicts);
   pv.plan.deleted = drop(pv.plan.deleted);
   pv.plan.upload = drop(pv.plan.upload);
@@ -356,9 +360,9 @@ export async function pull(c: Ctx, all: boolean, r?: Row) {
     !dirty,
     "Save or revert your changes first: webapp/" + printable(dirty?.name ?? ""),
   );
-  const left = all ? pv.conflicts.length - names.length : 0;
+  const left = all ? listedIn(pv, r).length - names.length : 0;
   ui.log("\nPull from " + from + " · " + listing(items));
-  const tools = all ? toolConflicts(pv) : [];
+  const tools = all ? toolConflicts(pv, r) : [];
   if (tools.length)
     ui.log(
       "Not pulled • " +
@@ -460,7 +464,9 @@ export async function keepLocal(c: Ctx, all: boolean, r?: Row) {
   const names = !pv
     ? []
     : all
-      ? pv.conflicts.filter((n) => keepable(pv.plan, n))
+      ? listedIn(pv, r).filter(
+          (n) => pv.conflicts.includes(n) && keepable(pv.plan, n),
+        )
       : typeof r?.file === "string" &&
           keepable(pv.plan, r.file) &&
           pv.conflicts.includes(r.file)

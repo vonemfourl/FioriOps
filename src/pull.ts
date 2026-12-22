@@ -238,6 +238,8 @@ export type Pullable = {
   /** Names listed under Conflicts and under Kept on SAP. */
   conflicts: string[];
   kept: string[];
+  /** Listed under Remote changes; those that block are in conflicts too. */
+  remote?: string[];
 };
 const offered = (pv: Pullable, name: string) =>
   pv.source !== "dist" && name !== preload && Object.hasOwn(pv.index, name);
@@ -249,14 +251,23 @@ const offered = (pv: Pullable, name: string) =>
  */
 export const canPull = (pv: Pullable, name: string) =>
   offered(pv, name) && !toolName(name);
+/** The files of the group a row heads; without one, every conflict. */
+export function listedIn(pv: Pullable, r: unknown) {
+  const { group } = (r ?? {}) as { group?: unknown };
+  return group === "remote"
+    ? (pv.remote ?? [])
+    : group === "conflicts"
+      ? pv.conflicts.filter((n) => !pv.remote?.includes(n))
+      : pv.conflicts;
+}
 /** Conflicts a pull of all of them leaves out as tool files. */
-export const toolConflicts = (pv: Pullable) =>
-  pv.conflicts.filter((n) => offered(pv, n) && toolName(n));
+export const toolConflicts = (pv: Pullable, r?: unknown) =>
+  listedIn(pv, r).filter((n) => offered(pv, n) && toolName(n));
 /**
  * The files a row argument stands for, undefined when there is nothing to
  * pull: a row of another application or an earlier preview, a row outside
  * Conflicts and Kept on SAP, a generated file, or a preview of build files.
- * `all`: every conflict that is on SAP, not generated and not a toolName()
+ * `all`: every file of the group the row heads, or every conflict, that is on SAP, not generated and not a toolName()
  * (those are listed by toolConflicts()); a name that is refused all the same
  * stops that pull as a whole in collect(). The names always come from the
  * preview, never from the argument.
@@ -265,9 +276,11 @@ export function pullRows(pv: Pullable | undefined, r: unknown, all = false) {
   const { root, file } = (r ?? {}) as { root?: unknown; file?: unknown };
   if (!pv || root !== pv.root) return undefined;
   const names = all
-    ? pv.conflicts.filter((n) => canPull(pv, n))
+    ? listedIn(pv, r).filter((n) => canPull(pv, n))
     : typeof file === "string" &&
-        (pv.conflicts.includes(file) || pv.kept.includes(file)) &&
+        [pv.conflicts, pv.kept, pv.remote ?? []].some((l) =>
+          l.includes(file),
+        ) &&
         canPull(pv, file)
       ? [file]
       : [];

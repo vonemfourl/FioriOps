@@ -1,4 +1,4 @@
-const { test } = require("node:test"),
+const { test, describe } = require("node:test"),
   a = require("node:assert/strict"),
   fs = require("node:fs/promises"),
   path = require("node:path");
@@ -1214,4 +1214,112 @@ test("deploy: a cancel during uploads is still Cancelled between two files", asy
     Cancelled,
   );
   a.deepEqual([j.result, j.completed], ["Cancelled", ["a.js"]]);
+});
+describe("remote changes", () => {
+  const { digest } = require("../out/build");
+  const h = (s) => digest(Buffer.from(s));
+  const png = "img/logo.png",
+    js = "Main.controller.js";
+  const files = new Map([
+    [js, Buffer.from("mine")],
+    [png, Buffer.from("logo")],
+    [preload, Buffer.from("built")],
+  ]);
+  const base = {
+    build: "b0",
+    index: { [js]: h("old"), [png]: h("logo"), [preload]: h("p0") },
+    kept: { "old.css": h("css") },
+  };
+  const sap = { ...base.index, ...base.kept };
+  const p = (more, full = false, o, b = base, approved = []) =>
+    plan(files, "b1", { ...sap, ...more }, b, full, approved, undefined, o);
+
+  test("remote changes: an image changed on SAP neither blocks nor is uploaded", () => {
+    const x = p({ [png]: h("theirs") });
+    a.deepEqual(x.remoteChanged, [png]);
+    a.deepEqual(x.conflicts, []);
+    a.deepEqual(x.upload, [js, preload]);
+    a.equal(x.next.index[png], h("logo"), "the baseline keeps B");
+  });
+  test("remote changes: a bundled file, a strict build and a changed preload on SAP still block", () => {
+    const b = { ...base, index: { ...base.index, "b.js": h("b") } };
+    const all = new Map([...files, ["b.js", Buffer.from("b")]]);
+    const y = plan(all, "b1", { ...sap, "b.js": h("theirs") }, b);
+    a.deepEqual(y.conflicts, ["b.js"]);
+    a.equal(y.states.get("b.js").state, "remote");
+    a.deepEqual(p({ [png]: h("t") }, false, { strict: true }).conflicts, [png]);
+    a.deepEqual(p({ [png]: h("t"), [preload]: h("p9") }).conflicts, [
+      png,
+      preload,
+    ]);
+  });
+  test("remote changes: a file removed on SAP is not created again; one added there is not 'kept'", () => {
+    const { [png]: _, ...without } = sap;
+    const gone = plan(files, "b1", without, base);
+    a.deepEqual(gone.remoteChanged, [png]);
+    a.equal(gone.states.get(png).kind, "remove");
+    a.ok(!gone.upload.includes(png));
+    const added = p({ "new.css": h("n"), "old.css": h("css2") });
+    a.deepEqual(added.remoteChanged, ["old.css", "new.css"]);
+    a.deepEqual(added.deleted, []);
+    // Named once: the next deployment records them.
+    const { kept } = added.next;
+    a.deepEqual(kept, { "old.css": h("css2"), "new.css": h("n") });
+    const next = plan(files, "b1", { ...sap, ...kept }, { ...base, kept });
+    a.deepEqual(next.remoteChanged, []);
+    a.deepEqual(next.deleted, ["old.css", "new.css"]);
+    a.deepEqual(p({}).deleted, ["old.css"]);
+  });
+  test("remote changes: Full uploads every file and takes note of SAP's others", () => {
+    const x = p({ [png]: h("theirs"), "new.css": h("n") }, true);
+    a.deepEqual(x.upload, [js, png, preload]);
+    a.deepEqual(x.conflicts, [png]);
+    a.deepEqual(x.remoteChanged, []);
+    a.deepEqual(Object.keys(x.next.kept).sort(), ["new.css", "old.css"]);
+  });
+  test("remote changes: a file confirmed to overwrite is a conflict, whichever side changed", () => {
+    // Confirmed with other content, then restored here: B is the file now.
+    const x = p({ [png]: h("theirs") }, false, {}, base, [png]);
+    a.deepEqual(x.conflicts, [png]);
+    a.equal(x.states.get(png).state, "conflict");
+  });
+  test("remote changes: every conflict is one in its state; an upload is local or first", () => {
+    const x = p({ [js]: h("theirs"), [png]: h("t"), "n.js": h("n") });
+    a.deepEqual(x.conflicts, [js]);
+    a.equal(x.states.get(js).kind, "edit-edit");
+    for (const n of p({}).upload)
+      a.equal(p({}).states.get(n).state, "local", n);
+    const direct = plan(
+      files,
+      "b1",
+      sap,
+      { index: sap, build: "" },
+      false,
+      [],
+      undefined,
+      { direct: true },
+    );
+    a.equal(direct.noCommon, true);
+    for (const n of direct.upload) a.equal(direct.states.get(n).state, "first");
+    a.equal(plan(files, "b1", {}, undefined, true).noCommon, false);
+    a.equal(p({}).noCommon, false);
+  });
+  test("remote changes: the final check accepts what SAP held at the plan, and nothing newer", async () => {
+    for (const later of [false, true]) {
+      const r = new Simulator("$TMP", "Test", [], {
+        ...sap,
+        [png]: h("theirs"),
+      });
+      const x = plan(files, "b1", { ...r.index }, base);
+      const put = r.put.bind(r);
+      r.put = async (...y) => {
+        await put(...y);
+        if (later) r.index[png] = h("newer");
+      };
+      const run = deploy(r, target, files, x, journal(), async () => {});
+      if (later) await a.rejects(run, /Final verification failed/);
+      else a.equal((await run).index[png], h("logo"));
+      if (!later) a.equal(r.index[png], h("theirs"));
+    }
+  });
 });

@@ -200,6 +200,10 @@ test("Deploy from the Command Palette still compares directly and says it overwr
   a.equal(ed.answers.length, 0);
   const confirm = ed.messages.find((m) => m.detail && m.text.startsWith("Run"));
   a.match(confirm.detail, /Files that differ are overwritten/);
+  a.match(
+    confirm.detail,
+    /No common baseline\. Concurrent edits cannot be identified\./,
+  );
   a.equal(st.get("history")[0].result, "Verified");
   golden("sim-palette-deploy", trace(ed, root));
 });
@@ -835,8 +839,10 @@ async function conflicts(sap, local = {}) {
   const { api } = load(ed);
   await api.refresh;
   await preview(ed, root);
-  const group = ed.rows().find((r) => /^Conflicts/.test(r.label));
-  a.ok(group, "the files on SAP are conflicts");
+  const group = ed
+    .rows()
+    .find((r) => /^(Conflicts|Remote changes)/.test(r.label));
+  a.ok(group, "the files on SAP are to be reviewed");
   const row = (n) => group.children.find((r) => r.label === n);
   return { ed, root, st, index, group, row };
 }
@@ -1828,4 +1834,37 @@ test("a simulated deployment records the stored size of each upload", async () =
     st.get("sizes" + key(target))["Component.js"],
     storedSize("Component.js", js),
   );
+});
+
+test("a teammate's image does not block a deployment, is not touched and stays listed", async () => {
+  const { ed, root, st } = await setup();
+  const logo = path.join(root, "webapp", "img", "logo.png");
+  fs.mkdirSync(path.dirname(logo), { recursive: true });
+  fs.writeFileSync(logo, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+  ed.answers.push(0, "Simulation", 0, "$TMP", BSP, "Full", "Continue");
+  await ed.run("fdm.deploy");
+  a.equal(st.get("history")[0].result, "Verified");
+  await st.update(remoteKey, {
+    ...st.get(remoteKey),
+    "img/logo.png": "teammate",
+  });
+  const again = async () => {
+    ed.answers.push("Simulation");
+    await ed.run("fdm.preview", { label: "", root });
+  };
+  // Alone it is nothing to deploy, and not "up to date" either.
+  await again();
+  a.match(ed.rows()[0].label, /1 file changed on SAP/);
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// mine\n");
+  await again();
+  const row = deployRow(ed);
+  ed.answers.push("Continue");
+  await ed.run(row.command, ...row.args);
+  const h = st.get("history")[0];
+  a.equal(h.result, "Verified");
+  a.deepEqual(h.completed, ["Component.js"]);
+  a.equal(st.get(remoteKey)["img/logo.png"], "teammate");
+  await again();
+  const remote = ed.rows().find((r) => /^Remote changes/.test(r.label));
+  a.equal(remote.children[0].label, "img/logo.png");
 });

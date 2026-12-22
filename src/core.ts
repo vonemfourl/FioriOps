@@ -17,6 +17,7 @@ import { PACKAGE_RE } from "./cts";
 import { MAX_NODES, MAX_TOTAL_BYTES } from "./filestore";
 import { printable } from "./names";
 import { MAX_BYTES } from "./session";
+import { classifyAll } from "./sync";
 export type Index = Record<string, string>;
 export type Base = {
   index: Index;
@@ -78,6 +79,12 @@ export function plan(
   approved: readonly string[] = [],
   /** Whether a file of this name may be part of a preload. */
   inBundle: (n: string) => boolean = bundleInput(),
+  o: {
+    /** Compared directly with SAP: `base` is no common history. */
+    direct?: boolean;
+    /** The build has inputs this cannot tell: any remote change blocks. */
+    strict?: boolean;
+  } = {},
 ) {
   const index = digests(files),
     old = new Map(Object.entries(base?.index ?? {})),
@@ -87,15 +94,44 @@ export function plan(
     unchanged: string[] = [],
     deleted: string[] = [],
     conflicts: string[] = [],
+    remoteChanged: string[] = [],
     upload: string[] = [];
+  const common = o.direct ? undefined : base?.index;
+  const states = classifyAll({
+    local: index,
+    remote,
+    common,
+    kept: base?.kept,
+  });
+  // SAP's preload changed too: a whole deployment by others, not one file.
+  const sapPreload = current.get(preload);
+  const strict =
+    full ||
+    o.strict ||
+    (sapPreload !== old.get(preload) && sapPreload !== index[preload]);
   for (const [name, digest] of Object.entries(index)) {
     safe(name);
     const before = old.get(name),
       actual = current.get(name);
     // Changed on SAP since the baseline, and not to the local content.
-    const conflict = actual !== before && actual !== digest;
+    const differs = actual !== before && actual !== digest;
+    // Confirmed to overwrite once, and changed since: to be reviewed again.
+    if (differs && approved.includes(name))
+      states.set(name, { state: "conflict", kind: "edit-edit" });
+    // Only SAP's changed and it is in no preload: it stays as it is there.
+    const theirs =
+      differs &&
+      !strict &&
+      name !== preload &&
+      states.get(name)?.state === "remote" &&
+      !inBundle(name);
+    const conflict = differs && !theirs;
     if (conflict) conflicts.push(name);
     if (name === preload) continue;
+    if (theirs) {
+      remoteChanged.push(name);
+      continue;
+    }
     // What changed locally since the baseline.
     if (!before) added.push(name);
     else if (before !== digest) modified.push(name);
@@ -110,16 +146,20 @@ export function plan(
       if (current.get(n) !== h) conflicts.push(n);
     }
   for (const n of current.keys())
-    if (!files.has(n) && !old.has(n)) deleted.push(n);
+    if (!files.has(n) && !old.has(n))
+      (!full && states.get(n)?.state === "remote"
+        ? remoteChanged
+        : deleted
+      ).push(n);
   check(files.has(preload), "Missing preload");
   // A teammate's deployment changes the preload too. It is generated: when
   // it is the only conflict and SAP has other sources that equal the
   // project's, or the last conflicting source was just pulled, the one
   // built here replaces it, named in the confirmation.
-  const theirs =
+  const theirPreload =
     !full && !approved.includes(preload) && conflicts.includes(preload);
   const replaceable =
-    theirs &&
+    theirPreload &&
     conflicts.length === 1 &&
     ((base?.preload && current.get(preload) === base.preload) ||
       Object.entries(index).some(
@@ -131,7 +171,7 @@ export function plan(
   // conflicting sources too, so that pulling them all is enough.
   const replaced: string[] = [],
     unbundled: string[] = [];
-  if (replaceable || (theirs && conflicts.length > 1)) {
+  if (replaceable || (theirPreload && conflicts.length > 1)) {
     const kept = new Map(Object.entries(base?.kept ?? {}));
     for (const [n, h] of current)
       if (
@@ -153,12 +193,20 @@ export function plan(
     upload.push(preload);
   return result();
   function result() {
+    const kept = Object.fromEntries(
+      [...current].filter(([n]) => !files.has(n)),
+    );
     return {
       added,
       modified,
       unchanged,
       deleted,
       conflicts,
+      /** Changed on SAP only; neither uploaded nor in the way. */
+      remoteChanged: remoteChanged.filter((n) => !conflicts.includes(n)),
+      states,
+      /** SAP has files and nothing tells who changed them. */
+      noCommon: !common && current.size > 0,
       replaced,
       unbundled,
       upload,
@@ -166,7 +214,7 @@ export function plan(
       next: {
         index,
         build,
-        kept: Object.fromEntries(deleted.map((n) => [n, current.get(n)!])),
+        kept,
       },
       remote,
       full,
@@ -347,8 +395,11 @@ export async function deploy(
     await save();
     throw new Unverified();
   });
+  const theirs = new Set(p.remoteChanged);
   ensure(
-    Object.entries(p.next.index).every(([n, h]) => end[n] === h),
+    Object.entries(p.next.index).every(
+      ([n, h]) => end[n] === (theirs.has(n) ? p.remote[n] : h),
+    ),
     "Final verification failed",
   );
   const drift = [...new Set([...Object.keys(before), ...Object.keys(end)])]

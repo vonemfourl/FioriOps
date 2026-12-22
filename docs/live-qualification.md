@@ -63,6 +63,7 @@ Stop, record what happened, do not retry, and ask the owner when any of these ha
 ### Conflict and interruption
 
 - [ ] LQ-14 · **A file changed in SE80 after the preview.** Expected: the deployment stops before the first write and the change on SAP is untouched.
+- [ ] LQ-14a · **An image and a controller changed in SE80, nothing here.** Expected: both under Remote changes; after pulling the controller, an Incremental deployment of another file leaves the image as it is on SAP and is Verified.
 - [ ] LQ-15 · **A file changed between the file read and its PUT.** Expected: a stop, an entry in History, and the change on SAP is untouched.
 - [ ] LQ-16 · **A build that fails.** Expected: nothing is written.
 - [ ] LQ-17 · **Cancel in the middle, then Continue Deployment.** Expected: only the remaining files are written, then Verified.

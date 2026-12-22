@@ -84,6 +84,7 @@ import {
   appName,
   DeployOp,
   blockedText,
+  onlyRemote,
   cancelRows,
   driftText,
   fixedMode,
@@ -186,6 +187,8 @@ export type Preview = {
   /** Names listed under Conflicts and under Kept on SAP. */
   conflicts: string[];
   kept: string[];
+  /** Names listed under Remote changes; those that block are conflicts too. */
+  remote?: string[];
   /** Simulation: workspace state keys of the simulated index and content. */
   sim?: { index: string; bodies: string };
   /** Where the application is in the BSP on SAP: "" or "webapp/" or "WebContent/". */
@@ -1622,6 +1625,7 @@ async function planStage(
     mode === "Full" || (fresh && !effective),
     Object.keys(approved),
     bundleInput(source, config),
+    { direct, strict: Boolean(bundle.rebuild) },
   );
   const now = reviewOf({
     root: canon,
@@ -1808,10 +1812,17 @@ function showPlan(x: ShowIn) {
   setEvidence(x.c.status, x.sk, {
     pending: p.upload.length,
     conflicts: p.full ? 0 : p.conflicts.length,
+    remote: p.remoteChanged.length,
   });
   x.c.planned = { root, rows };
   ui.focus();
-  const upToDate = bsp + " is up to date with your " + local + ".";
+  const upToDate = p.remoteChanged.length
+    ? "Nothing to upload to " +
+      bsp +
+      ". " +
+      plural(p.remoteChanged.length, "file") +
+      " changed on SAP, listed under Remote changes."
+    : bsp + " is up to date with your " + local + ".";
   return { where, summary, blocked, id, upToDate };
 }
 /** A preview ends here; its Deploy buttons carry its review. */
@@ -1839,7 +1850,9 @@ async function previewEnd(x: PreviewIn) {
       "warn",
       p.conflicts.length && !p.needsFull
         ? plural(p.conflicts.length, "file") +
-            " changed on SAP since your last deployment. Review them in Changes to Deploy."
+            (onlyRemote(p)
+              ? " changed on SAP, not here. Compare or pull them in Changes to Deploy."
+              : " changed on SAP since your last deployment. Review them in Changes to Deploy.")
         : bsp +
             " already exists on SAP but has no deployment record here. Deploy Full to upload every file, or use SAP's files as the baseline if they match yours.",
       { label: "Deploy…", command: "fdm.deploy" },

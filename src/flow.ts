@@ -6,7 +6,8 @@ import { Files, digests, isText } from "./build";
 import type { DeployConfig, Source } from "./config";
 import { Base, Index, Review, plan } from "./core";
 import { printable } from "./names";
-import { canPull } from "./pull";
+import { type Pullable, canPull } from "./pull";
+import type { Kind } from "./sync";
 
 export type Plan = ReturnType<typeof plan>;
 export type Row = {
@@ -26,6 +27,8 @@ export type Row = {
   journal?: string;
   children?: Row[];
   expanded?: boolean;
+  /** Conflicts and Remote changes: which of them "all" means. */
+  group?: "conflicts" | "remote";
 };
 // Records written before the choice existed have no source: source files.
 export const SOURCES: Record<
@@ -275,9 +278,15 @@ function nextRow(
             description: "Compare, Pull from SAP, or Keep Local below",
             icon: "warning",
           }
-        : !p.upload.length && !x.blocked
-          ? { label: "Up to date", description: where, icon: "pass" }
-          : { label: mode, description: where, icon: "info" };
+        : !p.upload.length && p.remoteChanged.length
+          ? {
+              label: plural(p.remoteChanged.length, "file") + " changed on SAP",
+              description: "nothing to upload · compare or pull them",
+              icon: "info",
+            }
+          : !p.upload.length && !x.blocked
+            ? { label: "Up to date", description: where, icon: "pass" }
+            : { label: mode, description: where, icon: "info" };
 }
 
 function rowContext(
@@ -321,6 +330,7 @@ export function planRows(x: {
     index: remote,
     conflicts: p.conflicts,
     kept: p.deleted,
+    remote: remoteNames(p),
   };
   const file = (
     n: string,
@@ -375,11 +385,6 @@ export function planRows(x: {
   );
   const next = nextRow(p, mode, where, x);
   next.description += " · " + SOURCES[source].short;
-  const conflictGroupContext = p.conflicts.some((n) => canPull(pulls, n))
-    ? "conflicts"
-    : p.conflicts.some((n) => keepable(p, n))
-      ? "conflicts-keep"
-      : undefined;
   const rows = [
     next,
     ...(x.sim && mode === "Preview"
@@ -393,14 +398,16 @@ export function planRows(x: {
           },
         ]
       : []),
-    ...conflictGroup(root, p, file, conflictGroupContext),
+    ...syncRows(root, p, file, pulls),
     ...group(root, "Upload", uploads, "cloud-upload", true, kb(p.bytes)),
     ...group(
       root,
       "Kept on SAP",
-      p.deleted.map((n) =>
-        file(n, "not in your project, never deleted", "lock", true, true),
-      ),
+      p.deleted
+        .filter((n) => p.full || !p.conflicts.includes(n))
+        .map((n) =>
+          file(n, "not in your project, never deleted", "lock", true, true),
+        ),
       "lock",
       false,
       "not deleted",
@@ -411,9 +418,11 @@ export function planRows(x: {
       p.unchanged.map((n) =>
         file(
           n,
-          p.added.includes(n) || p.modified.includes(n)
-            ? "changed here, already the same on SAP"
-            : "",
+          p.states.get(n)?.kind === "converged"
+            ? "same here and on SAP"
+            : p.added.includes(n) || p.modified.includes(n)
+              ? "changed here, already the same on SAP"
+              : "",
           "file",
         ),
       ),
@@ -427,8 +436,51 @@ export function planRows(x: {
 /** A conflict with a local version to keep: not generated, not missing here. */
 export const keepable = (p: Pick<Plan, "unbundled">, n: string) =>
   n !== preloadName && !p.unbundled?.includes(n);
-/** The Conflicts group of Changes to Deploy. */
-const conflictGroup = (
+/** Without a common baseline: said wherever such a plan is shown. */
+export const NO_COMMON =
+  "No common baseline. Concurrent edits cannot be identified.";
+/**
+ * Whether only SAP's side changed in every conflict. The generated preload
+ * follows the others; alone it is a conflict of its own.
+ */
+export function onlyRemote(p: Pick<Plan, "conflicts" | "states">) {
+  const own = p.conflicts.filter((n) => n !== preloadName);
+  return (
+    own.length > 0 && own.every((n) => p.states.get(n)?.state === "remote")
+  );
+}
+/** Listed under Remote changes, whether they block the deployment or not. */
+const remoteNames = (p: Plan) => [
+  ...(p.full
+    ? []
+    : p.conflicts.filter(
+        (n) =>
+          (p.states.get(n)?.state === "remote" && n !== preloadName) ||
+          (n === preloadName && onlyRemote(p)),
+      )),
+  ...p.remoteChanged,
+];
+const NOTES: Partial<Record<Kind, string>> = {
+  "edit-edit": "changed here and on SAP",
+  "delete-edit": "deleted here, changed on SAP",
+  "edit-delete": "changed here, deleted on SAP",
+  "add-add": "added here and on SAP",
+  modify: "changed on SAP, not here",
+  remove: "deleted on SAP, not here · not recreated unless you deploy Full",
+  add: "on SAP, not in your project · new or changed since your last deployment",
+};
+/** What kind of difference a row of Conflicts or Remote changes stands for. */
+function syncNote(p: Plan, n: string) {
+  if (p.unbundled?.includes(n))
+    return "new on SAP, not in your project; SAP's Component-preload.js may contain it";
+  const kind = p.states.get(n)?.kind;
+  return (
+    (n !== preloadName && kind && NOTES[kind]) ||
+    "changed on SAP since your last deployment"
+  );
+}
+/** No common baseline, Conflicts and Remote changes of Changes to Deploy. */
+function syncRows(
   root: string,
   p: Plan,
   file: (
@@ -439,28 +491,60 @@ const conflictGroup = (
     pull: boolean,
     conflict: boolean,
   ) => Row,
-  context: string | undefined,
-) =>
-  group(
-    root,
-    "Conflicts",
-    p.conflicts.map((n) =>
-      file(
-        n,
-        p.unbundled?.includes(n)
-          ? "new on SAP, not in your project; SAP's Component-preload.js may contain it"
-          : "changed on SAP since your last deployment",
-        "warning",
-        true,
-        true,
-        true,
+  pulls: Pullable,
+): Row[] {
+  const theirs = pulls.remote ?? [];
+  const list = (
+    label: string,
+    names: string[],
+    icon: string,
+    kind: "conflicts" | "remote",
+    description: string,
+  ) =>
+    group(
+      root,
+      label,
+      names.map((n) =>
+        file(n, syncNote(p, n), icon, true, true, p.conflicts.includes(n)),
       ),
+      icon,
+      true,
+      description,
+      names.some((n) => canPull(pulls, n))
+        ? names.some((n) => p.conflicts.includes(n) && keepable(p, n))
+          ? "conflicts"
+          : "conflicts-pull"
+        : names.some((n) => p.conflicts.includes(n) && keepable(p, n))
+          ? "conflicts-keep"
+          : undefined,
+    ).map((r) => ({ ...r, group: kind }));
+  const blocks = theirs.some((n) => p.conflicts.includes(n));
+  return [
+    ...(p.noCommon
+      ? [
+          {
+            label: "No common baseline",
+            description: "concurrent edits cannot be identified",
+            icon: "info",
+          },
+        ]
+      : []),
+    ...list(
+      "Conflicts",
+      p.conflicts.filter((n) => !theirs.includes(n)),
+      "warning",
+      "conflicts",
+      "",
     ),
-    "warning",
-    true,
-    "",
-    context,
-  );
+    ...list(
+      "Remote changes",
+      theirs,
+      "cloud",
+      "remote",
+      blocks ? "pull them first" : "stay as they are on SAP",
+    ),
+  ];
+}
 
 /** The plan in words: the log's heading and the confirmation's detail. */
 export function planSummary(x: {
@@ -512,6 +596,7 @@ export function planSummary(x: {
         x.folder +
         ": your webapp/ is compared with it and written there."
       : "") +
+    (p.noCommon ? "\n" + NO_COMMON : "") +
     (x.movedFrom !== undefined
       ? "\nThe application on SAP is now in " +
         x.bsp +
@@ -543,6 +628,9 @@ export function planSummary(x: {
     " unchanged · " +
     p.conflicts.length +
     " conflicts · " +
+    (p.remoteChanged.length
+      ? p.remoteChanged.length + " changed on SAP · "
+      : "") +
     p.deleted.length +
     " kept on SAP"
   );
@@ -567,6 +655,7 @@ export function planLog(
     (p.conflicts.length
       ? "\n" + p.conflicts.map((n) => "  conflict  " + n).join("\n")
       : "") +
+    p.remoteChanged.map((n) => "\n  changed on SAP  " + n).join("") +
     (p.deleted.length
       ? "\n" + p.deleted.map((n) => "  kept on SAP  " + n).join("\n")
       : "") +
@@ -640,7 +729,7 @@ export function unbundledNote({ unbundled }: Pick<Plan, "unbundled">) {
 }
 /** Why a blocked run uploads nothing; files confirmed to overwrite first. */
 export function blockedText(
-  p: Pick<Plan, "conflicts" | "needsFull">,
+  p: Pick<Plan, "conflicts" | "needsFull" | "states" | "unbundled">,
   approved: readonly string[],
   bsp: string,
 ) {
@@ -656,6 +745,14 @@ export function blockedText(
       " you confirmed to overwrite changed since that confirmation, on SAP or in your project" +
       (others ? ", and " + plural(others, "other file") + since : "") +
       next +
+      (all === 1 ? "it." : "them.")
+    );
+  if (all && !p.needsFull && onlyRemote(p))
+    return (
+      plural(all, "file") +
+      " changed on SAP, not here. Nothing was uploaded. Pull " +
+      (all === 1 ? "it" : "them") +
+      " first, or choose Full to overwrite " +
       (all === 1 ? "it." : "them.")
     );
   return all && !p.needsFull

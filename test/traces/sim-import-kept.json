@@ -31,7 +31,7 @@
       "children": [
         {
           "label": "Component.js",
-          "description": "changed on SAP since your last deployment",
+          "description": "added here and on SAP",
           "command": "fdm.diff"
         }
       ]
@@ -42,7 +42,7 @@
       "children": [
         {
           "label": "manifest.json",
-          "description": "changed here, already the same on SAP",
+          "description": "same here and on SAP",
           "command": "vscode.open"
         }
       ]

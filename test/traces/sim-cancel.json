@@ -8,13 +8,14 @@
     "modal: Overwrite 1 file that changed on simulated SAP?"
   ],
   "messages": [
-    "warning: Overwrite 1 file that changed on simulated SAP?\nFull deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 1 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept. [Continue | Review Conflicts]",
+    "warning: Overwrite 1 file that changed on simulated SAP?\nFull deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\n3 files to upload (732 B) · 0 unchanged · 1 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept. [Continue | Review Conflicts]",
     "info: Cancelled. 1 of 3 files was uploaded to ZREVIEW and stays there: cancelling does not undo uploads. The app may still run the previous Component-preload.js until you finish the deployment. [Continue Deployment | Show Changes]"
   ],
   "log": [
     "",
     "<time>  Full deployment · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
+    "No common baseline. Concurrent edits cannot be identified.",
     "3 files to upload (732 B) · 0 unchanged · 1 conflicts · 0 kept on SAP",
     "  upload  Component.js  (new)",
     "  upload  manifest.json  (new)",

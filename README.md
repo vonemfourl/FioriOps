@@ -136,7 +136,7 @@ Run these from the Command Palette under **FioriOps**.
 | Show FioriOps Log                        | Opens the output channel                                                                           |
 | Refresh                                  | Reloads the views                                                                                  |
 
-In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**, **Open Local File**, **Pull File from SAP** and **Keep Local Version (Overwrite SAP)**. The Conflicts group offers **Pull All Conflicting Files from SAP** and **Keep All Local Versions (Overwrite SAP)**.
+In the **Changes to Deploy** view, the file rows also offer **Compare with SAP**, **Open Local File**, **Pull File from SAP** and **Keep Local Version (Overwrite SAP)**. The Conflicts and Remote changes groups offer **Pull All Conflicting Files from SAP** and **Keep All Local Versions (Overwrite SAP)**.
 
 ## Security and privacy
 

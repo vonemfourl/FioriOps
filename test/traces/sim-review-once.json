@@ -8,7 +8,7 @@
   ],
   "messages": [
     "info: Ready to deploy 1 file (source files) to ZREVIEW on simulation · $TMP. Nothing has been sent yet. [Deploy 1 file | Show Changes]",
-    "warning: Run the simulated deployment?\nIncremental deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept. [Continue]",
+    "warning: Run the simulated deployment?\nIncremental deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept. [Continue]",
     "info: Deployed and verified 1 file on ZREVIEW on simulation · $TMP.",
     "warning: The deployment plan changed. Review the files again. [Preview Again]"
   ],
@@ -16,12 +16,14 @@
     "",
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
+    "No common baseline. Concurrent edits cannot be identified.",
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (changed)",
     "",
     "<time>  Incremental deployment · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
+    "No common baseline. Concurrent edits cannot be identified.",
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (changed)",

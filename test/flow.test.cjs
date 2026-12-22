@@ -357,7 +357,11 @@ test("recent packages: eight kept, the newest first, the ninth dropped", () => {
 
 test("blockedText: confirmed files, other conflicts, no record", () => {
   const text = (conflicts, approved, needsFull = false) =>
-    f.blockedText({ conflicts, needsFull }, approved, "ZAPP");
+    f.blockedText(
+      { conflicts, needsFull, unbundled: [], states: new Map() },
+      approved,
+      "ZAPP",
+    );
   const SINCE =
     " you confirmed to overwrite changed since that confirmation, on SAP or in your project";
   const END =
@@ -394,7 +398,7 @@ test("unbundledNote: names at most three modules", () => {
 });
 
 test("planLog: no empty line without uploads", () => {
-  const p = { conflicts: ["a"], deleted: [] };
+  const p = { conflicts: ["a"], deleted: [], remoteChanged: [] };
   a.equal(f.planLog("t", "s", [], p, []), "\nt  s\n  conflict  a");
 });
 
@@ -419,4 +423,143 @@ test("driftText: count and the first five names, printable", () => {
     "SAP changed during the deployment: 7 files not part of it (1, 2, 3, 4, 5 and 2 more).",
   );
   a.ok(!driftText(["a\u202eb.js"]).includes("\u202e"));
+});
+
+test("planRows: remote changes apart from conflicts, each with its kind", () => {
+  const { digest } = require("../out/build");
+  const h = (s) => digest(Buffer.from(s));
+  const B = "Component-preload.js";
+  const local = files({
+    "both.js": "mine",
+    "theirs.js": "old",
+    "logo.png": "logo",
+    "gone.png": "gone",
+    "same.txt": "new",
+  });
+  const base = {
+    build: "b",
+    index: {
+      "both.js": h("old"),
+      "theirs.js": h("old"),
+      "logo.png": h("logo"),
+      "gone.png": h("gone"),
+      "same.txt": h("old"),
+      "del.js": h("old"),
+    },
+    kept: {},
+  };
+  const remote = {
+    "both.js": h("sap"),
+    "theirs.js": h("sap"),
+    "logo.png": h("sap"),
+    "same.txt": h("new"),
+    "del.js": h("sap"),
+    "added.txt": h("sap"),
+  };
+  const show = (files, remote, base, o) => {
+    const p = plan(files, "b", remote, base, false, [], undefined, o);
+    const x = f.planRows({
+      root: "/w/app",
+      source: "webapp",
+      files,
+      remote,
+      plan: p,
+      mode: "Preview",
+      where: "w",
+      fresh: false,
+      blocked: p.conflicts.length > 0,
+      review: "R",
+      open: () => undefined,
+    });
+    const of = (label) =>
+      x.rows.find((r) => r.label.startsWith(label))?.children ?? [];
+    return { ...x, p, of };
+  };
+  const x = show(local, remote, base);
+  a.deepEqual(
+    x.of("Conflicts").map((r) => [r.label, r.description]),
+    [
+      ["both.js", "changed here and on SAP"],
+      ["del.js", "deleted here, changed on SAP"],
+    ],
+  );
+  a.deepEqual(
+    x.of("Remote changes").map((r) => r.label),
+    ["theirs.js", "logo.png", "gone.png", "added.txt"],
+  );
+  const row = (n) => x.of("Remote changes").find((r) => r.label === n);
+  a.match(row("theirs.js").description, /^changed on SAP, not here$/);
+  a.match(row("theirs.js").context, /conflict pull$/);
+  a.match(row("logo.png").context, /^file open pull$/);
+  a.match(row("gone.png").description, /^deleted on SAP, not here/);
+  a.doesNotMatch(row("gone.png").context, /pull/);
+  a.match(row("added.txt").description, /not in your project/);
+  a.equal(x.of("Unchanged")[0].description, "same here and on SAP");
+  a.equal(x.of("Kept on SAP").length, 0);
+  // Pull All means the files of its own group.
+  const { pullRows } = require("../out/pull");
+  const group = (g) => ({ root: "/w/app", group: g });
+  a.deepEqual(pullRows(x.pulls, group("conflicts"), true), [
+    "both.js",
+    "del.js",
+  ]);
+  a.deepEqual(pullRows(x.pulls, group("remote"), true), [
+    "theirs.js",
+    "logo.png",
+    "added.txt",
+  ]);
+  a.deepEqual(pullRows(x.pulls, { root: "/w/app", file: "logo.png" }), [
+    "logo.png",
+  ]);
+
+  // Nothing to upload, but SAP differs: never "Up to date".
+  const only = new Map([
+    ["logo.png", Buffer.from("logo")],
+    [B, local.get(B)],
+  ]);
+  const at = { "logo.png": h("logo"), [B]: h("p") };
+  only.set(B, Buffer.from("p"));
+  const y = show(
+    only,
+    { ...at, "logo.png": h("sap") },
+    { index: at, build: "b", kept: {} },
+  );
+  a.equal(y.rows[0].label, "1 file changed on SAP");
+  a.match(y.rows[0].description, /^nothing to upload/);
+  a.match(y.p.conflicts.join(), /^$/);
+
+  // Without a common baseline the plan says so.
+  const z = show(local, remote, { index: remote, build: "" }, { direct: true });
+  a.equal(z.rows[1].label, "No common baseline");
+  a.equal(z.of("Remote changes").length + z.of("Conflicts").length, 0);
+  a.ok(!x.rows.some((r) => r.label === "No common baseline"));
+  const said = (p) =>
+    f.planSummary({
+      mode: "Incremental",
+      where: "w",
+      configFile: "c",
+      off: [],
+      source: "webapp",
+      omitted: 0,
+      left: 0,
+      direct: false,
+      retry: false,
+      plan: p,
+    });
+  a.match(
+    said(z.p),
+    /No common baseline\. Concurrent edits cannot be identified\./,
+  );
+  a.doesNotMatch(said(x.p), /No common baseline/);
+  a.match(said(x.p), /3 changed on SAP/);
+});
+test("blockedText: remote changes are not called conflicts with your own", () => {
+  const p = (state) => ({
+    conflicts: ["a.js", "Component-preload.js"],
+    needsFull: false,
+    unbundled: [],
+    states: new Map([["a.js", { state, kind: "modify" }]]),
+  });
+  a.match(f.blockedText(p("remote"), [], "Z"), /changed on SAP, not here/);
+  a.doesNotMatch(f.blockedText(p("conflict"), [], "Z"), /not here/);
 });

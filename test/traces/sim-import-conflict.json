@@ -32,7 +32,7 @@
       "children": [
         {
           "label": "Component.js",
-          "description": "changed on SAP since your last deployment",
+          "description": "changed here and on SAP",
           "command": "fdm.diff"
         }
       ]
