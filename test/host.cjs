@@ -127,7 +127,8 @@ async function exercise(api) {
       require("path").resolve(__dirname, "../evidence/simulation.png"),
     ]);
   }
-  await exec("incremental", 0, 0, 0, 0, 0);
+  // The application only: the last verified target is used again (spec 042).
+  await exec("incremental", 0);
   assert.ok(
     notices.some((s) => s.includes("up to date")),
     JSON.stringify({ notices, errors, warnings }),
