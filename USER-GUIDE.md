@@ -78,6 +78,14 @@ The line under the view's title names the target, and the one above the rows say
 - For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.
 - Before the first deployment from this workspace, the row only says that local files changed: run a preview to compare with SAP.
 
+**Readiness**, above the files, says what the preview has proven and what it has not. Expand it to see each check with its reason:
+
+- **Pass**: proven by what was read. **Warning**: worth knowing, does not stop you. **Fail**: the deployment stops; the row says what to do.
+- **Unknown**: not proven. **Write permission** is always unknown before a deployment, because FioriOps never writes to test it. The transport request is unknown in a preview, because it is chosen when you deploy.
+- **Not applicable**: for example the transport request of `$TMP`.
+
+The checks run again when you deploy, after the transport request is chosen. The confirmation lists everything that is not a Pass.
+
 Deleted files are listed but never deleted on SAP. `Component-preload.js` is rebuilt by the preview. Only a preview checks SAP, so changes made there by others show up at the next preview.
 
 Select **Deploy … files** in the message or in **Changes to Deploy** to deploy exactly what the preview listed. If anything changed since the preview (a file on SAP, a local file, the target, the source or the build), FioriOps uploads nothing and says "The deployment plan changed. Review the files again." Nothing is uploaded until you confirm the summary.

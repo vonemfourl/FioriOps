@@ -8,7 +8,7 @@
     "modal: Overwrite 1 file that changed on simulated SAP?"
   ],
   "messages": [
-    "warning: Overwrite 1 file that changed on simulated SAP?\nFull deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\n3 files to upload (732 B) · 0 unchanged · 1 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept. [Continue | Review Conflicts]",
+    "warning: Overwrite 1 file that changed on simulated SAP?\nFull deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\n3 files to upload (732 B) · 0 unchanged · 1 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nReadiness:\n• Concurrency: Warning · No common baseline. Concurrent edits cannot be identified. [Continue | Review Conflicts]",
     "info: Cancelled. 1 of 3 files was uploaded to ZREVIEW and stays there: cancelling does not undo uploads. The app may still run the previous Component-preload.js until you finish the deployment. [Continue Deployment | Show Changes]"
   ],
   "log": [
@@ -21,6 +21,14 @@
     "  upload  manifest.json  (new)",
     "  upload  Component-preload.js  (generated)",
     "  conflict  Component.js",
+    "Readiness",
+    "  Pass            Connection and target · Package and every file of the BSP were read",
+    "  Not applicable  Request and lock · Local package, no transport request",
+    "  Pass            Build and identity · Application demo.freestyle",
+    "  Warning         Concurrency · No common baseline. Concurrent edits cannot be identified.",
+    "  Not applicable  Write permission · Simulation",
+    "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
+    "  Not applicable  Recovery · Recovery snapshots are not available in this version",
     "Cancelled. 1 of 3 files was uploaded to ZREVIEW and stays there: cancelling does not undo uploads. The app may still run the previous Component-preload.js until you finish the deployment.",
     "Result: Cancelled"
   ],

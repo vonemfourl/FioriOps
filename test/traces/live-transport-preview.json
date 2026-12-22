@@ -18,13 +18,55 @@
     "3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (new)",
     "  upload  manifest.json  (new)",
-    "  upload  Component-preload.js  (generated)"
+    "  upload  Component-preload.js  (generated)",
+    "Readiness",
+    "  Pass            Connection and target · BSP not on SAP; it will be created in ZDEMO",
+    "  Unknown         Request and lock · Chosen when you deploy to ZDEMO",
+    "  Pass            Build and identity · Application demo.freestyle",
+    "  Not applicable  Concurrency · The BSP is new",
+    "  Unknown         Write permission · Not tested. SAP decides at the first write.",
+    "  Pass            Retained files and index · No other file on SAP · the application index is asked to refresh after verification",
+    "  Not applicable  Recovery · Recovery snapshots are not available in this version"
   ],
   "tree": [
     {
       "label": "Deploy 3 files",
       "description": "to ZAPP on DEV 100 · ZDEMO · source files",
       "command": "fdm.deploy"
+    },
+    {
+      "label": "Readiness",
+      "description": "3 passed · 2 unknown",
+      "children": [
+        {
+          "label": "Connection and target",
+          "description": "Pass · BSP not on SAP; it will be created in ZDEMO"
+        },
+        {
+          "label": "Request and lock",
+          "description": "Unknown · Chosen when you deploy to ZDEMO"
+        },
+        {
+          "label": "Build and identity",
+          "description": "Pass · Application demo.freestyle"
+        },
+        {
+          "label": "Concurrency",
+          "description": "Not applicable · The BSP is new"
+        },
+        {
+          "label": "Write permission",
+          "description": "Unknown · Not tested. SAP decides at the first write."
+        },
+        {
+          "label": "Retained files and index",
+          "description": "Pass · No other file on SAP · the application index is asked to refresh after verification"
+        },
+        {
+          "label": "Recovery",
+          "description": "Not applicable · Recovery snapshots are not available in this version"
+        }
+      ]
     },
     {
       "label": "Upload (3)",

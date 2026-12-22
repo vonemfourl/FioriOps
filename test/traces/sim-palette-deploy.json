@@ -14,7 +14,7 @@
   ],
   "messages": [
     "info: Ready to deploy 1 file (source files) to ZREVIEW on simulation · $TMP. Nothing has been sent yet. [Deploy 1 file | Show Changes]",
-    "warning: Run the simulated deployment?\nIncremental deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept. [Continue]",
+    "warning: Run the simulated deployment?\nIncremental deployment · ZREVIEW on simulation · $TMP\nSource: Source files (webapp/)\nNo common baseline. Concurrent edits cannot be identified.\nCompared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.\n1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nReadiness:\n• Concurrency: Warning · No common baseline. Concurrent edits cannot be identified. [Continue]",
     "info: Deployed and verified 1 file on ZREVIEW on simulation · $TMP."
   ],
   "log": [
@@ -25,6 +25,14 @@
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (changed)",
+    "Readiness",
+    "  Pass            Connection and target · Package and every file of the BSP were read",
+    "  Not applicable  Request and lock · Local package, no transport request",
+    "  Pass            Build and identity · Application demo.freestyle",
+    "  Warning         Concurrency · No common baseline. Concurrent edits cannot be identified.",
+    "  Not applicable  Write permission · Simulation",
+    "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
+    "  Not applicable  Recovery · Recovery snapshots are not available in this version",
     "",
     "<time>  Incremental deployment · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
@@ -32,6 +40,14 @@
     "Compared directly with the files on SAP (first deployment from this workspace). Files that differ are overwritten.",
     "1 file to upload (158 B) · 1 unchanged · 0 conflicts · 0 kept on SAP",
     "  upload  Component.js  (changed)",
+    "Readiness",
+    "  Pass            Connection and target · Package and every file of the BSP were read",
+    "  Not applicable  Request and lock · Local package, no transport request",
+    "  Pass            Build and identity · Application demo.freestyle",
+    "  Warning         Concurrency · No common baseline. Concurrent edits cannot be identified.",
+    "  Not applicable  Write permission · Simulation",
+    "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
+    "  Not applicable  Recovery · Recovery snapshots are not available in this version",
     "Result: Verified"
   ],
   "tree": [

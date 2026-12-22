@@ -1,6 +1,15 @@
 // The deploy flow: target, plan, then the preview or the deployment. Headless:
 // it reaches the editor only through the Ui of src/ui.ts.
 import { prepareSelected } from "./selection";
+import {
+  type Phase,
+  concurrencyBlocked,
+  evaluate,
+  firstBlocking,
+  readinessDetail,
+  readinessLog,
+  readinessRow,
+} from "./preflight";
 import { mergeable, remember as keepCommon } from "./common";
 import type { ContentStore, Scope } from "./content";
 import type { Merge } from "./mergeflow";
@@ -10,6 +19,8 @@ import { promisify } from "node:util";
 import {
   bundleInput,
   prepare,
+  appId,
+  digest,
   digests,
   ensure,
   hash,
@@ -69,6 +80,7 @@ import {
 } from "./filestore";
 import { FilestoreRepository, Lookups } from "./sap";
 import {
+  type TransportCheck,
   createTransport as createSapTransport,
   Pending,
   pendingKey,
@@ -83,6 +95,7 @@ import {
 } from "./cts";
 import { Cache, SIMULATION } from "./diff";
 import {
+  stamp,
   Plan,
   Row,
   SOURCES,
@@ -790,6 +803,8 @@ type ShowIn = Pick<
   | "sk"
   | "source"
   | "target"
+  | "base"
+  | "tx"
 >;
 /** What the end of a preview reads. */
 type PreviewIn = Pick<
@@ -876,6 +891,8 @@ type UploadIn = Pick<
   | "target"
   | "tx"
   | "where"
+  | "base"
+  | "direct"
 >;
 /** What choosing the request and writer reads. */
 type WriterIn = Pick<
@@ -900,6 +917,9 @@ type WriterIn = Pick<
   | "target"
   | "tx"
   | "where"
+  | "base"
+  | "direct"
+  | "remoteIndex"
 >;
 /** What the journal of a deployment reads. */
 type JournalIn = Pick<
@@ -1846,6 +1866,55 @@ const scopeOf = (x: { canon: string; target: Target }): Scope => ({
   client: x.target.client,
   bsp: x.target.bsp,
 });
+/** The checks of src/preflight.ts, from what this run has read. */
+function readiness(
+  x: Pick<
+    Planned,
+    | "base"
+    | "bundle"
+    | "config"
+    | "direct"
+    | "fresh"
+    | "live"
+    | "p"
+    | "pkg"
+    | "remoteIndex"
+    | "target"
+    | "tx"
+  >,
+  phase: Phase,
+  check?: TransportCheck,
+) {
+  const { bundle, live, p } = x;
+  const manifest = bundle.files.get("manifest.json");
+  return evaluate(
+    {
+      live: Boolean(live),
+      pkg: x.pkg,
+      lockedIn: check?.locked?.number,
+      listed: check?.requests.map((r) => r.number),
+      made: x.tx.made || undefined,
+      request: x.target.request || undefined,
+      // cannotUpload() has stopped the run before this for any other list.
+      unfit: [],
+      appId: appId(bundle.files),
+      manifestSame: Boolean(
+        manifest && digest(manifest) === x.remoteIndex["manifest.json"],
+      ),
+      excluded: bundle.omitted.length + bundle.left.length,
+      base: Boolean(x.base) && !x.direct,
+      fresh: x.fresh,
+      plan: p,
+      index: !live
+        ? "simulation"
+        : x.config.appIndex === false
+          ? "off"
+          : "requested",
+    },
+    phase,
+    new Date(),
+  );
+}
 async function showPlan(x: ShowIn) {
   const { ui } = x.c;
   const {
@@ -1879,7 +1948,7 @@ async function showPlan(x: ShowIn) {
     package: pkg,
     client: live?.p.client,
   });
-  const blocked = p.needsFull || (p.conflicts.length > 0 && !p.full);
+  const blocked = concurrencyBlocked(p);
   const scope = scopeOf(x);
   const can = await mergeable(x.c, {
     scope,
@@ -1940,6 +2009,14 @@ async function showPlan(x: ShowIn) {
     selected: bundle.selected,
     selectable,
   });
+  // Below what to do next, above the files.
+  const checks = readiness(x, "preview");
+  const files = rows.findIndex((r) => r.children);
+  rows.splice(
+    files < 0 ? rows.length : files,
+    0,
+    ...stamp([readinessRow(checks, root)], id),
+  );
   ui.changes(withOpen(x.c, root, x.canon, rows));
   showHeading(x.c);
   const summary = planSummary({
@@ -1958,7 +2035,9 @@ async function showPlan(x: ShowIn) {
     bsp,
   });
   ui.log(
-    planLog(new Date().toLocaleTimeString(), summary, uploads, p, bundle.left),
+    planLog(new Date().toLocaleTimeString(), summary, uploads, p, bundle.left) +
+      "\n" +
+      readinessLog(checks),
   );
   // A conflict is work left too: never "up to date".
   setEvidence(x.c.status, x.sk, {
@@ -2211,6 +2290,18 @@ async function chooseWriter(x: WriterIn) {
       x.tx.seen,
     );
   await writer.validate(target);
+  const checks = readiness(
+    x,
+    "execute",
+    live && (await x.tx.seen.check?.catch(() => undefined)),
+  );
+  const stop = firstBlocking(checks);
+  // Before the question: nothing is confirmed that cannot be done. A full
+  // deployment confirms its conflicts below.
+  ensure(
+    !stop,
+    "Not ready to deploy: " + stop?.label + ": " + stop?.explanation + ".",
+  );
   if (target.request) {
     where += " · " + target.request;
     const sel = state.get<Selection>("sel" + root);
@@ -2237,7 +2328,8 @@ async function chooseWriter(x: WriterIn) {
           target.request +
           ". Check the request in SE09 or SE10 afterwards; FioriOps never releases it."
         : "") +
-      (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "");
+      (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "") +
+      readinessDetail(checks);
   if (p.conflicts.length) {
     const c = await ui.modal(question, detail, "Continue", "Review Conflicts");
     // Nothing has been written yet: the rows are there to compare.

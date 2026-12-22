@@ -14,7 +14,15 @@
     "<time>  Preview · ZREVIEW on simulation · $TMP",
     "Source: Source files (webapp/)",
     "0 files to upload (0 B) · 1 unchanged · 1 conflicts · 0 kept on SAP",
-    "  conflict  Component.js"
+    "  conflict  Component.js",
+    "Readiness",
+    "  Pass            Connection and target · Package and every file of the BSP were read",
+    "  Not applicable  Request and lock · Local package, no transport request",
+    "  Pass            Build and identity · Application demo.freestyle",
+    "  Fail            Concurrency · 1 file changed on SAP",
+    "  Not applicable  Write permission · Simulation",
+    "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
+    "  Not applicable  Recovery · Recovery snapshots are not available in this version"
   ],
   "tree": [
     {
@@ -25,6 +33,40 @@
       "label": "Preview on SAP",
       "description": "this preview was a simulation · choose a system",
       "command": "fdm.preview"
+    },
+    {
+      "label": "Readiness",
+      "description": "3 passed · 1 failed",
+      "children": [
+        {
+          "label": "Connection and target",
+          "description": "Pass · Package and every file of the BSP were read"
+        },
+        {
+          "label": "Request and lock",
+          "description": "Not applicable · Local package, no transport request"
+        },
+        {
+          "label": "Build and identity",
+          "description": "Pass · Application demo.freestyle"
+        },
+        {
+          "label": "Concurrency",
+          "description": "Fail · 1 file changed on SAP · Review the conflicts, pull them, or choose Full"
+        },
+        {
+          "label": "Write permission",
+          "description": "Not applicable · Simulation"
+        },
+        {
+          "label": "Retained files and index",
+          "description": "Pass · No other file on SAP · Simulation has no application index"
+        },
+        {
+          "label": "Recovery",
+          "description": "Not applicable · Recovery snapshots are not available in this version"
+        }
+      ]
     },
     {
       "label": "Conflicts (1)",

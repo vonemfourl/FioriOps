@@ -274,6 +274,15 @@ test("a local edit cannot reach SAP: src/local.ts imports no client", () => {
   ]);
 });
 
+test("src/preflight.ts judges only: it imports no SAP, file or process module", () => {
+  const src = read("src/preflight.ts");
+  a.deepEqual(
+    [...new Set([...src.matchAll(/from "([^"]+)"/g)].map((m) => m[1]))].sort(),
+    ["./flow", "./names"],
+  );
+  a.doesNotMatch(src, /import\(|require\(/);
+});
+
 test("the live qualification checklist covers the scenario groups and measurements, and the prompt uses it", () => {
   const list = read("docs/live-qualification.md"),
     prompt = read("docs/live-test-prompt.md"),
