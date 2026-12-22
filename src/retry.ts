@@ -88,7 +88,16 @@ export function resolvePin(
       refused:
         "This deployment was resolved with Use SAP Version as Baseline. Nothing was sent.",
     };
-  const n = newestFor(entries, root, canon, e.target)!;
+  if (e.unsent)
+    return {
+      refused:
+        "This deployment stopped before anything was uploaded. Nothing was sent.",
+    };
+  const n = newestFor(entries, root, canon, e.target);
+  if (!n)
+    return {
+      refused: "This deployment is no longer in History. Nothing was sent.",
+    };
   // What it wrote is not the project's: only a restore can finish it.
   if (n.mode === RESTORE && isOpen(n)) return { refused: LAST_WAS_RESTORE };
   if (n.id !== e.id)
