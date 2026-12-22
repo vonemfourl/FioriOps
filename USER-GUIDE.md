@@ -15,6 +15,10 @@
 
 ## Try it in Simulation
 
+**The demo.** Run **FioriOps: Try the Interactive Demo**, or use the button in the empty **Applications** view. FioriOps copies a small application into its own folder and opens it in a new window with `TUTORIAL.md`. If VS Code asks, trust the folder. The demo always deploys to Simulation and never uses your SAP connections. It ships ready-made bundles for the tutorial's edits only; a preview says so if you change something else. **Demo: Reset the Sample** starts again. Each start makes a new numbered folder; old ones can be deleted.
+
+**Your own application.**
+
 Simulation is a practice system inside your workspace. It needs no connection and sends nothing to SAP.
 
 1. Open a trusted project folder with a UI5 application and run `npm install`.

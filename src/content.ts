@@ -141,6 +141,9 @@ export class ContentStore {
   private key(): Promise<Buffer>;
   private async key(create = true) {
     if (!this.opened) {
+      // Nothing was ever kept: the secret storage is not even asked.
+      if (!create && !(await fs.lstat(this.dir).catch(() => undefined)))
+        return undefined;
       const k = await keyOf(this.secrets, KEY, create);
       if (!k) return undefined;
       // What an earlier key sealed cannot be read any more.

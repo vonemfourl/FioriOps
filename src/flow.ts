@@ -656,6 +656,8 @@ export function planSummary(x: {
   left: number;
   direct: boolean;
   retry: boolean;
+  /** Built with the demo's ready-made bundles. */
+  sample?: boolean;
   /** Where the application is in the BSP on SAP: "" or a folder of APP_DIRS. */
   folder?: string;
   /** Previous baseline folder when the application moved on SAP. */
@@ -678,6 +680,7 @@ export function planSummary(x: {
       : "") +
     "\nSource: " +
     SOURCES[x.source].label +
+    (x.sample ? " · Simulation · sample build" : "") +
     (x.omitted
       ? "\n" +
         plural(x.omitted, "TypeScript file") +

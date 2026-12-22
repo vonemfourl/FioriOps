@@ -79,6 +79,8 @@ export interface Ui {
   file(path: string): unknown;
   /** The local file in the active editor, if any. */
   activeFile(): string | undefined;
+  /** Opens a folder in a new window. */
+  openFolder(path: string): PromiseLike<unknown>;
   /** Opens a local file in an editor. */
   open(path: string): PromiseLike<unknown>;
   /**

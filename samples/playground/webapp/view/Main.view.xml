@@ -1,0 +1,19 @@
+<mvc:View
+  controllerName="demo.purchaseorder.controller.Main"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+>
+  <Page title="{i18n>title}">
+    <headerContent>
+      <Button text="{i18n>count}" press=".onCount" />
+      <Button text="{i18n>refresh}" press=".onRefresh" />
+    </headerContent>
+    <List items="{/orders}">
+      <StandardListItem
+        title="{supplier}"
+        description="{id}"
+        info="{amount}"
+      />
+    </List>
+  </Page>
+</mvc:View>

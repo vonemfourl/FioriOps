@@ -15,7 +15,7 @@ export async function remember(
 ) {
   const app = appId(x.files);
   // Build files are output: there is nothing local to merge into.
-  if (c.keep() !== "on" || x.source !== "webapp" || !app) return;
+  if (c.keep(x.scope.root) !== "on" || x.source !== "webapp" || !app) return;
   const meta: Meta = { pkg: x.pkg, app };
   await c.content.record(x.scope, meta, x.files, agreed).catch(() => {
     c.ui.log(
@@ -36,7 +36,8 @@ export async function mergeable(
   },
 ): Promise<ReadonlySet<string>> {
   const app = appId(x.files);
-  if (c.keep() !== "on" || x.source !== "webapp" || !app) return new Set();
+  if (c.keep(x.scope.root) !== "on" || x.source !== "webapp" || !app)
+    return new Set();
   const names = [...x.states].flatMap(([n, s]) => {
     const b = x.files.get(n);
     return s.kind === "edit-edit" && b && keeps(n, b) ? [n] : [];

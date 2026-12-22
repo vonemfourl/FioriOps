@@ -2,6 +2,7 @@
 // Read-only: GET requests to the connection's own address, built from the
 // checked BSP name and never from the content of a file. Each answer says
 // what was seen; what cannot be seen from here stays Unknown.
+import { notInDemo } from "./demo";
 import { digest, ensure } from "./build";
 import { choose } from "./connections";
 import { type Base, type Index, key } from "./core";
@@ -393,6 +394,7 @@ export function healthSummary(bsp: string, findings: readonly Finding[]) {
 export async function health(c: Ctx, row?: Row) {
   const { ui, state } = c;
   const NONE = "No project: what is on SAP only";
+  await notInDemo(c, row?.root);
   const roots = await c.roots();
   const chosen =
     row?.root ??
@@ -408,6 +410,7 @@ export async function health(c: Ctx, row?: Row) {
         ).description
       : "");
   const root = chosen || undefined;
+  if (root) await notInDemo(c, root);
   const sel = root ? state.get<Selection>("sel" + root) : undefined;
   const p =
     (sel?.profile && c.profiles().find((q) => q.id === sel.profile)) ||

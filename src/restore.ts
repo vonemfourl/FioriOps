@@ -43,14 +43,8 @@ import { Check, evaluate, firstBlocking, readinessDetail } from "./preflight";
 import { RESTORE, connectionOf, openFor } from "./retry";
 import { FilestoreRepository } from "./sap";
 import { chooseRun } from "./snapshotflow";
-import {
-  DAMAGED,
-  NO_KEY,
-  OTHER,
-  SnapshotStore,
-  captures,
-  policyOf,
-} from "./snapshots";
+import { DAMAGED, NO_KEY, OTHER, SnapshotStore, captures } from "./snapshots";
+import { policyFor } from "./demo";
 import { forgetEvidence, restoreText, statusKey } from "./status";
 import { cancel } from "./ui";
 
@@ -438,7 +432,7 @@ async function confirmed(
 /** The checks that say something about a restore. */
 async function readiness(x: Restore): Promise<Check[]> {
   const { c, live, tx, target, p } = x;
-  const off = captures(policyOf(c.g), c.remote);
+  const off = captures(policyFor(c, x.canon), c.remote);
   const check = live && (await tx.seen.check?.catch(() => undefined));
   const usable =
     !off &&

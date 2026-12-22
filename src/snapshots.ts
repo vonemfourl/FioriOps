@@ -95,6 +95,9 @@ export class SnapshotStore {
    */
   static async open(storage: string, secrets: Secrets, create: boolean) {
     const root = SnapshotStore.folder(storage);
+    // Nothing was ever kept: the secret storage is not even asked.
+    if (!create && !(await fs.lstat(root).catch(() => undefined)))
+      return undefined;
     const held = await keyOf(secrets, KEY, create);
     if (!held) return undefined;
     if (create) await fs.mkdir(root, { recursive: true, mode: 0o700 });

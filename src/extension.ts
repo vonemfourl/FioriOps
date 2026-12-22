@@ -1,3 +1,5 @@
+import { FOLDER, inDemo } from "./demo";
+import { playground, reset, teammate, welcome } from "./playground";
 import * as v from "vscode";
 import {
   compareVersions,
@@ -111,6 +113,10 @@ export async function projects() {
       .sort(),
   );
 }
+const openFolder = (path: string) =>
+  v.commands.executeCommand("vscode.openFolder", v.Uri.file(path), {
+    forceNewWindow: true,
+  });
 // The editor for the headless flows. It reads `w` at each call: tests
 // replace it with inject().
 function editorUi(o: {
@@ -161,6 +167,7 @@ function editorUi(o: {
     explain: (title, detail) =>
       void w.showInformationMessage(title, { modal: true, detail }),
     open: (f) => v.commands.executeCommand("vscode.open", v.Uri.file(f)),
+    openFolder,
     diff(ref, sap, local, title, as = {}) {
       const doc = (scheme: string, text: string) => {
         cache.set(scheme, ref, text);
@@ -228,10 +235,7 @@ function editorUi(o: {
           0,
           { uri: folder },
         );
-      else if (next === "Open in New Window")
-        await v.commands.executeCommand("vscode.openFolder", folder, {
-          forceNewWindow: true,
-        });
+      else if (next === "Open in New Window") await openFolder(f);
     },
     fail: (e, prefix) =>
       fail(prefix ? new Shown(prefix + shown(e), { cause: e }) : e),
@@ -542,6 +546,9 @@ function dispatch(
     snapshots: () => configure(cx),
     exportReport: (row) => exportReport(cx, row),
     restore: (row) => restore(cx, row),
+    playground: () => playground(cx),
+    playgroundTeammate: () => teammate(cx),
+    playgroundReset: () => reset(cx),
     health: (row) => health(cx, row),
     compareVersions: (row) => compareVersions(cx, row),
     fresh: async () => {
@@ -743,17 +750,20 @@ export function activate(ctx: v.ExtensionContext) {
     told,
     apps: new Map(),
     storage,
+    samples: join(ctx.extensionPath, "samples", FOLDER),
     remote: v.env.remoteName,
     content: new ContentStore(storage, ctx.secrets),
     // Read at each use: a change of the setting counts at once.
-    keep: () =>
-      v.env.remoteName !== undefined
-        ? "remote"
-        : v.workspace
-              .getConfiguration("fdm")
-              .get<boolean>("keepCommonVersions", false)
-          ? "on"
-          : "off",
+    keep: (canon) =>
+      canon && inDemo({ storage }, canon)
+        ? "off"
+        : v.env.remoteName !== undefined
+          ? "remote"
+          : v.workspace
+                .getConfiguration("fdm")
+                .get<boolean>("keepCommonVersions", false)
+            ? "on"
+            : "off",
     merges: new Map(),
   };
   const requests = new Transports(cx, () => transports.event.fire());
@@ -763,6 +773,7 @@ export function activate(ctx: v.ExtensionContext) {
     output.appendLine("Recovery snapshots: cleanup failed"),
   );
   void dropOldDrafts(storage).catch(() => undefined);
+  if (v.workspace.isTrusted) void welcome(cx).catch(() => undefined);
   const refresh = () =>
     cleaned
       .then(() => showRows(cx, views))

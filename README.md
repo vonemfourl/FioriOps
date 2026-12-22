@@ -95,7 +95,11 @@ Your SAP Basis team can give you the address, the client and the authorizations.
 
 ## Get started
 
-**Try it without an SAP system**
+**Try the demo**
+
+Run **FioriOps: Try the Interactive Demo**. A small application and a tutorial open in a new window: deploy it, change a line, and resolve a conflict with a teammate. It needs no SAP system, no UI5 tooling and no network.
+
+**Try your own application without an SAP system**
 
 1. Open your UI5 project and run `npm install`.
 2. Open **FioriOps** in the Activity Bar. Your application is listed under **Applications**.
@@ -132,6 +136,9 @@ Run these from the Command Palette under **FioriOps**.
 | Test SAP Connection                      | Read-only check of the connection                                                                  |
 | Run SAP Diagnostics (Read-Only)          | Writes a JSON report about the system's services                                                   |
 | Check Application Health (Read-Only)     | Reports whether SAP holds and serves what you deployed                                             |
+| Try the Interactive Demo                 | Opens a small demo application with a tutorial, in Simulation                                      |
+| Demo: Simulate a Teammate's Change       | In the demo: changes a file in the simulated system                                                |
+| Demo: Reset the Sample                   | In the demo: restores its files and forgets its runs                                               |
 | Refresh Transport Requests               | Lists your modifiable requests in the Transports view                                              |
 | Inspect Objects                          | Checks whether SAP's list shows the deployed application in the request                            |
 | Copy Request Number                      | Copies the number of a request                                                                     |

@@ -119,6 +119,24 @@
         "category": "FioriOps"
       },
       {
+        "command": "fdm.playground",
+        "title": "Try the Interactive Demo",
+        "category": "FioriOps",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "fdm.playgroundTeammate",
+        "title": "Demo: Simulate a Teammate's Change",
+        "category": "FioriOps",
+        "icon": "$(person)"
+      },
+      {
+        "command": "fdm.playgroundReset",
+        "title": "Demo: Reset the Sample",
+        "category": "FioriOps",
+        "icon": "$(discard)"
+      },
+      {
         "command": "fdm.health",
         "title": "Check Application Health (Read-Only)",
         "category": "FioriOps"
@@ -569,7 +587,7 @@
     "viewsWelcome": [
       {
         "view": "fdm0",
-        "contents": "No Fiori application in this workspace yet. FioriOps looks for folders that contain webapp/manifest.json.\n[Import BSP Application from SAP](command:fdm.import)\n[Open Folder](command:vscode.openFolder)"
+        "contents": "No Fiori application in this workspace yet. FioriOps looks for folders that contain webapp/manifest.json.\n[Try the Interactive Demo](command:fdm.playground)\n[Add SAP Connection](command:fdm.add)\n[Import BSP Application from SAP](command:fdm.import)\n[Open Folder](command:vscode.openFolder)\n[Open Documentation](https://github.com/vonemfourl/FioriOps#readme)"
       },
       {
         "view": "fdm1",

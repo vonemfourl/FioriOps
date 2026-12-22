@@ -171,6 +171,7 @@ test("publishing builds first and needs no bypass flag", () => {
   a.equal(pkg.dependencies, undefined);
 });
 
+const SAMPLE = "samples/playground/";
 test("the package holds only listing files, and the README links resolve in it", async () => {
   const files = (
     await require("@vscode/vsce").listFiles({ cwd: root, dependencies: false })
@@ -191,7 +192,28 @@ test("the package holds only listing files, and the README links resolve in it",
     if (!/^https?:/.test(file))
       a.ok(anchors(file ? read(file) : readme).includes(hash.slice(1)), hash);
   const guides = new Set(linked.map((m) => m[1]));
-  for (const f of files) {
+  const bytes = (list) =>
+    list.reduce((n, f) => n + fs.statSync(path.join(root, f)).size, 0);
+  const sample = files.filter((f) => f.startsWith(SAMPLE));
+  a.deepEqual(
+    sample.filter((f) => !/\/builds\/[0-9a-f]{64}\.js$/.test(f)).sort(),
+    [
+      "TUTORIAL.md",
+      "fdm.config.json",
+      "remote/Component-preload.js",
+      "remote/controller/Main.controller.js",
+      "states.json",
+      "webapp/Component.js",
+      "webapp/controller/Main.controller.js",
+      "webapp/i18n/i18n.properties",
+      "webapp/index.html",
+      "webapp/manifest.json",
+      "webapp/view/Main.view.xml",
+    ].map((n) => SAMPLE + n),
+  );
+  a.ok(bytes(sample) <= 256 * 1024);
+  a.ok(bytes(files) <= 7 * 1024 * 1024, String(bytes(files)));
+  for (const f of files.filter((f) => !sample.includes(f))) {
     if (f.startsWith("out/")) a.match(f, /^out\/[\w.-]+\.js$/);
     else if (f.endsWith(".md")) a.ok(f === "README.md" || guides.has(f), f);
     else if (f.startsWith("docs/"))

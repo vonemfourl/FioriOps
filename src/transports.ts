@@ -11,6 +11,7 @@ import {
   listRequests,
   transportCheck,
 } from "./cts";
+import { notInDemo, onlyDemo } from "./demo";
 import type { Ctx, Entry } from "./deployment";
 import { bspName, bspPackage } from "./filestore";
 import { type Row, plural } from "./flow";
@@ -165,11 +166,13 @@ export class Transports {
     await this.loading;
   }
   async refresh() {
-    await this.load(true);
+    if (!(await onlyDemo(this.c))) await this.load(true);
     this.changed();
   }
   /** Rows of the view; the first call signs in and reads the list. */
   async rows(): Promise<Row[]> {
+    if (await onlyDemo(this.c))
+      return [{ label: "The demo uses Simulation only", icon: "info" }];
     await this.load();
     return [...this.requests(), ...this.deployments()];
   }
@@ -444,6 +447,7 @@ function requestRow(r: RequestEntry, request: RequestRef): Row {
 /** Check BSP Transport Lock: one read and one check, nothing changed. */
 export async function checkLock(c: Ctx) {
   const { ui } = c;
+  await notInDemo(c);
   const p = activeProfile(c) ?? (await choose(c));
   const on = p.name + " " + p.client;
   const bsp = bspName(

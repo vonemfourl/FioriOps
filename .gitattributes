@@ -1,0 +1,2 @@
+# The demo's bundles are found by the exact bytes of its files.
+samples/playground/** -text

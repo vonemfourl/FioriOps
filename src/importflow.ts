@@ -1,9 +1,10 @@
 // Import a BSP application from SAP into a new local folder. Reads only on
 // SAP. Headless: the editor is reached through Ui.
-import { join } from "node:path";
-import { check, hash, Cancelled, snapshot } from "./build";
+import { join, sep } from "node:path";
+import { check, ensure, hash, Cancelled, snapshot } from "./build";
 import { remember } from "./common";
 import { Base, key } from "./core";
+import { NO_SYSTEM, inDemo, notInDemo } from "./demo";
 import { bspName, listApps, AppEntry, FILESTORE_TERM } from "./filestore";
 import { importBsp } from "./importer";
 import { printable } from "./names";
@@ -53,6 +54,7 @@ async function chooseRemoteApp(c: Ctx, s: SapSession, p: Profile) {
 }
 export async function importApp(c: Ctx, p: Profile) {
   const { ui, state, g } = c;
+  await notInDemo(c);
   const s = await c.session(p);
   const bsp = await chooseRemoteApp(c, s, p);
   bspName(bsp);
@@ -63,6 +65,7 @@ export async function importApp(c: Ctx, p: Profile) {
     }),
   )[0];
   check(parent, "Choose a folder");
+  ensure(!inDemo(c, (await c.canonical(parent)) + sep), NO_SYSTEM);
   const folder = join(parent, bsp.replace(/\//g, "_").toLowerCase());
   await confirm(
     ui,

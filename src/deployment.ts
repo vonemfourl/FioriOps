@@ -1,13 +1,7 @@
 // The deploy flow: target, plan, then the preview or the deployment. Headless:
 // it reaches the editor only through the Ui of src/ui.ts.
 import { prepareSelected } from "./selection";
-import {
-  type CaptureIn,
-  SnapshotStore,
-  capture,
-  captures,
-  policyOf,
-} from "./snapshots";
+import { type CaptureIn, SnapshotStore, capture, captures } from "./snapshots";
 import {
   type Verified,
   configDigest,
@@ -116,6 +110,14 @@ import {
   TRANSPORT_DEPLOY,
   gated,
 } from "./cts";
+import {
+  DEMO,
+  SAMPLE_BUILD,
+  inDemo,
+  isSample,
+  policyFor,
+  sampleBuild,
+} from "./demo";
 import { Cache, SIMULATION, remote as readRemote } from "./diff";
 import {
   stamp,
@@ -341,7 +343,10 @@ export type Ctx = {
   remote?: string;
   /** Common versions of files, and whether they are kept here. */
   content: ContentStore;
-  keep(): "on" | "off" | "remote";
+  /** For one application, by real path: never for the demo. */
+  keep(canon?: string): "on" | "off" | "remote";
+  /** The demo application as shipped. */
+  samples: string;
   /** The open merges by id. */
   merges: Map<string, Merge>;
   /** The rows of the preview on screen, for a local edit undone. */
@@ -1379,24 +1384,26 @@ async function remembered(
   pin?: { entry: Entry; profile: string },
 ) {
   const { state, g } = c;
+  // The demo has one target and no question about it.
+  const demo = inDemo(c, await c.canonical(root));
   // Read before any SAP request, so an invalid file stops the run here.
-  const config = await loadConfig(root);
+  const config: DeployConfig = demo
+    ? { exclude: [], preloadExclude: [] }
+    : await loadConfig(root);
   // ui5-deploy.yaml only adds proposals where fdm.config.json names nothing
   // and nothing is remembered: it is not part of `config`, so it never
   // makes a remembered choice stale and never changes the target of a run
   // that asks nothing. A file that cannot be used costs one log line.
-  const deployFile = await readTarget(root);
+  const deployFile = demo ? { notes: [] } : await readTarget(root);
   const detected = deployFile.found ?? {};
   // Connections at the address ui5-deploy.yaml names come first, then the
   // ones of the client: the one fdm.config.json names, or else the YAML's.
   const client = config.client ?? detected.client;
   const systems = byTarget(
-    c
-      .profiles()
-      .sort(
-        (a, b) =>
-          Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
-      ),
+    (demo ? [] : c.profiles()).sort(
+      (a, b) =>
+        Number(b.id === g.get("active")) - Number(a.id === g.get("active")),
+    ),
     client,
     detected.url,
   );
@@ -1408,21 +1415,23 @@ async function remembered(
   // file values last seen may come from sel<root>, for the same BSP.
   const same =
     sel?.bsp === pin?.entry.target.bsp && sel?.profile === pin?.profile;
-  const saved: Selection | undefined = pin
-    ? {
-        profile: pin.profile,
-        pkg: pin.entry.target.pkg,
-        bsp: pin.entry.target.bsp,
-        description: (same && sel?.description) || "",
-        request: pin.entry.target.request || undefined,
-        source: pin.entry.source ?? "webapp",
-        seen: same ? sel?.seen : undefined,
-      }
-    : arg?.repeat
-      ? state.get<Verified>(verifiedKey(root))
-      : arg?.root
-        ? sel
-        : undefined;
+  const saved: Selection | undefined = demo
+    ? DEMO
+    : pin
+      ? {
+          profile: pin.profile,
+          pkg: pin.entry.target.pkg,
+          bsp: pin.entry.target.bsp,
+          description: (same && sel?.description) || "",
+          request: pin.entry.target.request || undefined,
+          source: pin.entry.source ?? "webapp",
+          seen: same ? sel?.seen : undefined,
+        }
+      : arg?.repeat
+        ? state.get<Verified>(verifiedKey(root))
+        : arg?.root
+          ? sel
+          : undefined;
   // Not when fdm.config.json has since been changed to name another target:
   // then the dialog asks again and the prompts show both values. A retry
   // keeps the target of the run it continues; the summary names the file's.
@@ -1444,6 +1453,7 @@ async function remembered(
   // preview, keeps it without asking for the system again. So do files
   // selected in a simulated preview.
   const ask =
+    !demo &&
     reuse?.profile === "" &&
     op !== "retry" &&
     !arg?.review &&
@@ -1803,6 +1813,8 @@ async function resolveBundle(
 ): Promise<Bundle> {
   const { ui } = x.c;
   const { canon, root, source } = x;
+  const demo = inDemo(x.c, canon);
+  ensure(!demo || !only, "The demo deploys all of its changed files together.");
   const kept = review && keptBuild(x.c, canon);
   const reused =
     kept &&
@@ -1813,6 +1825,10 @@ async function resolveBundle(
     ))
       ? kept.bundle
       : undefined;
+  if (demo && !reused)
+    return ui.progress({ title: SAMPLE_BUILD }, () =>
+      sampleBuild(root, x.c.samples),
+    );
   return (
     reused ??
     (await ui.progress(
@@ -1859,7 +1875,7 @@ const inventoryOf = (
 async function storedFor(
   x: Pick<PlanIn, "c" | "canon" | "pkg" | "root" | "target">,
 ) {
-  if (x.c.keep() !== "on") return undefined;
+  if (x.c.keep(x.canon) !== "on") return undefined;
   const app = await snapshot(x.root).then(
     (s) => s.id,
     () => undefined,
@@ -2057,6 +2073,7 @@ function readiness(
     | "base"
     | "bundle"
     | "c"
+    | "canon"
     | "config"
     | "direct"
     | "fresh"
@@ -2093,7 +2110,7 @@ function readiness(
       fresh: x.fresh,
       plan: p,
       recovery: {
-        off: captures(policyOf(x.c.g), x.c.remote),
+        off: captures(policyFor(x.c, x.canon), x.c.remote),
         usable,
         copies,
         creates: p.upload.length - copies,
@@ -2222,6 +2239,7 @@ async function showPlan(x: ShowIn) {
     omitted: bundle.omitted.length,
     left: bundle.left.length,
     direct,
+    sample: isSample(bundle.build),
     retry: op === "retry",
     plan: p,
     folder,
@@ -2439,9 +2457,9 @@ export async function keepPrevious(
   >,
   j: Entry,
 ) {
-  const { ui, g, storage, remote, secrets } = x.c;
+  const { ui, storage, remote, secrets } = x.c;
   const { live, sim } = x;
-  const policy = policyOf(g);
+  const policy = policyFor(x.c, x.canon);
   const take = (o: Pick<CaptureIn, "isCancelled" | "report">) =>
     capture({
       policy,
@@ -2547,7 +2565,7 @@ async function chooseWriter(x: WriterIn) {
     x,
     "execute",
     live && (await x.tx.seen.check?.catch(() => undefined)),
-    captures(policyOf(g), x.c.remote) === undefined &&
+    captures(policyFor(x.c, x.canon), x.c.remote) === undefined &&
       (await SnapshotStore.open(x.c.storage, x.c.secrets, true).then(
         Boolean,
         () => false,
@@ -2587,7 +2605,7 @@ async function chooseWriter(x: WriterIn) {
           ". Check the request in SE09 or SE10 afterwards; FioriOps never releases it."
         : "") +
       (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "") +
-      copiesNote(x.c, p, x.remoteIndex) +
+      copiesNote(x.c, canon, p, x.remoteIndex) +
       readinessDetail(checks);
   if (x.repeat) await confirmRepeat(x, checks);
   else if (p.conflicts.length) {
@@ -2602,8 +2620,8 @@ async function chooseWriter(x: WriterIn) {
   return { writer, where, checks };
 }
 /** What a confirmation says about recovery snapshots that are on. */
-function copiesNote(c: Ctx, p: Plan, index: Index) {
-  if (captures(policyOf(c.g), c.remote)) return "";
+function copiesNote(c: Ctx, canon: string, p: Plan, index: Index) {
+  if (captures(policyFor(c, canon), c.remote)) return "";
   const n = p.upload.filter((f) => Object.hasOwn(index, f)).length;
   return n
     ? "\n\nSAP's current version of " +
@@ -2644,7 +2662,7 @@ async function confirmRepeat(
     upload: p.upload,
     preload: preloadName,
     bytes: p.upload.reduce((n, f) => n + (bundle.files.get(f)?.length ?? 0), 0),
-    copies: captures(policyOf(x.c.g), x.c.remote)
+    copies: captures(policyFor(x.c, x.canon), x.c.remote)
       ? undefined
       : p.upload.filter((n) => Object.hasOwn(x.remoteIndex, n)).length,
     index: !live

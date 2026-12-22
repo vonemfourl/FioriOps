@@ -1,0 +1,43 @@
+{
+  "start": { "edits": [] },
+  "edited": {
+    "edits": [
+      [
+        "MessageToast.show(\"Orders: \" + count);",
+        "MessageToast.show(count + \" purchase orders\");"
+      ]
+    ]
+  },
+  "local": {
+    "edits": [
+      [
+        "MessageToast.show(\"Orders: \" + count);",
+        "MessageToast.show(count + \" open purchase orders\");"
+      ]
+    ]
+  },
+  "teammate": {
+    "edits": [
+      [
+        "MessageToast.show(\"Orders: \" + count);",
+        "MessageToast.show(count + \" purchase orders\");"
+      ],
+      [
+        "this.getView().getModel().refresh(true);",
+        "this.getView().getModel().refresh(true);\n        MessageToast.show(\"List refreshed\");"
+      ]
+    ]
+  },
+  "merged": {
+    "edits": [
+      [
+        "MessageToast.show(\"Orders: \" + count);",
+        "MessageToast.show(count + \" open purchase orders\");"
+      ],
+      [
+        "this.getView().getModel().refresh(true);",
+        "this.getView().getModel().refresh(true);\n        MessageToast.show(\"List refreshed\");"
+      ]
+    ]
+  }
+}

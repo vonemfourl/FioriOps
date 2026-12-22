@@ -85,7 +85,7 @@ export async function merge(c: Ctx, r?: Row) {
   const want = c.state.get<Base>(pv.base)?.index[name];
   const base =
     old?.base ??
-    (c.keep() === "on" && pv.mergeable.has(name) && app && want
+    (c.keep(pv.scope.root) === "on" && pv.mergeable.has(name) && app && want
       ? await c.content
           .base(pv.scope, { pkg: pv.head.pkg, app }, name, want)
           .catch(() => undefined)

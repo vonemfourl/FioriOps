@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Starting the editor no longer reads the secret storage when no common versions or recovery snapshots were ever kept.
+- **Try the Interactive Demo**: a small application with a tutorial, deployed to Simulation without an SAP system, UI5 tooling or network. **Demo: Simulate a Teammate's Change** and **Demo: Reset the Sample** belong to it.
 - **Transports view**: your modifiable requests on the active connection with tasks and applications, and which request each deployment used. **Inspect Objects** compares the two and says confirmed, missing, partial or unknown. **Check BSP Transport Lock** shows the package and the lock. Read-only; the list service is not live-tested yet.
 - The answer to the application index request is kept in History and shown there. When SAP refuses it, a warning and a row say so; until now only the log did.
 - **Check Application Health (Read-Only)** on an application, or from the palette: whether SAP holds and serves the last verified state, what became of the application index, which SAPUI5 version the application needs and which request to check. A Markdown report; only GET requests. Findings 2 and 4 are tested with mocks only.

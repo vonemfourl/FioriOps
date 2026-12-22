@@ -1,0 +1,6 @@
+{
+  "bsp": "ZPURCHASE",
+  "package": "$TMP",
+  "description": "Purchase order demo",
+  "source": "webapp"
+}

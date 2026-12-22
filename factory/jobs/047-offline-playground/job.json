@@ -1,0 +1,11 @@
+{
+  "id": "047-offline-playground",
+  "spec": "specs/047-offline-playground/spec.md",
+  "stage": "review",
+  "round": 1,
+  "risk": "medium",
+  "surfaces": ["code"],
+  "reviewers": ["code"],
+  "branch": "0.9.0",
+  "base": "0.9.0"
+}

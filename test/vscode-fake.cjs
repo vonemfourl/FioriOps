@@ -300,6 +300,7 @@ function editor(folder, global = new Memento()) {
       delete: async (k) => void secrets.delete(k),
     },
     extensionMode: 1,
+    extensionPath: path.join(__dirname, ".."),
     extension: { packageJSON: require("../package.json") },
   };
   return {
