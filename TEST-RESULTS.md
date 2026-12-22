@@ -15,7 +15,7 @@ Apart from those reports, everything that talks to SAP (preview, deployment to `
 | Kind                                                       | Result                                                                                                                                                                                                         |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scripted editor (`npm test`), empty window and demo        | No request, no secret storage call, no process but `git`; nothing stored before a target is complete; every warning names a next step                                                                          |
-| Packaged extension in a clean VS Code (`npm run firstrun`) | 2026-12-22, CI run 51040262881 (Ubuntu, VS Code 1.151.1): from start to Verified in 6.7 s of machine time, 2 questions; 0 requests, 0 secret reads, 0 processes besides `git`. A control request was then seen |
+| Packaged extension in a clean VS Code (`npm run firstrun`) | 2026-12-22, CI run 51055747082 (Ubuntu, VS Code 1.151.1): from start to Verified in 6.8 s of machine time, 2 questions; 0 requests, 0 secret reads, 0 processes besides `git`. A control request was then seen |
 | People (`docs/ux-study.md`)                                | No session held yet                                                                                                                                                                                            |
 | Accessibility checklist (`docs/ux-study.md`)               | Not run by hand yet. Automated: every status row says its status in words, and no colour is set                                                                                                                |
 
@@ -100,19 +100,19 @@ What was tested, how, and what was not. Kinds: `mock` is the real protocol code 
 | Transports view                            | live SAP (owner-reported)    | -                          | -          | not run | -                                                       |                                                                     |
 | Interactive demo                           | Simulation                   | 1.0.0 branch               | 2026-12-22 | passed  | `test/playground.test.cjs`                              |                                                                     |
 | First run                                  | Simulation                   | 1.0.0 branch               | 2026-12-22 | passed  | `test/firstrun.test.cjs`                                |                                                                     |
-| First run                                  | packaged host                | 0.9.0 branch               | 2026-12-22 | passed  | `npm run firstrun`, CI run 51040262881                  | Machine time, scripted answers                                      |
+| First run                                  | packaged host                | 1.0.0 branch               | 2026-12-22 | passed  | `npm run firstrun`, CI run 51055747082                  | Machine time, scripted answers                                      |
 | First run                                  | people                       | -                          | -          | not run | `docs/ux-study.md`                                      |                                                                     |
-| Editor: Linux, stable VS Code              | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51040605720                          | Scripted dialogs                                                    |
-| Editor: Linux, VS Code 1.96                | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51040605720                          | Scripted dialogs                                                    |
-| Editor: Windows, stable VS Code            | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51040605720                          | Scripted dialogs                                                    |
-| Editor: macOS, stable VS Code              | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51040605720                          | Scripted dialogs                                                    |
+| Editor: Linux, stable VS Code              | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51055747082                          | Scripted dialogs                                                    |
+| Editor: Linux, VS Code 1.96                | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51055747082                          | Scripted dialogs                                                    |
+| Editor: Windows, stable VS Code            | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51055747082                          | Scripted dialogs                                                    |
+| Editor: macOS, stable VS Code              | editor host                  | 1.0.0 branch               | 2026-12-22 | passed  | CI job `host`, run 51055747082                          | Scripted dialogs                                                    |
 | Live qualification of the release          | live SAP (release-qualified) | -                          | -          | not run | `docs/live-qualification.md`                            | Needs the owner                                                     |
 
 ## 1.0 measures
 
 | Measure                       | Target              | Observed                                                                                                                  | Evidence                                                                                   | Date       |
 | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------- |
-| First simulated deployment    | Under 120 seconds   | Machine time only: 6.7 s from start to Verified, 2 questions. With people: not run                                        | `npm run firstrun` in CI; `docs/ux-study.md`                                               | 2026-12-22 |
+| First simulated deployment    | Under 120 seconds   | Machine time only: 6.8 s from start to Verified, 2 questions. With people: not run                                        | `npm run firstrun` in CI; `docs/ux-study.md`                                               | 2026-12-22 |
 | Healthy repeat deployment     | 1 to 2 interactions | 2: the command and one confirmation                                                                                       | `test/repeat.test.cjs`                                                                     | 2026-12-22 |
 | Unchanged incremental writes  | 0                   | 0 on mocks and in Simulation                                                                                              | `test/live.test.cjs`, `test/commands.test.cjs`                                             | 2026-12-22 |
 | Unreported overwrites         | 0                   | 0 in the tested cases: drift at preview, confirmation, create, update, retry, pull and restore                            | `test/live.test.cjs`, `test/retry.test.cjs`, `test/pull.test.cjs`, `test/restore.test.cjs` | 2026-12-22 |
@@ -123,9 +123,9 @@ What was tested, how, and what was not. Kinds: `mock` is the real protocol code 
 
 Engineering quality is scored separately in `docs/scorecard.md`.
 
-## Unreleased, branches 0.3.7 to 0.9.0 • 2026-12-22
+## Unreleased, branches 0.3.7 to 1.0.0 • 2026-12-22
 
-Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`), 041 to 042 (`0.6.0`), 043 to 044 (`0.7.0`), 045 to 046 (`0.8.0`) and 047 to 048 (`0.9.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system. The desktop editor test (`npm run host`) runs in CI only, on Ubuntu with the stable VS Code: passed for `0.5.0` (run 51034197431), `0.6.0` (51034201977), `0.7.0` (51034207328), `0.8.0` (51034214906) and `0.9.0` (51040262881).
+Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`), 041 to 042 (`0.6.0`), 043 to 044 (`0.7.0`), 045 to 046 (`0.8.0`), 047 to 048 (`0.9.0`) and 049 to 050 (`1.0.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system. The desktop editor test (`npm run host`) runs in CI only, on Ubuntu with the stable VS Code: passed for `0.5.0` (run 51034197431), `0.6.0` (51034201977), `0.7.0` (51034207328), `0.8.0` (51034214906) and `0.9.0` (51055747082).
 
 | Command                                  | Observed                                                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -137,6 +137,7 @@ Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8
 | `bash factory/checks.sh`                 | `0.7.0`: exit 0, 644 tests, 643 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.8.0`: exit 0, 664 tests, 663 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `bash factory/checks.sh`                 | `0.9.0`: exit 0, 687 tests, 686 passed, 0 failed, 1 skipped (Windows-only junction test) |
+| `bash factory/checks.sh`                 | `1.0.0`: exit 0, 733 tests, 732 passed, 0 failed, 1 skipped (Windows-only junction test) |
 | `npm run host -- --repeat 10` (spec 036) | Pending: needs a desktop VS Code                                                         |
 
 ## 0.4.0 benchmark (loopback mock) • 2026-12-22
