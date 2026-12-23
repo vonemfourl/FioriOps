@@ -47,6 +47,7 @@ import {
 } from "./rowcommands";
 import type { Secrets } from "./connections";
 
+import { Kept } from "./kept";
 import { importApp } from "./importflow";
 import { startFresh } from "./fresh";
 import { appStatus } from "./status";
@@ -819,7 +820,7 @@ export function activate(ctx: v.ExtensionContext) {
   ctx.subscriptions.push(output);
   const { views, changes, transports } = treeViews(ctx);
   const state = ctx.workspaceState,
-    g = ctx.globalState;
+    g = new Kept(ctx.globalState);
   const profiles = () => g.get<Profile[]>("connections", []);
   const history = () => entries(cx);
   const activity = new Activity(statusItem(ctx));

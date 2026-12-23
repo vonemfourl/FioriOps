@@ -72,6 +72,7 @@ flowchart TD
 | `connections.ts`                             | Add, edit, reauthenticate, delete and test connections; the read-only diagnostics report. Passwords go to SecretStorage only. Headless, through `Ui`.                                                                                                                                                  |
 | `appindex.ts`, `launch.ts`, `diagnostics.ts` | Application index after a deployment, launch links, the read-only system report.                                                                                                                                                                                                                       |
 | `names.ts`, `xml.ts`, `cookies.ts`           | Name rules, one-line plain text for messages, the XML tokenizer, the cookie jar.                                                                                                                                                                                                                       |
+| `kept.ts`                                    | Global state: what this window wrote last stays when the editor hands back an older copy. |
 
 ## A deployment
 
