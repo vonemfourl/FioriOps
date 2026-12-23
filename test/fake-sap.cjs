@@ -55,24 +55,31 @@ function fakeSap(bsp = "ZAPP") {
   const mixed = (b) => /\r\n/.test(b) && /(^|[^\r])\n/.test(b);
   const header = (n) =>
     `<REQ_HEADER><TRKORR>${n}</TRKORR><TRFUNCTION>K</TRFUNCTION><TRSTATUS>D</TRSTATUS><TARSYSTEM>QAS</TARSYSTEM><AS4USER>DEV</AS4USER><AS4TEXT>Request ${n}</AS4TEXT><CLIENT>100</CLIENT></REQ_HEADER>`;
+  // The open request that holds the application since a write into it.
+  let held = "";
   return {
     bsp,
     files,
     folders,
     log,
     params,
+    /** As in SE09: the application is deleted from its request. */
+    takeOut: () => (held = ""),
+    /** Whether a write records the application in its request, as SAP does. */
+    records: true,
     requests: ["D01K900001", "D01K900002"],
     lockedIn: "",
     async transportCheck(body) {
       const pkg = /<DEVCLASS>([^<]*)</.exec(body.toString())[1];
       const known = pkg === "$TMP" || pkg === this.pkg || pkg === "ZDEMO";
       const local = pkg.startsWith("$");
+      const lock = this.lockedIn || (this.requests.includes(held) ? held : "");
       const xml =
         `<?xml version="1.0" encoding="utf-8"?><asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA>` +
         `<DEVCLASS>${known ? pkg : ""}</DEVCLASS><DLVUNIT>${local ? "LOCAL" : "HOME"}</DLVUNIT><RESULT>S</RESULT>` +
         `<RECORDING>${local ? "" : "X"}</RECORDING><MESSAGES/>` +
-        (this.lockedIn
-          ? `<REQUESTS><CTS_REQUEST>${header(this.lockedIn)}<TASK_HEADERS/></CTS_REQUEST></REQUESTS><LOCKS><CTS_OBJECT_LOCK><LOCK_HOLDER>${header(this.lockedIn)}<TASK_HEADERS><CTS_TASK_HEADER><TRKORR>D01K900099</TRKORR></CTS_TASK_HEADER></TASK_HEADERS></LOCK_HOLDER></CTS_OBJECT_LOCK></LOCKS>`
+        (lock
+          ? `<REQUESTS><CTS_REQUEST>${header(lock)}<TASK_HEADERS/></CTS_REQUEST></REQUESTS><LOCKS><CTS_OBJECT_LOCK><LOCK_HOLDER>${header(lock)}<TASK_HEADERS><CTS_TASK_HEADER><TRKORR>D01K900099</TRKORR></CTS_TASK_HEADER></TASK_HEADERS></LOCK_HOLDER></CTS_OBJECT_LOCK></LOCKS>`
           : local
             ? "<REQUESTS/><LOCKS/>"
             : `<REQUESTS>${this.requests.map((n) => `<CTS_REQUEST>${header(n)}<REQ_ATTRS/><TASK_HEADERS/></CTS_REQUEST>`).join("")}</REQUESTS><LOCKS/>`) +
@@ -111,6 +118,10 @@ function fakeSap(bsp = "ZAPP") {
       const isApp = u.includes("%20/content");
       params.push({ corrNr: q.get("corrNr"), devclass: q.get("devclass") });
       const at = isApp ? "" : rel(u);
+      const done = (status) => {
+        if (this.records) held = q.get("corrNr") ?? held;
+        return reply(status);
+      };
       if (at === undefined) return reply(404);
       log.push(
         method +
@@ -124,7 +135,7 @@ function fakeSap(bsp = "ZAPP") {
       );
       if (isApp) {
         app = true;
-        return reply(201);
+        return done(201);
       }
       const parent = rel(u);
       if (q.get("isBinary") === "false" && mixed(body.toString()))
@@ -141,7 +152,7 @@ function fakeSap(bsp = "ZAPP") {
             etag: tag(q.get("isBinary") !== "true"),
             text: q.get("isBinary") !== "true",
           });
-        return reply(201);
+        return done(201);
       }
       const f = files.get(parent);
       if (!ifMatch) return reply(400);
@@ -156,7 +167,7 @@ function fakeSap(bsp = "ZAPP") {
         ? Buffer.from(body.toString().replace(/\r?\n/g, "\r\n"))
         : body;
       f.etag = tag(f.text);
-      return reply(200);
+      return done(200);
     },
   };
 }

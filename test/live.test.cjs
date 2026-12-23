@@ -900,7 +900,8 @@ test("live transport: an unfinished run's remembered request is not reused silen
   const { pendingKey } = require("../out/cts");
   const k = pendingKey(x.profile.url, "100", "ZDEMO", "ZAPP");
   await ed.ctx.workspaceState.update(k, { ts: 1, user: "U", text: "other" });
-  // The BSP is not locked in a request: without the entry it is reused.
+  // SAP holds the application in no request, and the entry is still open.
+  sap.takeOut();
   ed.asked.length = 0;
   fs.appendFileSync(webapp(root, "Component.js"), "\n// edit\n");
   ed.answers.push("D01K900100", "Continue");
@@ -1795,7 +1796,6 @@ test("live repeat: the request is reused silently, asked again once released, an
   );
   await ed.run("fdm.full", { label: "", root });
   a.equal(ed.answers.length, 0, "every scripted answer was asked");
-  sap.lockedIn = one; // as SAP reports it after a deployment
   editCode(root);
   ed.asked.length = ed.messages.length = sap.params.length = 0;
   ed.answers.push("Deploy");
@@ -1910,31 +1910,31 @@ test("live: an application taken out of its request is asked about once, on ever
           "Continue",
         );
         await ed.run("fdm.full", { label: "", root });
-        sap.lockedIn = one;
         a.equal(await deploy(go), 0, "SAP holds it there: no question");
         a.deepEqual(sent(), [one]);
 
-        sap.lockedIn = ""; // taken out in SE09; the request is still open
+        sap.takeOut(); // in SE09; the request is still open
         a.equal(await deploy(undefined), 1, "closed: nothing is sent");
         a.deepEqual(sent(), []);
         a.equal(await deploy(two, go), 1);
         a.deepEqual(sent(), [two]);
         a.equal(history(ed)[0].target.request, two);
         a.match(ed.rows("fdm0")[0].description, / · last sent to D01K900002$/);
-        sap.lockedIn = two;
         a.equal(await deploy(go), 0, "recorded in the new one: no question");
         a.deepEqual(sent(), [two]);
 
         // A system that never reports it: the same answer is asked for once.
-        sap.lockedIn = "";
+        sap.records = false;
+        sap.takeOut();
         a.equal(await deploy(two, go), 1);
         a.equal(await deploy(go), 0);
         a.equal(await deploy(go), 0);
         a.deepEqual(sent(), [two]);
         // Recorded and taken out once more: asked again.
-        sap.lockedIn = two;
+        sap.records = true;
         a.equal(await deploy(go), 0);
-        sap.lockedIn = "";
+        a.equal(await deploy(go), 0);
+        sap.takeOut();
         a.equal(await deploy(one, go), 1);
         a.deepEqual(sent(), [one]);
       }),
@@ -2213,6 +2213,7 @@ test("live restore: every write goes into the chosen request; the one of that ru
   const run = history(ed)[0];
   a.equal(run.target.request, two);
   ed.messages.length = sap.params.length = seen.length = 0;
+  sap.takeOut(); // so that the request is asked for
   let offered;
   ed.answers.push((items) => {
     offered = items.map((i) => i.label ?? i);
@@ -2914,6 +2915,6 @@ test("live transport: another application's request in the same package is never
   // Where it went stays in view, for each run and for the application.
   for (const r of ed.rows("fdm3")) a.match(r.description, / · D01K900056 · /);
   a.match(ed.rows("fdm3")[0].tooltip, /Transport request: D01K900056/);
-  a.match(ed.rows("fdm0")[0].description, / · D01K900056$/);
+  a.match(ed.rows("fdm0")[0].description, / · last sent to D01K900056$/);
   a.match(ed.rows("fdm0")[0].tooltip, /Last transport request: D01K900056/);
 });

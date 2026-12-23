@@ -88,6 +88,7 @@ for (const v of RELEASES) {
   test(`${v}: the row's Incremental keeps target and request and sends the one change`, async (t) => {
     const { ed, root, sap, st } = await updated(t, v);
     edit(root);
+    sap.lockedIn = "D01K900001"; // where that release deployed it
     ed.answers.push("Continue");
     await ed.run("fdm.incremental", { label: "", root });
     a.deepEqual(errors(ed), []);

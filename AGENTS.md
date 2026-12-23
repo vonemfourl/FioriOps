@@ -82,4 +82,5 @@ Standing decisions are in `docs/adr/`, one file each. Read the ones touching an 
 - A file only SAP changed and that is in no preload neither blocks nor is uploaded; confirmed by the merge of 0.5.0: `docs/adr/2026-12-22-remote-changes-outside-the-preload-do-not-block.md`
 - The preload alone, when nothing else differs, is replaced only by its own confirmed command: `docs/adr/2026-12-22-the-preload-alone-is-replaced-only-by-an-explicit-command.md`
 - A late copy of the connections is known by the mark of its write, never by its value; the confirmed connection must still be saved before the first write: `docs/adr/2026-12-23-a-late-copy-is-known-by-its-mark.md`
+- The transport request is asked for only when SAP holds the application in none, and once: `docs/adr/2026-12-23-sap-decides-whether-the-request-is-asked.md`
 - Older decisions are in `docs/DECISION-LOG.md`.
