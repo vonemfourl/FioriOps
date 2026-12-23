@@ -407,6 +407,11 @@
           "group": "inline@2"
         },
         {
+          "command": "fdm.full",
+          "when": "view == fdm0 && viewItem == app",
+          "group": "1_deploy@1"
+        },
+        {
           "command": "fdm.diff",
           "when": "view == fdm2 && viewItem =~ /^file/",
           "group": "inline@1"

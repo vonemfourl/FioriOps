@@ -1831,6 +1831,119 @@ test("live repeat: the request is reused silently, asked again once released, an
   a.ok(!seen.some((x) => /^(PUT|POST) .*filestore/.test(x)));
   a.ok(ed.messages.some((m) => /Remote changed/.test(m.text)));
 });
+test("live: Deploy… asks for the request again while the old one is still open (mock)", async (t) => {
+  const { ed, root, sap } = await setup(t, "ZDEMO");
+  const [one, two] = sap.requests;
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+    one,
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  ed.asked.length = sap.params.length = 0;
+  // Taken out of the request in SE09: SAP reports no lock, and the request
+  // is still in the list. Nothing changed locally, so only Full writes.
+  ed.answers.push(
+    0,
+    "DEV 100",
+    0,
+    "Existing BSP application",
+    "ZAPP",
+    "Full",
+    two,
+    "Continue",
+  );
+  await ed.run("fdm.deploy");
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  a.ok(ed.asked.some((q) => q.title === "Transport request for ZAPP in ZDEMO"));
+  a.equal(sap.params.length, 3);
+  a.ok(sap.params.every((p) => p.corrNr === two));
+  a.deepEqual(
+    history(ed).map((h) => h.target.request),
+    [two, one],
+  );
+});
+test("live: a request reused unasked can be changed in every confirmation (mock)", async (t) => {
+  const CHANGE = "Change Transport Request…";
+  const start = [
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+  ];
+  const ways = {
+    "the row's Deploy": (ed, root) => ed.run("fdm.deploy", { label: "", root }),
+    "the row's Full": (ed, root) => ed.run("fdm.full", { label: "", root }),
+    "Full from the Command Palette": (ed) => ed.run("fdm.full"),
+    "the shortcut": (ed) => ed.run("fdm.incremental"),
+    "Deploy after a preview": async (ed, root) => {
+      await ed.run("fdm.preview", { label: "", root });
+      const row = ed.rows().find((r) => r.command === "fdm.deploy");
+      await ed.run("fdm.deploy", ...row.args);
+    },
+  };
+  for (const [name, run] of Object.entries(ways))
+    await t.test(name, async (t) => {
+      const { ed, root, sap } = await setup(t, "ZDEMO");
+      const [one, two] = sap.requests;
+      ed.answers.push(...start, one, "Continue");
+      await ed.run("fdm.full", { label: "", root });
+      a.ok(!ed.messages[0].buttons.includes(CHANGE), "it was just chosen");
+      editCode(root);
+
+      // Closed at the list: nothing is sent.
+      sap.log.length = sap.params.length = ed.messages.length = 0;
+      ed.answers.push(CHANGE, undefined);
+      await run(ed, root).catch(() => {});
+      a.equal(ed.answers.length, 0);
+      a.equal(sap.params.length, 0);
+      a.equal(history(ed).length, 1);
+
+      ed.messages.length = 0;
+      const go = name === "the shortcut" ? "Deploy" : "Continue";
+      // One made in SE09 while the question is open is in the list.
+      ed.answers.push(() => {
+        sap.requests.push("D01K900003");
+        return CHANGE;
+      });
+      ed.answers.push("D01K900003", go);
+      await run(ed, root);
+      a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+      a.ok(sap.params.length > 0);
+      a.ok(sap.params.every((p) => p.corrNr === "D01K900003"));
+      a.deepEqual(
+        history(ed).map((h) => [h.result, h.target.request]),
+        [
+          ["Verified", "D01K900003"],
+          ["Verified", one],
+        ],
+      );
+      const asked = ed.messages.filter((m) => m.buttons.includes(go));
+      a.deepEqual(
+        asked.map((m) => m.buttons.includes(CHANGE)),
+        [true, false],
+      );
+
+      // The new one is remembered; recorded there, SAP allows no other.
+      editCode(root, "again");
+      sap.lockedIn = "D01K900003";
+      ed.messages.length = 0;
+      ed.answers.push(go);
+      await run(ed, root);
+      a.ok(ed.messages.every((m) => !m.buttons.includes(CHANGE)));
+      a.equal(history(ed)[0].target.request, "D01K900003");
+      a.equal(history(ed).length, 3);
+    });
+});
 test("live repeat: a released request is asked for again, before the question (mock)", async (t) => {
   const { ed, root, sap } = await setup(t, "ZDEMO");
   const [one, two] = sap.requests;
