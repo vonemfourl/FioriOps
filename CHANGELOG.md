@@ -9,7 +9,7 @@
 - **A delayed editor update cannot revive a choice already superseded by another window's observed, marked selection.**
 
 - **An application taken out of a transport request no longer goes back into it unasked.** FioriOps reused the request of the last deployment as long as it was open. Now it asks once when SAP does not hold the application in a request. While SAP holds it in one, that request is used and nothing is asked. Applications says "last sent to" before the request, because it comes from History.
-- **The recordings are gone from the introduction page.** They showed an older version. The extension is also much smaller to download.
+- **Six new silent walkthroughs and a captioned user guide** show FioriOps 1.0.0 in VS Code. The listing loads them from GitHub to keep the extension download small.
 - **Full is in the menu of an application.** Right-click it and choose **Deploy All Files (Full)**.
 - **The connection you choose last is the one that stays.** With two windows open, the older one could set the default connection back, or bring back a connection the other window had deleted. A choice VS Code could not save is no longer shown or tried again.
 - **A deployment stops when its connection was changed or deleted meanwhile.** FioriOps checks before transport creation and each subsequent write. Check History and any request already created before previewing again.

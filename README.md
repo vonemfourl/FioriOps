@@ -42,7 +42,7 @@ FioriOps compares your project with the version on SAP, shows you exactly what w
 
 ## See it in action
 
-These silent walkthroughs show FioriOps 1.0.0 in desktop VS Code connected to a local SAP mock. [Watch the MP4 clips and read the guide](https://github.com/vonemfourl/FioriOps/tree/main/docs/demo).
+These silent walkthroughs show FioriOps 1.0.0 in desktop VS Code connected to a local SAP mock. [Watch the nine-minute user guide and six MP4 clips](https://github.com/vonemfourl/FioriOps/tree/main/docs/demo).
 
 ### Add and test an SAP connection
 

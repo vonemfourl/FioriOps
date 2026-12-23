@@ -1,0 +1,639 @@
+1
+00:00:00,000 --> 00:00:04,000
+In this guide, we'll deploy a purchase
+orders app, resolve a competing edit and
+
+2
+00:00:04,000 --> 00:00:08,000
+recover an earlier version.
+
+3
+00:00:08,000 --> 00:00:12,500
+Open a trusted UI5 project in desktop VS
+Code. Select the infinity icon to see
+
+4
+00:00:12,500 --> 00:00:17,000
+applications, connections and changes.
+
+5
+00:00:17,000 --> 00:00:21,000
+Open the Command Palette and run Try the
+Interactive Demo. The sample uses
+
+6
+00:00:21,000 --> 00:00:25,000
+Simulation and needs no credentials.
+
+7
+00:00:25,000 --> 00:00:28,500
+In the zpurchase window, follow the
+tutorial. Preview the seven sample files.
+
+8
+00:00:28,500 --> 00:00:32,000
+The target says Simulation.
+
+9
+00:00:32,000 --> 00:00:35,500
+Select Deploy and confirm. Look for a
+verified run under History before changing
+
+10
+00:00:35,500 --> 00:00:39,000
+the sample controller.
+
+11
+00:00:39,000 --> 00:00:43,500
+In the sample, simulate a teammate's edit.
+Reset the sample to repeat the tutorial.
+
+12
+00:00:43,500 --> 00:00:48,000
+Here we'll use a local SAP mock.
+
+13
+00:00:48,000 --> 00:00:52,000
+Choose Add SAP Connection. Give each system
+a distinct name so you can recognize the
+
+14
+00:00:52,000 --> 00:00:56,000
+destination before writing.
+
+15
+00:00:56,000 --> 00:01:00,000
+Enter the HTTPS origin and port your
+administrator provided. Leave off the
+
+16
+00:01:00,000 --> 00:01:04,000
+application path and trailing slash.
+
+17
+00:01:04,000 --> 00:01:08,000
+Enter the three-digit client you log on to.
+The optional system ID helps you recognize
+
+18
+00:01:08,000 --> 00:01:12,000
+this connection.
+
+19
+00:01:12,000 --> 00:01:15,500
+Use your SAP user name and retain the
+default timeout unless your network needs
+
+20
+00:01:15,500 --> 00:01:19,000
+more time.
+
+21
+00:01:19,000 --> 00:01:22,500
+If your system uses a private certificate
+authority, provide its approved root
+
+22
+00:01:22,500 --> 00:01:26,000
+certificate in PEM format.
+
+23
+00:01:26,000 --> 00:01:30,000
+Enter your password in the masked field.
+FioriOps keeps it in VS Code secret
+
+24
+00:01:30,000 --> 00:01:34,000
+storage, outside your project.
+
+25
+00:01:34,000 --> 00:01:37,500
+Select the saved connection and test it.
+Successful sign-in alone cannot prove you
+
+26
+00:01:37,500 --> 00:01:41,000
+can upload files.
+
+27
+00:01:41,000 --> 00:01:45,000
+Manage SAP Connections lets you switch the
+default, edit a system, reauthenticate,
+
+28
+00:01:45,000 --> 00:01:49,000
+refresh capabilities or remove it.
+
+29
+00:01:49,000 --> 00:01:53,500
+Search by name or description, or enter a
+BSP directly. Import into a new folder to
+
+30
+00:01:53,500 --> 00:01:58,000
+preserve your existing work.
+
+31
+00:01:58,000 --> 00:02:02,000
+For a local project, click its application
+row to preview. Choose your development
+
+32
+00:02:02,000 --> 00:02:06,000
+connection or practice in Simulation.
+
+33
+00:02:06,000 --> 00:02:10,000
+Choose webapp for source files. For
+TypeScript, choose build output and check
+
+34
+00:02:10,000 --> 00:02:14,000
+what your project's UI5 build produces.
+
+35
+00:02:14,000 --> 00:02:18,500
+Choose an existing BSP to update it. Only
+select New BSP when you intend to create a
+
+36
+00:02:18,500 --> 00:02:23,000
+new application.
+
+37
+00:02:23,000 --> 00:02:26,500
+Review the BSP name, even when FioriOps
+suggests one from deployment settings. Here
+
+38
+00:02:26,500 --> 00:02:30,000
+we'll create ZAPP.
+
+39
+00:02:30,000 --> 00:02:33,500
+Choose a transportable package for shared
+work. The local package, dollar TMP, skips
+
+40
+00:02:33,500 --> 00:02:37,000
+transport selection.
+
+41
+00:02:37,000 --> 00:02:41,000
+Preview lists the source, manifest and
+generated preload. Check the target and
+
+42
+00:02:41,000 --> 00:02:45,000
+expand each group before deploying.
+
+43
+00:02:45,000 --> 00:02:49,000
+Readiness shows applicable checks. Expand
+it to distinguish a confirmed result from
+
+44
+00:02:49,000 --> 00:02:53,000
+an action that happens at deployment.
+
+45
+00:02:53,000 --> 00:02:56,500
+Choose a modifiable request or enter a
+number. Check the owner and destination
+
+46
+00:02:56,500 --> 00:03:00,000
+before you proceed.
+
+47
+00:03:00,000 --> 00:03:04,000
+If you need a separate workbench request,
+choose Create new transport request and
+
+48
+00:03:04,000 --> 00:03:08,000
+enter a meaningful description.
+
+49
+00:03:08,000 --> 00:03:11,500
+Creating a request is a separate operation.
+Cancelling the later upload does not undo
+
+50
+00:03:11,500 --> 00:03:15,000
+this step.
+
+51
+00:03:15,000 --> 00:03:19,000
+Check the client, BSP, package and request
+again. Full deployment can replace existing
+
+52
+00:03:19,000 --> 00:03:23,000
+files. Confirm only after review.
+
+53
+00:03:23,000 --> 00:03:27,500
+History now shows three verified files.
+FioriOps read them back. You'll still need
+
+54
+00:03:27,500 --> 00:03:32,000
+to verify the transport and running app.
+
+55
+00:03:32,000 --> 00:03:35,500
+When available, open index.html or a
+configured Launchpad intent. Debug Sources
+
+56
+00:03:35,500 --> 00:03:39,000
+helps investigate stale bundles.
+
+57
+00:03:39,000 --> 00:03:43,500
+We added a title to Component.js. The
+pencil shows a local edit. Preview again to
+
+58
+00:03:43,500 --> 00:03:48,000
+compare with the server.
+
+59
+00:03:48,000 --> 00:03:52,500
+One edit changed two files. The generated
+preload must travel with the source so UI5
+
+60
+00:03:52,500 --> 00:03:57,000
+loads the same version.
+
+61
+00:03:57,000 --> 00:04:01,500
+Click a file to compare it. Open Local File
+takes you to the editable source instead of
+
+62
+00:04:01,500 --> 00:04:06,000
+the comparison.
+
+63
+00:04:06,000 --> 00:04:10,500
+SAP is on the left. The local copy is on
+the right. Check the added title along with
+
+64
+00:04:10,500 --> 00:04:15,000
+any formatting differences.
+
+65
+00:04:15,000 --> 00:04:18,500
+The previous write is timestamped. A
+different request owner warrants review.
+
+66
+00:04:18,500 --> 00:04:22,000
+Check your task before confirming.
+
+67
+00:04:22,000 --> 00:04:26,000
+Click Recovery to keep encrypted copies of
+files about to be overwritten. Check your
+
+68
+00:04:26,000 --> 00:04:30,000
+organization's storage policy first.
+
+69
+00:04:30,000 --> 00:04:33,500
+Choose a storage quota and retention
+period. New files have no previous content
+
+70
+00:04:33,500 --> 00:04:37,000
+to restore.
+
+71
+00:04:37,000 --> 00:04:41,000
+Check the storage folder. If a required
+snapshot cannot be saved, deployment stops
+
+72
+00:04:41,000 --> 00:04:45,000
+before file uploads begin.
+
+73
+00:04:45,000 --> 00:04:49,000
+Recovery now shows two files to back up.
+The same preview updates without
+
+74
+00:04:49,000 --> 00:04:53,000
+downloading the application again.
+
+75
+00:04:53,000 --> 00:04:57,000
+Run Deploy Changed Files. On Windows and
+Linux the default shortcut is Control, Alt,
+
+76
+00:04:57,000 --> 00:05:01,000
+Shift and D.
+
+77
+00:05:01,000 --> 00:05:05,000
+Review the remembered target, two changed
+files, transport and recovery setting. Use
+
+78
+00:05:05,000 --> 00:05:09,000
+Compare if you need another look.
+
+79
+00:05:09,000 --> 00:05:12,500
+The latest run verified two files. The
+unchanged manifest stayed out of the
+
+80
+00:05:12,500 --> 00:05:16,000
+upload.
+
+81
+00:05:16,000 --> 00:05:19,000
+When two source files have changed,
+right-click Upload and choose Preview
+
+82
+00:05:19,000 --> 00:05:22,000
+Selected Files.
+
+83
+00:05:22,000 --> 00:05:26,000
+Select the finished work. Unselected files
+need matching versions from Git or stored
+
+84
+00:05:26,000 --> 00:05:30,000
+copies. Test dependencies before deploying.
+
+85
+00:05:30,000 --> 00:05:34,500
+Now a teammate and I changed the same
+title. FioriOps blocks deployment until we
+
+86
+00:05:34,500 --> 00:05:39,000
+decide which version to use.
+
+87
+00:05:39,000 --> 00:05:43,000
+My teammate chose Pending orders. My
+version says Priority orders. Review the
+
+88
+00:05:43,000 --> 00:05:47,000
+difference before choosing a side.
+
+89
+00:05:47,000 --> 00:05:51,500
+Pull File replaces the selected local file
+after confirmation. Save your work first.
+
+90
+00:05:51,500 --> 00:05:56,000
+You can also pull several conflicts
+together.
+
+91
+00:05:56,000 --> 00:06:00,000
+Enable Keep Common Versions before changes
+diverge. With a saved base, Merge with SAP
+
+92
+00:06:00,000 --> 00:06:04,000
+opens a three-way draft.
+
+93
+00:06:04,000 --> 00:06:08,500
+Remove conflict markers, save and accept
+the merge result to update your local file.
+
+94
+00:06:08,500 --> 00:06:13,000
+Here we'll discard the draft.
+
+95
+00:06:13,000 --> 00:06:17,500
+Choose Keep Local to preserve the local
+change without pulling. The Conflicts group
+
+96
+00:06:17,500 --> 00:06:22,000
+also offers Keep All Local Versions.
+
+97
+00:06:22,000 --> 00:06:26,000
+Keeping local records a decision. It sends
+nothing. Preview again to rebuild the
+
+98
+00:06:26,000 --> 00:06:30,000
+preload and recheck the server.
+
+99
+00:06:30,000 --> 00:06:33,500
+The confirmation names the overwrite. Check
+the current SAP version and transport
+
+100
+00:06:33,500 --> 00:06:37,000
+before deploying your choice.
+
+101
+00:06:37,000 --> 00:06:43,000
+The new upload is verified. Any later
+conflicting change requires a fresh review.
+
+102
+00:06:43,000 --> 00:06:47,500
+Right-click a History entry to compare
+versions when copies are available, export
+
+103
+00:06:47,500 --> 00:06:52,000
+a redacted report or restore earlier files.
+
+104
+00:06:52,000 --> 00:06:55,500
+Restore checks for intervening changes.
+Review the proposed files and transport.
+
+105
+00:06:55,500 --> 00:06:59,000
+This creates a new deployment.
+
+106
+00:06:59,000 --> 00:07:03,500
+The restored files were verified. Your
+local code remains unchanged. New files and
+
+107
+00:07:03,500 --> 00:07:08,000
+transport records are never rolled back.
+
+108
+00:07:08,000 --> 00:07:12,500
+In a separate conflict, we'll take SAP's
+version. Check that the confirmation lists
+
+109
+00:07:12,500 --> 00:07:17,000
+only the file you want to replace.
+
+110
+00:07:17,000 --> 00:07:21,000
+Component.js now says All orders.
+Formatter.js is still pending. Run Preview
+
+111
+00:07:21,000 --> 00:07:25,000
+again when you're ready to rebuild.
+
+112
+00:07:25,000 --> 00:07:28,500
+Manage Stored Common Versions controls
+merge copies. They're separate from the
+
+113
+00:07:28,500 --> 00:07:32,000
+recovery snapshots used by Restore.
+
+114
+00:07:32,000 --> 00:07:35,500
+Check BSP Transport Lock shows the package,
+request and reported owner. FioriOps never
+
+115
+00:07:35,500 --> 00:07:39,000
+releases the request.
+
+116
+00:07:39,000 --> 00:07:43,500
+Refresh Transports to ask SAP for requests.
+Here that list is unavailable. Deployment
+
+117
+00:07:43,500 --> 00:07:48,000
+history still shows the request we used.
+
+118
+00:07:48,000 --> 00:07:52,500
+Right-click the request to inspect objects,
+copy its number or filter deployment
+
+119
+00:07:52,500 --> 00:07:57,000
+history. Verify incomplete evidence in SE09
+or SE10.
+
+120
+00:07:57,000 --> 00:08:01,500
+An unknown result means the service could
+not confirm the object. Check the request
+
+121
+00:08:01,500 --> 00:08:06,000
+and its tasks directly in SAP.
+
+122
+00:08:06,000 --> 00:08:10,500
+Check Application Health is read-only.
+Choose a project for a local comparison or
+
+123
+00:08:10,500 --> 00:08:15,000
+check only the BSP on SAP.
+
+124
+00:08:15,000 --> 00:08:19,500
+Our repository matches, but served content
+and index status are unknown. Check the
+
+125
+00:08:19,500 --> 00:08:24,000
+preload, application URL and Launchpad
+cache separately.
+
+126
+00:08:24,000 --> 00:08:28,000
+If only the generated preload differs on
+SAP, review the replacement action. It
+
+127
+00:08:28,000 --> 00:08:32,000
+rebuilds and asks before overwriting.
+
+128
+00:08:32,000 --> 00:08:35,500
+Run SAP Diagnostics to identify available
+services. Review system and user
+
+129
+00:08:35,500 --> 00:08:39,000
+information before sharing a report.
+
+130
+00:08:39,000 --> 00:08:43,500
+After a cancellation or interruption, use
+Continue Deployment. It checks the original
+
+131
+00:08:43,500 --> 00:08:48,000
+request and compares current files before
+retrying.
+
+132
+00:08:48,000 --> 00:08:51,500
+Use SAP Version as Baseline records
+agreement without uploading. It requires
+
+133
+00:08:51,500 --> 00:08:55,000
+matching content. Resolve differences
+first.
+
+134
+00:08:55,000 --> 00:08:59,500
+Open the FioriOps log for the current
+operation, or show deployment history as
+
+135
+00:08:59,500 --> 00:09:04,000
+JSON for a record of previous runs.
+
+136
+00:09:04,000 --> 00:09:07,000
+Start Fresh forgets remembered
+destinations. Read the options carefully
+
+137
+00:09:07,000 --> 00:09:10,000
+before clearing Simulation data.
+
+138
+00:09:10,000 --> 00:09:14,000
+Refresh reloads the views. Use Refresh
+Changes on a preview to compare the same
+
+139
+00:09:14,000 --> 00:09:18,000
+application with SAP again.
+
+140
+00:09:18,000 --> 00:09:22,000
+Review the destination, compare changes and
+plan recovery. After deployment, verify the
+
+141
+00:09:22,000 --> 00:09:26,000
+files, transport and running application.

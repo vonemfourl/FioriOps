@@ -1,0 +1,212 @@
+00:00   Your first deployment
+In this guide, we'll deploy a purchase orders app, resolve a competing edit and recover an earlier version.
+
+00:08   Open FioriOps
+Open a trusted UI5 project in desktop VS Code. Select the infinity icon to see applications, connections and changes.
+
+00:17   Practice offline
+Open the Command Palette and run Try the Interactive Demo. The sample uses Simulation and needs no credentials.
+
+00:25   Open the sample
+In the zpurchase window, follow the tutorial. Preview the seven sample files. The target says Simulation.
+
+00:32   Deploy the sample
+Select Deploy and confirm. Look for a verified run under History before changing the sample controller.
+
+00:39   Try a conflict
+In the sample, simulate a teammate's edit. Reset the sample to repeat the tutorial. Here we'll use a local SAP mock.
+
+00:48   Name the connection
+Choose Add SAP Connection. Give each system a distinct name so you can recognize the destination before writing.
+
+00:56   Set the address
+Enter the HTTPS origin and port your administrator provided. Leave off the application path and trailing slash.
+
+01:04   Choose the client
+Enter the three-digit client you log on to. The optional system ID helps you recognize this connection.
+
+01:12   Sign in
+Use your SAP user name and retain the default timeout unless your network needs more time.
+
+01:19   Check trust
+If your system uses a private certificate authority, provide its approved root certificate in PEM format.
+
+01:26   Protect credentials
+Enter your password in the masked field. FioriOps keeps it in VS Code secret storage, outside your project.
+
+01:34   Test the connection
+Select the saved connection and test it. Successful sign-in alone cannot prove you can upload files.
+
+01:41   Manage systems
+Manage SAP Connections lets you switch the default, edit a system, reauthenticate, refresh capabilities or remove it.
+
+01:49   Import an existing BSP
+Search by name or description, or enter a BSP directly. Import into a new folder to preserve your existing work.
+
+01:58   Choose a destination
+For a local project, click its application row to preview. Choose your development connection or practice in Simulation.
+
+02:06   Select the source
+Choose webapp for source files. For TypeScript, choose build output and check what your project's UI5 build produces.
+
+02:14   Identify the BSP
+Choose an existing BSP to update it. Only select New BSP when you intend to create a new application.
+
+02:23   Confirm the name
+Review the BSP name, even when FioriOps suggests one from deployment settings. Here we'll create ZAPP.
+
+02:30   Pick a package
+Choose a transportable package for shared work. The local package, dollar TMP, skips transport selection.
+
+02:37   Inspect the upload
+Preview lists the source, manifest and generated preload. Check the target and expand each group before deploying.
+
+02:45   Read the evidence
+Readiness shows applicable checks. Expand it to distinguish a confirmed result from an action that happens at deployment.
+
+02:53   Choose a request
+Choose a modifiable request or enter a number. Check the owner and destination before you proceed.
+
+03:00   Create a request
+If you need a separate workbench request, choose Create new transport request and enter a meaningful description.
+
+03:08   Confirm creation
+Creating a request is a separate operation. Cancelling the later upload does not undo this step.
+
+03:15   Confirm the upload
+Check the client, BSP, package and request again. Full deployment can replace existing files. Confirm only after review.
+
+03:23   Verify the result
+History now shows three verified files. FioriOps read them back. You'll still need to verify the transport and running app.
+
+03:32   Open the application
+When available, open index.html or a configured Launchpad intent. Debug Sources helps investigate stale bundles.
+
+03:39   Save a change
+We added a title to Component.js. The pencil shows a local edit. Preview again to compare with the server.
+
+03:48   Check the preload
+One edit changed two files. The generated preload must travel with the source so UI5 loads the same version.
+
+03:57   Inspect a file
+Click a file to compare it. Open Local File takes you to the editable source instead of the comparison.
+
+04:06   Read the diff
+SAP is on the left. The local copy is on the right. Check the added title along with any formatting differences.
+
+04:15   Check the lock
+The previous write is timestamped. A different request owner warrants review. Check your task before confirming.
+
+04:22   Enable recovery
+Click Recovery to keep encrypted copies of files about to be overwritten. Check your organization's storage policy first.
+
+04:30   Set limits
+Choose a storage quota and retention period. New files have no previous content to restore.
+
+04:37   Review storage
+Check the storage folder. If a required snapshot cannot be saved, deployment stops before file uploads begin.
+
+04:45   Confirm coverage
+Recovery now shows two files to back up. The same preview updates without downloading the application again.
+
+04:53   Deploy changes
+Run Deploy Changed Files. On Windows and Linux the default shortcut is Control, Alt, Shift and D.
+
+05:01   Verify the scope
+Review the remembered target, two changed files, transport and recovery setting. Use Compare if you need another look.
+
+05:09   Check History
+The latest run verified two files. The unchanged manifest stayed out of the upload.
+
+05:16   Select part of a build
+When two source files have changed, right-click Upload and choose Preview Selected Files.
+
+05:22   Check dependencies
+Select the finished work. Unselected files need matching versions from Git or stored copies. Test dependencies before deploying.
+
+05:30   Stop at a conflict
+Now a teammate and I changed the same title. FioriOps blocks deployment until we decide which version to use.
+
+05:39   Compare both edits
+My teammate chose Pending orders. My version says Priority orders. Review the difference before choosing a side.
+
+05:47   Choose a resolution
+Pull File replaces the selected local file after confirmation. Save your work first. You can also pull several conflicts together.
+
+05:56   Merge with a base
+Enable Keep Common Versions before changes diverge. With a saved base, Merge with SAP opens a three-way draft.
+
+06:04   Review the draft
+Remove conflict markers, save and accept the merge result to update your local file. Here we'll discard the draft.
+
+06:13   Keep your version
+Choose Keep Local to preserve the local change without pulling. The Conflicts group also offers Keep All Local Versions.
+
+06:22   Preview again
+Keeping local records a decision. It sends nothing. Preview again to rebuild the preload and recheck the server.
+
+06:30   Approve the overwrite
+The confirmation names the overwrite. Check the current SAP version and transport before deploying your choice.
+
+06:37   Verify the resolution
+The new upload is verified. Any later conflicting change requires a fresh review.
+
+06:43   Inspect a run
+Right-click a History entry to compare versions when copies are available, export a redacted report or restore earlier files.
+
+06:52   Preview restoration
+Restore checks for intervening changes. Review the proposed files and transport. This creates a new deployment.
+
+06:59   Check the restore
+The restored files were verified. Your local code remains unchanged. New files and transport records are never rolled back.
+
+07:08   Pull a single file
+In a separate conflict, we'll take SAP's version. Check that the confirmation lists only the file you want to replace.
+
+07:17   Review remaining work
+Component.js now says All orders. Formatter.js is still pending. Run Preview again when you're ready to rebuild.
+
+07:25   Manage stored bases
+Manage Stored Common Versions controls merge copies. They're separate from the recovery snapshots used by Restore.
+
+07:32   Check a lock
+Check BSP Transport Lock shows the package, request and reported owner. FioriOps never releases the request.
+
+07:39   Separate the evidence
+Refresh Transports to ask SAP for requests. Here that list is unavailable. Deployment history still shows the request we used.
+
+07:48   Inspect objects
+Right-click the request to inspect objects, copy its number or filter deployment history. Verify incomplete evidence in SE09 or SE10.
+
+07:57   Follow up in SAP
+An unknown result means the service could not confirm the object. Check the request and its tasks directly in SAP.
+
+08:06   Check application health
+Check Application Health is read-only. Choose a project for a local comparison or check only the BSP on SAP.
+
+08:15   Diagnose stale content
+Our repository matches, but served content and index status are unknown. Check the preload, application URL and Launchpad cache separately.
+
+08:24   Replace a preload
+If only the generated preload differs on SAP, review the replacement action. It rebuilds and asks before overwriting.
+
+08:32   Check service access
+Run SAP Diagnostics to identify available services. Review system and user information before sharing a report.
+
+08:39   Resume a run
+After a cancellation or interruption, use Continue Deployment. It checks the original request and compares current files before retrying.
+
+08:48   Set a baseline
+Use SAP Version as Baseline records agreement without uploading. It requires matching content. Resolve differences first.
+
+08:55   Review the log
+Open the FioriOps log for the current operation, or show deployment history as JSON for a record of previous runs.
+
+09:04   Reset choices
+Start Fresh forgets remembered destinations. Read the options carefully before clearing Simulation data.
+
+09:10   Refresh views
+Refresh reloads the views. Use Refresh Changes on a preview to compare the same application with SAP again.
+
+09:18   Before you deploy
+Review the destination, compare changes and plan recovery. After deployment, verify the files, transport and running application.

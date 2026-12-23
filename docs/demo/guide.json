@@ -1,0 +1,499 @@
+[
+  {
+    "at": 0,
+    "end": 8,
+    "title": "Your first deployment",
+    "chapter": "Getting started",
+    "words": "In this guide, we'll deploy a purchase orders app, resolve a competing edit and recover an earlier version."
+  },
+  {
+    "at": 8,
+    "end": 17,
+    "title": "Open FioriOps",
+    "chapter": "Getting started",
+    "words": "Open a trusted UI5 project in desktop VS Code. Select the infinity icon to see applications, connections and changes."
+  },
+  {
+    "at": 17,
+    "end": 25,
+    "title": "Practice offline",
+    "chapter": "Getting started",
+    "words": "Open the Command Palette and run Try the Interactive Demo. The sample uses Simulation and needs no credentials."
+  },
+  {
+    "at": 25,
+    "end": 32,
+    "title": "Open the sample",
+    "chapter": "Getting started",
+    "words": "In the zpurchase window, follow the tutorial. Preview the seven sample files. The target says Simulation."
+  },
+  {
+    "at": 32,
+    "end": 39,
+    "title": "Deploy the sample",
+    "chapter": "Getting started",
+    "words": "Select Deploy and confirm. Look for a verified run under History before changing the sample controller."
+  },
+  {
+    "at": 39,
+    "end": 48,
+    "title": "Try a conflict",
+    "chapter": "Getting started",
+    "words": "In the sample, simulate a teammate's edit. Reset the sample to repeat the tutorial. Here we'll use a local SAP mock."
+  },
+  {
+    "at": 48,
+    "end": 56,
+    "title": "Name the connection",
+    "chapter": "Connections",
+    "words": "Choose Add SAP Connection. Give each system a distinct name so you can recognize the destination before writing."
+  },
+  {
+    "at": 56,
+    "end": 64,
+    "title": "Set the address",
+    "chapter": "Connections",
+    "words": "Enter the HTTPS origin and port your administrator provided. Leave off the application path and trailing slash."
+  },
+  {
+    "at": 64,
+    "end": 72,
+    "title": "Choose the client",
+    "chapter": "Connections",
+    "words": "Enter the three-digit client you log on to. The optional system ID helps you recognize this connection."
+  },
+  {
+    "at": 72,
+    "end": 79,
+    "title": "Sign in",
+    "chapter": "Connections",
+    "words": "Use your SAP user name and retain the default timeout unless your network needs more time."
+  },
+  {
+    "at": 79,
+    "end": 86,
+    "title": "Check trust",
+    "chapter": "Connections",
+    "words": "If your system uses a private certificate authority, provide its approved root certificate in PEM format."
+  },
+  {
+    "at": 86,
+    "end": 94,
+    "title": "Protect credentials",
+    "chapter": "Connections",
+    "words": "Enter your password in the masked field. FioriOps keeps it in VS Code secret storage, outside your project."
+  },
+  {
+    "at": 94,
+    "end": 101,
+    "title": "Test the connection",
+    "chapter": "Connections",
+    "words": "Select the saved connection and test it. Successful sign-in alone cannot prove you can upload files."
+  },
+  {
+    "at": 101,
+    "end": 109,
+    "title": "Manage systems",
+    "chapter": "Connections",
+    "words": "Manage SAP Connections lets you switch the default, edit a system, reauthenticate, refresh capabilities or remove it."
+  },
+  {
+    "at": 109,
+    "end": 118,
+    "title": "Import an existing BSP",
+    "chapter": "Connections",
+    "words": "Search by name or description, or enter a BSP directly. Import into a new folder to preserve your existing work."
+  },
+  {
+    "at": 118,
+    "end": 126,
+    "title": "Choose a destination",
+    "chapter": "Preview",
+    "words": "For a local project, click its application row to preview. Choose your development connection or practice in Simulation."
+  },
+  {
+    "at": 126,
+    "end": 134,
+    "title": "Select the source",
+    "chapter": "Preview",
+    "words": "Choose webapp for source files. For TypeScript, choose build output and check what your project's UI5 build produces."
+  },
+  {
+    "at": 134,
+    "end": 143,
+    "title": "Identify the BSP",
+    "chapter": "Preview",
+    "words": "Choose an existing BSP to update it. Only select New BSP when you intend to create a new application."
+  },
+  {
+    "at": 143,
+    "end": 150,
+    "title": "Confirm the name",
+    "chapter": "Preview",
+    "words": "Review the BSP name, even when FioriOps suggests one from deployment settings. Here we'll create ZAPP."
+  },
+  {
+    "at": 150,
+    "end": 157,
+    "title": "Pick a package",
+    "chapter": "Preview",
+    "words": "Choose a transportable package for shared work. The local package, dollar TMP, skips transport selection."
+  },
+  {
+    "at": 157,
+    "end": 165,
+    "title": "Inspect the upload",
+    "chapter": "Preview",
+    "words": "Preview lists the source, manifest and generated preload. Check the target and expand each group before deploying."
+  },
+  {
+    "at": 165,
+    "end": 173,
+    "title": "Read the evidence",
+    "chapter": "Preview",
+    "words": "Readiness shows applicable checks. Expand it to distinguish a confirmed result from an action that happens at deployment."
+  },
+  {
+    "at": 173,
+    "end": 180,
+    "title": "Choose a request",
+    "chapter": "First deployment",
+    "words": "Choose a modifiable request or enter a number. Check the owner and destination before you proceed."
+  },
+  {
+    "at": 180,
+    "end": 188,
+    "title": "Create a request",
+    "chapter": "First deployment",
+    "words": "If you need a separate workbench request, choose Create new transport request and enter a meaningful description."
+  },
+  {
+    "at": 188,
+    "end": 195,
+    "title": "Confirm creation",
+    "chapter": "First deployment",
+    "words": "Creating a request is a separate operation. Cancelling the later upload does not undo this step."
+  },
+  {
+    "at": 195,
+    "end": 203,
+    "title": "Confirm the upload",
+    "chapter": "First deployment",
+    "words": "Check the client, BSP, package and request again. Full deployment can replace existing files. Confirm only after review."
+  },
+  {
+    "at": 203,
+    "end": 212,
+    "title": "Verify the result",
+    "chapter": "First deployment",
+    "words": "History now shows three verified files. FioriOps read them back. You'll still need to verify the transport and running app."
+  },
+  {
+    "at": 212,
+    "end": 219,
+    "title": "Open the application",
+    "chapter": "First deployment",
+    "words": "When available, open index.html or a configured Launchpad intent. Debug Sources helps investigate stale bundles."
+  },
+  {
+    "at": 219,
+    "end": 228,
+    "title": "Save a change",
+    "chapter": "Repeat deployments",
+    "words": "We added a title to Component.js. The pencil shows a local edit. Preview again to compare with the server."
+  },
+  {
+    "at": 228,
+    "end": 237,
+    "title": "Check the preload",
+    "chapter": "Repeat deployments",
+    "words": "One edit changed two files. The generated preload must travel with the source so UI5 loads the same version."
+  },
+  {
+    "at": 237,
+    "end": 246,
+    "title": "Inspect a file",
+    "chapter": "Repeat deployments",
+    "words": "Click a file to compare it. Open Local File takes you to the editable source instead of the comparison."
+  },
+  {
+    "at": 246,
+    "end": 255,
+    "title": "Read the diff",
+    "chapter": "Repeat deployments",
+    "words": "SAP is on the left. The local copy is on the right. Check the added title along with any formatting differences."
+  },
+  {
+    "at": 255,
+    "end": 262,
+    "title": "Check the lock",
+    "chapter": "Repeat deployments",
+    "words": "The previous write is timestamped. A different request owner warrants review. Check your task before confirming."
+  },
+  {
+    "at": 262,
+    "end": 270,
+    "title": "Enable recovery",
+    "chapter": "Repeat deployments",
+    "words": "Click Recovery to keep encrypted copies of files about to be overwritten. Check your organization's storage policy first."
+  },
+  {
+    "at": 270,
+    "end": 277,
+    "title": "Set limits",
+    "chapter": "Repeat deployments",
+    "words": "Choose a storage quota and retention period. New files have no previous content to restore."
+  },
+  {
+    "at": 277,
+    "end": 285,
+    "title": "Review storage",
+    "chapter": "Repeat deployments",
+    "words": "Check the storage folder. If a required snapshot cannot be saved, deployment stops before file uploads begin."
+  },
+  {
+    "at": 285,
+    "end": 293,
+    "title": "Confirm coverage",
+    "chapter": "Repeat deployments",
+    "words": "Recovery now shows two files to back up. The same preview updates without downloading the application again."
+  },
+  {
+    "at": 293,
+    "end": 301,
+    "title": "Deploy changes",
+    "chapter": "Repeat deployments",
+    "words": "Run Deploy Changed Files. On Windows and Linux the default shortcut is Control, Alt, Shift and D."
+  },
+  {
+    "at": 301,
+    "end": 309,
+    "title": "Verify the scope",
+    "chapter": "Repeat deployments",
+    "words": "Review the remembered target, two changed files, transport and recovery setting. Use Compare if you need another look."
+  },
+  {
+    "at": 309,
+    "end": 316,
+    "title": "Check History",
+    "chapter": "Repeat deployments",
+    "words": "The latest run verified two files. The unchanged manifest stayed out of the upload."
+  },
+  {
+    "at": 316,
+    "end": 322,
+    "title": "Select part of a build",
+    "chapter": "Repeat deployments",
+    "words": "When two source files have changed, right-click Upload and choose Preview Selected Files."
+  },
+  {
+    "at": 322,
+    "end": 330,
+    "title": "Check dependencies",
+    "chapter": "Repeat deployments",
+    "words": "Select the finished work. Unselected files need matching versions from Git or stored copies. Test dependencies before deploying."
+  },
+  {
+    "at": 330,
+    "end": 339,
+    "title": "Stop at a conflict",
+    "chapter": "Conflicts",
+    "words": "Now a teammate and I changed the same title. FioriOps blocks deployment until we decide which version to use."
+  },
+  {
+    "at": 339,
+    "end": 347,
+    "title": "Compare both edits",
+    "chapter": "Conflicts",
+    "words": "My teammate chose Pending orders. My version says Priority orders. Review the difference before choosing a side."
+  },
+  {
+    "at": 347,
+    "end": 356,
+    "title": "Choose a resolution",
+    "chapter": "Conflicts",
+    "words": "Pull File replaces the selected local file after confirmation. Save your work first. You can also pull several conflicts together."
+  },
+  {
+    "at": 356,
+    "end": 364,
+    "title": "Merge with a base",
+    "chapter": "Conflicts",
+    "words": "Enable Keep Common Versions before changes diverge. With a saved base, Merge with SAP opens a three-way draft."
+  },
+  {
+    "at": 364,
+    "end": 373,
+    "title": "Review the draft",
+    "chapter": "Conflicts",
+    "words": "Remove conflict markers, save and accept the merge result to update your local file. Here we'll discard the draft."
+  },
+  {
+    "at": 373,
+    "end": 382,
+    "title": "Keep your version",
+    "chapter": "Conflicts",
+    "words": "Choose Keep Local to preserve the local change without pulling. The Conflicts group also offers Keep All Local Versions."
+  },
+  {
+    "at": 382,
+    "end": 390,
+    "title": "Preview again",
+    "chapter": "Conflicts",
+    "words": "Keeping local records a decision. It sends nothing. Preview again to rebuild the preload and recheck the server."
+  },
+  {
+    "at": 390,
+    "end": 397,
+    "title": "Approve the overwrite",
+    "chapter": "Conflicts",
+    "words": "The confirmation names the overwrite. Check the current SAP version and transport before deploying your choice."
+  },
+  {
+    "at": 397,
+    "end": 403,
+    "title": "Verify the resolution",
+    "chapter": "Conflicts",
+    "words": "The new upload is verified. Any later conflicting change requires a fresh review."
+  },
+  {
+    "at": 403,
+    "end": 412,
+    "title": "Inspect a run",
+    "chapter": "History and recovery",
+    "words": "Right-click a History entry to compare versions when copies are available, export a redacted report or restore earlier files."
+  },
+  {
+    "at": 412,
+    "end": 419,
+    "title": "Preview restoration",
+    "chapter": "History and recovery",
+    "words": "Restore checks for intervening changes. Review the proposed files and transport. This creates a new deployment."
+  },
+  {
+    "at": 419,
+    "end": 428,
+    "title": "Check the restore",
+    "chapter": "History and recovery",
+    "words": "The restored files were verified. Your local code remains unchanged. New files and transport records are never rolled back."
+  },
+  {
+    "at": 428,
+    "end": 437,
+    "title": "Pull a single file",
+    "chapter": "History and recovery",
+    "words": "In a separate conflict, we'll take SAP's version. Check that the confirmation lists only the file you want to replace."
+  },
+  {
+    "at": 437,
+    "end": 445,
+    "title": "Review remaining work",
+    "chapter": "History and recovery",
+    "words": "Component.js now says All orders. Formatter.js is still pending. Run Preview again when you're ready to rebuild."
+  },
+  {
+    "at": 445,
+    "end": 452,
+    "title": "Manage stored bases",
+    "chapter": "History and recovery",
+    "words": "Manage Stored Common Versions controls merge copies. They're separate from the recovery snapshots used by Restore."
+  },
+  {
+    "at": 452,
+    "end": 459,
+    "title": "Check a lock",
+    "chapter": "Transport and health",
+    "words": "Check BSP Transport Lock shows the package, request and reported owner. FioriOps never releases the request."
+  },
+  {
+    "at": 459,
+    "end": 468,
+    "title": "Separate the evidence",
+    "chapter": "Transport and health",
+    "words": "Refresh Transports to ask SAP for requests. Here that list is unavailable. Deployment history still shows the request we used."
+  },
+  {
+    "at": 468,
+    "end": 477,
+    "title": "Inspect objects",
+    "chapter": "Transport and health",
+    "words": "Right-click the request to inspect objects, copy its number or filter deployment history. Verify incomplete evidence in SE09 or SE10."
+  },
+  {
+    "at": 477,
+    "end": 486,
+    "title": "Follow up in SAP",
+    "chapter": "Transport and health",
+    "words": "An unknown result means the service could not confirm the object. Check the request and its tasks directly in SAP."
+  },
+  {
+    "at": 486,
+    "end": 495,
+    "title": "Check application health",
+    "chapter": "Transport and health",
+    "words": "Check Application Health is read-only. Choose a project for a local comparison or check only the BSP on SAP."
+  },
+  {
+    "at": 495,
+    "end": 504,
+    "title": "Diagnose stale content",
+    "chapter": "Transport and health",
+    "words": "Our repository matches, but served content and index status are unknown. Check the preload, application URL and Launchpad cache separately."
+  },
+  {
+    "at": 504,
+    "end": 512,
+    "title": "Replace a preload",
+    "chapter": "Transport and health",
+    "words": "If only the generated preload differs on SAP, review the replacement action. It rebuilds and asks before overwriting."
+  },
+  {
+    "at": 512,
+    "end": 519,
+    "title": "Check service access",
+    "chapter": "Transport and health",
+    "words": "Run SAP Diagnostics to identify available services. Review system and user information before sharing a report."
+  },
+  {
+    "at": 519,
+    "end": 528,
+    "title": "Resume a run",
+    "chapter": "Troubleshooting",
+    "words": "After a cancellation or interruption, use Continue Deployment. It checks the original request and compares current files before retrying."
+  },
+  {
+    "at": 528,
+    "end": 535,
+    "title": "Set a baseline",
+    "chapter": "Troubleshooting",
+    "words": "Use SAP Version as Baseline records agreement without uploading. It requires matching content. Resolve differences first."
+  },
+  {
+    "at": 535,
+    "end": 544,
+    "title": "Review the log",
+    "chapter": "Troubleshooting",
+    "words": "Open the FioriOps log for the current operation, or show deployment history as JSON for a record of previous runs."
+  },
+  {
+    "at": 544,
+    "end": 550,
+    "title": "Reset choices",
+    "chapter": "Troubleshooting",
+    "words": "Start Fresh forgets remembered destinations. Read the options carefully before clearing Simulation data."
+  },
+  {
+    "at": 550,
+    "end": 558,
+    "title": "Refresh views",
+    "chapter": "Troubleshooting",
+    "words": "Refresh reloads the views. Use Refresh Changes on a preview to compare the same application with SAP again."
+  },
+  {
+    "at": 558,
+    "end": 566,
+    "title": "Before you deploy",
+    "chapter": "Troubleshooting",
+    "words": "Review the destination, compare changes and plan recovery. After deployment, verify the files, transport and running application."
+  }
+]

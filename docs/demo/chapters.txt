@@ -1,0 +1,9 @@
+00:00 Getting started
+00:48 Connections
+01:58 Preview
+02:53 First deployment
+03:39 Repeat deployments
+05:30 Conflicts
+06:43 History and recovery
+07:32 Transport and health
+08:39 Troubleshooting
