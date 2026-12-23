@@ -2,6 +2,7 @@
 // the loopback SAP of test/fake-sap.cjs, with a fixed delay per answer.
 // Mocks only: the numbers compare builds and settings, never SAP systems.
 //   node test/bench.cjs [delay ms]
+//   FIORIOPS_INVENTORY_TRACE=1 also writes the requests of each inventory
 //   node test/bench.cjs --delays 0,20,50,100 --files 10,100,500,1000 --trials 5
 //     [--limits 1,6] [--seed 1] [--json file] [--build] [--no-binary]
 const { parseArgs } = require("node:util");
@@ -155,6 +156,23 @@ async function measure(delay, n) {
       first ??= runs[0];
       STEPS.forEach((step, k) => {
         const mine = runs.map((r) => r[k]);
+        if (process.env.FIORIOPS_INVENTORY_TRACE === "1")
+          mine.forEach((run, i) =>
+            console.error(
+              JSON.stringify({
+                step,
+                files: n,
+                delay,
+                limit,
+                temp,
+                trial: i + 1,
+                inventories: run.inventories,
+                otherRequests:
+                  run.requests -
+                  run.inventories.reduce((sum, x) => sum + x.requests, 0),
+              }),
+            ),
+          );
         for (const r of mine) {
           const differs = core.compare(first[k], r);
           if (differs)

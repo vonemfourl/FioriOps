@@ -92,6 +92,33 @@ function timedRepo(repo, marks) {
   };
   return repo;
 }
+/**
+ * Counts what each inventory of a run asks: all requests, and how many ask
+ * for something the same inventory has asked for before.
+ */
+function countInventories(repo, srv, samples, role) {
+  const inventory = repo.inventory.bind(repo);
+  repo.inventory = async (...x) => {
+    const before = srv.stats.requests,
+      from = srv.seen.length,
+      start = performance.now(),
+      item = { role, ordinal: samples.length + 1, ok: false };
+    try {
+      const result = await inventory(...x);
+      item.ok = true;
+      return result;
+    } finally {
+      const asked = srv.seen.slice(from);
+      samples.push({
+        ...item,
+        requests: srv.stats.requests - before,
+        repeated: asked.length - new Set(asked).size,
+        ms: Math.round(performance.now() - start),
+      });
+    }
+  };
+  return repo;
+}
 const session = (srv) => new SapSession(srv.profile, srv.password);
 /** Files created or updated on the server: no folder, application or check. */
 const stored = (srv) =>
@@ -119,7 +146,8 @@ async function runOnce({ files, base, limit, srv, full, session: given }) {
       limit,
       seen,
     );
-  const reader = repo("", true);
+  const inventories = [];
+  const reader = countInventories(repo("", true), srv, inventories, "preview");
   await reader.validate(target);
   const listing = performance.now();
   const remote = await reader.inventory();
@@ -128,7 +156,10 @@ async function runOnce({ files, base, limit, srv, full, session: given }) {
   const planned = performance.now();
   let next;
   if (p.upload.length) {
-    const writer = timedRepo(repo("Bench", false), marks);
+    const writer = timedRepo(
+      countInventories(repo("Bench", false), srv, inventories, "deploy"),
+      marks,
+    );
     await writer.validate(target);
     next = await deploy(
       writer,
@@ -143,6 +174,7 @@ async function runOnce({ files, base, limit, srv, full, session: given }) {
   if (stored(srv) - wrote !== marks.writes)
     throw Error("The server stored another number of files than were written");
   return {
+    inventories,
     phases: {
       preview: planned - start,
       inventory: listed - listing,
