@@ -91,11 +91,15 @@ export class Kept implements Store {
     clearTimeout(before?.timer);
     this.own.delete(key);
     const mark = randomUUID();
-    // The mark first: with the earlier value it is a state of its own. What
-    // the editor refuses is neither held nor sent again.
-    await this.write(MARK + key, mark);
+    // Both in one tick: the editor saves them as one block and hands back one
+    // block. A copy from between two saves had this mark and the earlier
+    // value, stood, and an added connection was gone (CI run 51234372115).
+    // What the editor refuses is neither held nor sent again.
     try {
-      await this.write(key, value);
+      await Promise.all([
+        this.write(MARK + key, mark),
+        this.raw.update(key, value),
+      ]);
     } catch (e) {
       // The editor's memory may have it all the same. The default connection
       // is then none, so that it is chosen again; the list is as it was.

@@ -47,6 +47,52 @@ test("a late copy of an older write does not bring a deleted connection back", a
   a.deepEqual(raw.saved(), { connections: [], pkgs: ["ZDEMO"] });
 });
 
+/**
+ * As VS Code saves (extHostMemento.ts, 1.96.4 and later): updates of one tick
+ * are one save of the whole block, and `copies` holds each block saved.
+ */
+function batching() {
+  let block = {},
+    next;
+  const copies = [];
+  return {
+    copies,
+    get: (k, d) => block[k] ?? d,
+    keys: () => Object.keys(block),
+    update(k, v) {
+      block[k] = v;
+      return (next ??= new Promise((done) =>
+        setTimeout(() => {
+          next = undefined;
+          copies.push(JSON.stringify(block));
+          done();
+        }),
+      ));
+    },
+    copy: () => JSON.stringify(block),
+    paste: (x) => (block = JSON.parse(x)),
+  };
+}
+test("no copy the editor ever saved undoes a later write", async () => {
+  // Windows, CI run 51234372115: a connection was gone right after it was
+  // added. The copy had the new mark and still the earlier value.
+  for (const key of ["connections", "active"]) {
+    const raw = batching(),
+      g = new Kept(raw);
+    for (const value of [["DEV"], [], ["DEV"], ["DEV", "QAS"], ["QAS"]]) {
+      await g.update(key, value);
+      const now = raw.copy();
+      for (const c of [...raw.copies]) {
+        raw.paste(c);
+        a.deepEqual(g.get(key), value, c);
+      }
+      raw.paste(now);
+    }
+    a.equal(raw.copies.length, 5, "one save for each write");
+    g.dispose();
+  }
+});
+
 test("a value lost with no later write is written again, then let go", async () => {
   const raw = editor(),
     g = new Kept(raw, 20);
@@ -217,8 +263,9 @@ test("a rejected choice is never reported or retried", async (t) => {
   t.after(() => g.dispose());
   await a.rejects(g.update("active", "QAS"), /storage unavailable/);
   a.equal(g.get("active"), "DEV");
+  a.equal(calls, 2, "the mark and the value, in one save");
   await nap(250);
-  a.equal(calls, 1);
+  a.equal(calls, 2, "nothing is sent again");
 });
 
 test("a connection added here and deleted in another window stays deleted", async (t) => {

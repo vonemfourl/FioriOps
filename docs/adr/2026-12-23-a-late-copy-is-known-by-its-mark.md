@@ -9,6 +9,7 @@ VS Code keeps an extension's global state as one block and hands every write bac
 ## Decision
 
 - Every write of `connections` and `active` gets a random mark, stored beside it as `mark:<key>`. A state is the mark and the value together. Only a state this window replaced itself is a late copy and is written back, at most three times. Any other state stands, also one an earlier release wrote without a mark.
+- The mark and its value are written in one tick, which VS Code saves and hands back as one block (`extHostMemento.ts`, read for 1.96.4 and the main branch of 2026-12-23). Written one after the other, a copy from between them had the new mark and the earlier value, and in one CI run on Windows a connection was gone right after it was added.
 - A write counts once VS Code has accepted it. A refused one is neither reported nor sent again. If the editor's memory holds it all the same, the default connection becomes none and the list goes back to what it was.
 - Writes of one window go one after the other.
 - Packages and transport requests remembered for a connection are not written back any more. They only mark entries of a list.
