@@ -3235,6 +3235,7 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
   // A file kept local but not selected still replaces another's version later.
   const yours = x.base?.yours && settledWith(x.base, p.upload).yours;
   await state.update(k, { ...verified, ...(left && yours ? { yours } : {}) });
+  if (live) await sawFolder(x.c, k, verified.folder ?? "");
   await state.update("src" + k, source);
   await state.update(verifiedKey(x.root), {
     ...x.selection,
