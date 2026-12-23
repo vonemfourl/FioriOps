@@ -71,7 +71,7 @@ Open VSX:
 
 Publishing from a Claude Code cloud session: save the tokens as network secrets of the environment, never as variables. `marketplace.visualstudio.com`: type Basic, user name `OAuth`, password the Azure DevOps token. `open-vsx.org`: type Bearer, the Open VSX token. The commands then take a placeholder (`-p proxy-injected`), and `ovsx` needs `NODE_USE_ENV_PROXY=1` in front. Check first with `npx vsce verify-pat keivi -p proxy-injected`. On a desktop, pass the real token at the prompt of `npx vsce login keivi`.
 
-Before the first publication, decide whether the repository is public. While it is private, the clips and the links to the guides, the issues and the source are broken on the listing. A published version number cannot be used again; a fix needs the next number.
+Before the first publication, decide whether the repository is public. While it is private, the links to the guides, the issues and the source are broken on the listing. A published version number cannot be used again; a fix needs the next number.
 
 ## Steps
 

@@ -4,7 +4,7 @@
 
 FioriOps compares your project with the version on SAP, shows you exactly what will change, and uploads only the files that differ. Every uploaded file is read back and compared with your file.
 
-> **Note:** The clips below are recorded in Simulation. Deployments have no automatic rollback — start on a development system and verify transport requests in SE09 or SE10.
+> **Note:** Deployments have no automatic rollback — start on a development system and verify transport requests in SE09 or SE10.
 
 **Why FioriOps**
 
@@ -13,44 +13,6 @@ FioriOps compares your project with the version on SAP, shows you exactly what w
 - **Protect your team's work.** Get a warning when a file was changed on SAP since your last deployment.
 - **Work with transports.** Choose one of your transport requests or create a new one while you deploy.
 - **Use JavaScript or TypeScript.** Deploy your source files, or the output of your project's own UI5 build.
-
-## See it in action
-
-### Add an SAP connection (Simulation)
-
-Eight guided steps, each with an example. Your entries are checked as you type.
-
-![Adding an SAP connection in eight steps](docs/demo/add-sap-connection.gif)
-
-### Preview before you deploy (Simulation)
-
-See which files will be uploaded before anything is written.
-
-![Previewing a deployment](docs/demo/preview-before-you-deploy.gif)
-
-### Deploy and verify (Simulation)
-
-Confirm once. FioriOps uploads the files and reads each one back.
-
-![Deploying and verifying an application](docs/demo/deploy-and-verify.gif)
-
-### Deploy only what changed (Simulation)
-
-Edit a file and deploy again. Only that file is uploaded, and the generated preload when its content changed.
-
-![Deploying only the changed files](docs/demo/only-what-changed.gif)
-
-### Compare with SAP (Simulation)
-
-Open your file side by side with the version on SAP.
-
-![Comparing a file with its copy on SAP](docs/demo/compare-with-sap.gif)
-
-### Deploy with a transport request (Simulation)
-
-Choose an existing request or create a new one as part of the deployment.
-
-![Creating a transport request and deploying into it](docs/demo/deploy-into-a-transport-request.gif)
 
 ## Features
 

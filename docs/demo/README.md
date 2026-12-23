@@ -1,15 +1,15 @@
 # Demo clips
 
-Silent clips of FioriOps in the editor, one feature each. All names, addresses and requests in them are made up (`sap.example.com`, `ZTRAVEL`, `DEVK9…`). The `.gif` files ship in the extension and are linked from the README; the `.mp4` files are the same clips in better quality.
+Silent clips of FioriOps in the editor, one feature each. All names, addresses and requests in them are made up (`sap.example.com`, `ZTRAVEL`, `DEVK9…`). They show version 0.3.x and are out of date: since 2026-12-23 they are neither in the README nor in the extension. The files stay because the published listing of 0.3.6 loads the `.gif` files from here; the `.mp4` files are the same clips in better quality.
 
-| Clip | Shows |
-| --- | --- |
-| `add-sap-connection` | The eight boxes, and a wrong address caught while typing |
-| `preview-before-you-deploy` | The list of files that would be uploaded |
-| `deploy-and-verify` | The confirmation, the upload and the readback |
-| `only-what-changed` | One edited file, and only that file and the preload to upload |
-| `compare-with-sap` | The local file next to the copy on SAP |
-| `deploy-into-a-transport-request` | A new request, and a deployment that uses it |
+| Clip                              | Shows                                                         |
+| --------------------------------- | ------------------------------------------------------------- |
+| `add-sap-connection`              | The eight boxes, and a wrong address caught while typing      |
+| `preview-before-you-deploy`       | The list of files that would be uploaded                      |
+| `deploy-and-verify`               | The confirmation, the upload and the readback                 |
+| `only-what-changed`               | One edited file, and only that file and the preload to upload |
+| `compare-with-sap`                | The local file next to the copy on SAP                        |
+| `deploy-into-a-transport-request` | A new request, and a deployment that uses it                  |
 
 ## Recording tooling (Simulation, code-server on Linux)
 

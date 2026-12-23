@@ -139,16 +139,12 @@ test("listing metadata", () => {
   a.equal(pkg.bugs.url, pkg.repository.url + "/issues");
   a.doesNotMatch(pkg.description, /read-only|simulated/i);
   a.match(pkg.description, /deploy/i);
-  // The listing states clearly that demo clips are in Simulation, there is no
-  // automatic rollback, and what "Verified" covers.
+  // The listing states clearly that there is no automatic rollback, and what
+  // "Verified" covers. It shows no recordings: they were of an older version.
   const readme = read("README.md");
-  const top = readme.slice(0, readme.indexOf("## See it in action"));
-  a.match(top, /recorded in Simulation/);
+  const top = readme.slice(0, readme.indexOf("## Features"));
+  a.doesNotMatch(readme, /!\[|<img|<video|\.(gif|mp4)\b/i);
   a.match(top, /no automatic rollback/);
-  for (const h of readme
-    .match(/^### .*$/gm)
-    .filter((x) => readme.indexOf(x) < readme.indexOf("## Features")))
-    a.match(h, /\(Simulation\)$/, h);
   a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
   a.doesNotMatch(top, /not yet been confirmed on a real system/i);
   a.doesNotMatch(pkg.description, /Preview release|mocks|experimental/i);
@@ -212,18 +208,10 @@ test("the package holds only listing files, and the README links resolve in it",
     ].map((n) => SAMPLE + n),
   );
   a.ok(bytes(sample) <= 256 * 1024);
-  a.ok(bytes(files) <= 7 * 1024 * 1024, String(bytes(files)));
+  a.ok(bytes(files) <= 2 * 1024 * 1024, String(bytes(files)));
   for (const f of files.filter((f) => !sample.includes(f))) {
     if (f.startsWith("out/")) a.match(f, /^out\/[\w.-]+\.js$/);
     else if (f.endsWith(".md")) a.ok(f === "README.md" || guides.has(f), f);
-    else if (f.startsWith("docs/"))
-      // Inline demo clips of the README: named there, and small.
-      a.ok(
-        /^docs\/demo\/[\w.-]+\.gif$/.test(f) &&
-          guides.has(f) &&
-          fs.statSync(path.join(root, f)).size < 5 * 1024 * 1024,
-        f,
-      );
     else
       a.ok(["package.json", "LICENSE", "icon.png", "icon.svg"].includes(f), f);
   }
