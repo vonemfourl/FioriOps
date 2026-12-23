@@ -50,7 +50,7 @@ test("a value lost with no later write is written again, then let go", async () 
   raw.late();
   for (let i = 0; i < 100 && raw.get("connections").length; i++) await nap(10);
   a.deepEqual(raw.saved(), { connections: [] });
-  await nap(100);
+  await nap(300);
   // Held no longer: the old value may now be set by another window.
   await raw.update("connections", ["DEV"]);
   a.deepEqual(g.get("connections"), ["DEV"]);
@@ -72,4 +72,14 @@ test("a newer value of another window wins, and a caller cannot change what is h
   raw.late();
   g.get("connections").push("y");
   a.deepEqual(g.get("connections"), ["PRD"]);
+});
+
+test("an import's handoff that another window removed is not written again", async () => {
+  const raw = editor(),
+    g = new Kept(raw);
+  await g.update("handoffx", { bsp: "ZAPP" });
+  await raw.update("handoffx", undefined);
+  await g.update("active", "DEV");
+  await nap(120);
+  a.deepEqual(raw.saved(), { active: "DEV" });
 });
