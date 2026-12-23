@@ -56,17 +56,22 @@ async function dropKeys(c: Ctx, conn: string) {
 /**
  * Takes a connection off the list and sees that it stays off: in CI a deleted
  * one was back a moment later, as if the editor's late notice of an earlier
- * save had replaced the list.
+ * save had replaced the list. Its id is never given again, so this window
+ * does not list it any more whatever comes back.
  */
 async function removed(c: Ctx, conn: string) {
+  const { g } = c;
   for (let quiet = 0, i = 0; quiet < 3 && i < 20; i++) {
-    if (c.profiles().some((x) => x.id === conn)) {
+    const saved = g.get<Profile[]>("connections", []);
+    if (saved.some((x) => x.id === conn) || g.get("active") === conn) {
       quiet = 0;
-      await c.g.update(
+      await g.update(
         "connections",
-        c.profiles().filter((x) => x.id !== conn),
+        saved.filter((x) => x.id !== conn),
       );
+      await dropKeys(c, conn);
     } else quiet++;
+    c.gone.add(conn);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -127,6 +132,7 @@ export async function manage(c: Ctx, op: string) {
   ]);
   await g.update("active", next.id);
   if (p) {
+    c.gone.add(p.id);
     await forget(c, p.id);
     await dropKeys(c, p.id);
     await secrets.delete(p.id);

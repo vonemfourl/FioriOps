@@ -121,11 +121,11 @@ const profileOf = (c: Ctx, r: Pick<RequestRef, "system" | "client">) => {
 };
 /** The connection the view shows; undefined: none, or the user must choose. */
 export function activeProfile(c: Ctx): Profile | undefined {
-  const list = c.profiles();
-  return (
-    list.find((p) => p.id === c.g.get("active")) ??
-    (list.length === 1 ? list[0] : undefined)
-  );
+  const list = c.profiles(),
+    id = c.g.get("active");
+  // One that was chosen and is gone is never replaced by another unasked.
+  if (id !== undefined) return list.find((p) => p.id === id);
+  return list.length === 1 ? list[0] : undefined;
 }
 type Loaded = { conn: string; at: number; listing?: Listing; failed?: string };
 export class Transports {

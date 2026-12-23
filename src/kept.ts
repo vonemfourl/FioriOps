@@ -2,7 +2,12 @@
 // write back a moment later. A copy that comes back after a newer write
 // replaces it, and the next write of any key then saves the old value for
 // good: a deleted connection was there again (CI runs 49895136548,
-// 51168960422). Kept remembers what this window wrote until that has passed.
+// 51168960422). Kept writes back what this window saved last, but only over a
+// copy it knows to be older. A value alone does not say that: another window
+// may have chosen the earlier connection again. So every write carries a mark
+// of its own (docs/adr/2026-12-23-a-late-copy-is-known-by-its-mark.md).
+import { randomUUID } from "node:crypto";
+import { hash } from "./build";
 import type { Store } from "./ui";
 
 /** Longer than a write needs to come back (100 to 200 ms were seen). */
@@ -10,35 +15,50 @@ const HOLD_MS = 1000,
   LOOK_MS = 50,
   MAX_REPAIRS = 3;
 /**
- * The settings of connections. An import's handoff is written by one window
- * and removed by the next, so an older value of it may be the right one.
+ * The connections and the default one. Packages and requests of a connection
+ * only mark entries of a list, so a late copy of them does no harm; an
+ * import's handoff is written by one window and removed by the next.
  */
-const HELD = /^(connections$|active$|pkgs|req)/;
+const HELD = /^(connections|active)$/;
+const MARK = "mark:";
 type Own = {
   value: unknown;
-  /** What the key held before, as text: only that counts as a late copy. */
-  old: Set<string | undefined>;
+  mark: string;
+  /** The writes this one came after: only a copy of those is a late one. */
+  old: Set<string>;
   until: number;
   left: number;
-  timer: NodeJS.Timeout;
+  timer?: NodeJS.Timeout;
 };
-const text = (x: unknown) => JSON.stringify(x);
+/** One state of a key: the last mark and the value, as a digest. */
+const stateOf = (mark: string | undefined, value: unknown) =>
+  (mark ?? "") + ":" + hash(JSON.stringify(value) ?? "-");
 
 export class Kept implements Store {
   private readonly own = new Map<string, Own>();
+  private last: Promise<unknown> = Promise.resolve();
+  private closed = false;
   constructor(
     private readonly raw: Store,
     private readonly hold = HOLD_MS,
   ) {}
   dispose() {
+    this.closed = true;
     for (const own of this.own.values()) clearTimeout(own.timer);
     this.own.clear();
+  }
+  /**
+   * The state the editor holds. No write after this window's brings back an
+   * earlier mark, so an earlier state seen again is a late copy. Any other
+   * one stands, also what an earlier release wrote without a mark.
+   */
+  private state(key: string) {
+    return stateOf(this.raw.get<string>(MARK + key), this.raw.get(key));
   }
   /** The value written here, if the editor holds an older one again. */
   private lost(key: string) {
     const own = this.own.get(key);
-    // Any other value is a newer one, for example of another window.
-    return own?.old.has(text(this.raw.get(key))) ? own : undefined;
+    return own?.old.has(this.state(key)) ? own : undefined;
   }
   get<T>(key: string): T | undefined;
   get<T>(key: string, fallback: T): T;
@@ -52,44 +72,76 @@ export class Kept implements Store {
     for (const k of this.own.keys())
       if (this.get(k) === undefined) keys.delete(k);
       else keys.add(k);
-    return [...keys];
+    return [...keys].filter((k) => !k.startsWith(MARK));
   }
-  async update(key: string, value: unknown) {
-    if (!HELD.test(key)) return this.write(key, value);
-    const before = this.own.get(key);
+  /** One write at a time, so that each knows which one it came after. */
+  update(key: string, value: unknown) {
+    const copy = structuredClone(value);
+    const done = this.last.then(() =>
+      HELD.test(key) ? this.save(key, copy) : this.write(key, copy),
+    );
+    this.last = done.catch(() => {});
+    return done;
+  }
+  private async save(key: string, value: unknown) {
+    const before = this.own.get(key),
+      old = new Set(before?.old).add(this.state(key)),
+      was = this.get(key);
+    if (before) old.add(stateOf(before.mark, before.value));
     clearTimeout(before?.timer);
-    const old = new Set(before?.old).add(text(this.raw.get(key)));
-    if (before) old.add(text(before.value));
-    old.delete(text(value));
-    this.own.set(key, {
-      value: structuredClone(value),
+    this.own.delete(key);
+    const mark = randomUUID();
+    // The mark first: with the earlier value it is a state of its own. What
+    // the editor refuses is neither held nor sent again.
+    await this.write(MARK + key, mark);
+    try {
+      await this.write(key, value);
+    } catch (e) {
+      // The editor's memory may have it all the same. The default connection
+      // is then none, so that it is chosen again; the list is as it was.
+      if (this.state(key) === stateOf(mark, value))
+        await Promise.resolve(
+          this.raw.update(key, key === "active" ? undefined : was),
+        ).catch(() => {});
+      throw e;
+    }
+    if (this.closed) return;
+    const own: Own = {
+      value,
+      mark,
       old,
       until: Date.now() + this.hold,
       left: MAX_REPAIRS,
-      timer: this.later(key),
-    });
-    await this.write(key, value);
+    };
+    this.own.set(key, own);
+    this.watch(key, own);
   }
   private async write(key: string, value: unknown) {
     // One write saves every key, so what was lost goes back with it.
-    const again = [...this.own].filter(([k]) => k !== key && this.lost(k));
+    const again = [...this.own].filter(([k]) => this.lost(k));
     await Promise.all([
-      ...again.map(([k, x]) => this.raw.update(k, x.value)),
+      ...again.map(([k, x]) => this.restore(k, x)),
       this.raw.update(key, value),
     ]);
   }
+  /** Both at once: what was lost keeps its mark, so it is no newer write. */
+  private restore(key: string, own: Own) {
+    return Promise.all([
+      this.raw.update(MARK + key, own.mark),
+      this.raw.update(key, own.value),
+    ]);
+  }
   /** Looks again until the hold is over; writes a lost value at once. */
-  private later(key: string) {
-    return setTimeout(() => {
-      const own = this.own.get(key);
-      if (!own) return;
+  private watch(key: string, own: Own) {
+    own.timer = setTimeout(() => {
+      if (this.own.get(key) !== own) return;
       if (this.lost(key)) {
         if (own.left <= 0) return void this.own.delete(key);
         own.left--;
         own.until = Date.now() + this.hold;
-        void this.write(key, own.value).catch(() => {});
+        void this.restore(key, own).catch(() => {});
       } else if (Date.now() >= own.until) return void this.own.delete(key);
-      own.timer = this.later(key);
+      this.watch(key, own);
     }, LOOK_MS).unref();
   }
 }

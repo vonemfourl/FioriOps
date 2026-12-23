@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The connection you choose last is the one that stays.** With two windows open, the older one could set the default connection back, or bring back a connection the other window had deleted. A choice VS Code could not save is no longer shown or tried again.
+- **A deployment stops when its connection was changed or deleted meanwhile.** FioriOps looks again right before the first write; nothing is sent, and you are asked to preview again.
+- **Pull updates Applications at once.** After you pulled a file you had edited, Applications went on counting it as changed here until the next preview.
 - **You see which transport request an application went into.** History names it for every deployment, Applications names the last one, and the question before a deployment names the one about to be used.
 - **Every application gets its own transport request.** After a preview, FioriOps could deploy an application into the request last used for another application of the same package, also from another window, without asking for the request. It now asks unless this application itself was deployed into that request before and SAP still offers it. The package's last request is only marked in the list. Tested against the loopback SAP mock only.
 - **A connection you delete or edit stays that way.** When two changes were saved within a fraction of a second, VS Code could hand FioriOps the older state again, and a deleted connection was back in the list. FioriOps now keeps its own latest change until VS Code has settled.

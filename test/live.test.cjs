@@ -1696,6 +1696,53 @@ test("live: a row of client 100 does nothing after a preview of client 200; dele
   await refused(current);
 });
 
+test("live: a connection deleted or edited in another window during the question stops the run", async (t) => {
+  const { ed, root, sap, profile } = await setup(t);
+  await first(ed, root);
+  const g = ed.ctx.globalState;
+  for (const list of [
+    [],
+    [{ ...profile, client: "200" }],
+    [{ ...profile, url: "https://other.example.com" }],
+    [{ ...profile, id: "new" }],
+  ]) {
+    await g.update("connections", [profile]);
+    editCode(root);
+    sap.log.length = ed.messages.length = 0;
+    // The other window writes the editor's store, not this window's copy.
+    ed.answers.push(async () => {
+      await g.update("connections", list);
+      return "Continue";
+    });
+    await ed.run("fdm.incremental", { label: "", root });
+    a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+    a.ok(says(ed, /was changed or deleted after this run started/));
+    a.deepEqual(puts(sap), []);
+    a.equal(history(ed)[0].result, "Verified", "no run was recorded");
+  }
+});
+
+test("live: another default connection does not redirect a confirmed deployment", async (t) => {
+  const { ed, root, sap, profile } = await setup(t);
+  await first(ed, root);
+  const g = ed.ctx.globalState;
+  const other = { ...profile, id: "c200", name: "QAS", client: "200" };
+  await g.update("connections", [other, profile]);
+  editCode(root);
+  sap.log.length = 0;
+  ed.answers.push(async () => {
+    await g.update("active", "c200");
+    return "Continue";
+  });
+  await ed.run("fdm.incremental", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.asked));
+  a.deepEqual(puts(sap), ["PUT Component.js", "PUT Component-preload.js"]);
+  const [h] = history(ed);
+  a.equal(h.result, "Verified");
+  a.equal(h.target.client, profile.client);
+  a.equal(h.profile, profile.id);
+});
+
 test("live: a merge reads one file and sends no change; an edited connection stops it", async (t) => {
   const { ed, root, sap, seen, profile } = await setup(t);
   ed.settings["fdm.keepCommonVersions"] = true;

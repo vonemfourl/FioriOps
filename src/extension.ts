@@ -511,7 +511,7 @@ async function showRows(c: Ctx, views: View[]) {
           "file",
         ) +
         " · " +
-        systemOf(h, g.get<Profile[]>("connections", [])) +
+        systemOf(h, list) +
         (h.source === "dist" ? " · build files" : "") +
         (h.target.request ? " · " + h.target.request : "") +
         " · " +
@@ -867,7 +867,9 @@ export function activate(ctx: v.ExtensionContext) {
   const state = ctx.workspaceState,
     g = new Kept(ctx.globalState);
   ctx.subscriptions.push(g);
-  const profiles = () => g.get<Profile[]>("connections", []);
+  const gone = new Set<string>();
+  const profiles = () =>
+    g.get<Profile[]>("connections", []).filter((p) => !gone.has(p.id));
   const history = () => entries(cx);
   const activity = new Activity(statusItem(ctx));
   // Comparison documents live here only: never in state, history or the log.
@@ -900,6 +902,7 @@ export function activate(ctx: v.ExtensionContext) {
     state,
     g,
     profiles,
+    gone,
     secrets,
     session: (p) => session(cx, p),
     roots: projects,

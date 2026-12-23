@@ -348,6 +348,8 @@ export type Ctx = {
   state: Store;
   g: Store;
   profiles(): Profile[];
+  /** Connections deleted or replaced in this window, by id. */
+  gone: Set<string>;
   secrets: Secrets;
   session(p: Profile): Promise<SapSession>;
   roots(): Promise<string[]>;
@@ -2928,6 +2930,7 @@ async function chooseWriter(x: WriterIn) {
     if (c !== "Continue") throw cancel;
   } else await confirm(ui, question, detail);
   await bundle.verify();
+  stillSaved(x.c, live?.p);
   // Deployed from its preview: that review is used up.
   forgetPreview(x.c, canon);
   return { writer, where, checks };
@@ -3067,6 +3070,25 @@ async function newJournal(x: JournalIn) {
   };
   return j;
 }
+/**
+ * The connection that was confirmed is still the saved one: another window,
+ * or this one, may have deleted or edited it meanwhile. Which connection is
+ * the default never matters here.
+ */
+function stillSaved(c: Pick<Ctx, "profiles">, p: Profile | undefined) {
+  if (!p) return;
+  const now = c.profiles().find((x) => x.id === p.id);
+  ensure(
+    now &&
+      now.url === p.url &&
+      now.client === p.client &&
+      now.user === p.user &&
+      now.ca === p.ca,
+    "The connection " +
+      p.name +
+      " was changed or deleted after this run started. Nothing was sent. Preview again.",
+  );
+}
 /** Uploads the files, then checks the whole application, each cancellable. */
 export async function uploadAndCheck(
   x: Pick<RecordIn, "bsp" | "c" | "live" | "target"> & {
@@ -3081,6 +3103,7 @@ export async function uploadAndCheck(
 ): Promise<Base> {
   const { bsp, bundle, live, p, target } = x;
   const { ui } = x.c;
+  stillSaved(x.c, live?.p);
   let uploaded = () => {};
   const uploading = new Promise<boolean>(
     (done) => (uploaded = () => done(false)),
