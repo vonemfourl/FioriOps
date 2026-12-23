@@ -54,6 +54,7 @@ test("the preload alone is refused without complete evidence", () => {
     [/does not have.*Component\.js/, { files: without("Component.js") }],
     [/not the same: logo\.png/, { remote: { "logo.png": "y" } }],
     [/not the same: logo\.png/, { remote: { "logo.png": undefined } }],
+    [/is not on SAP/, { remote: { [preload]: undefined } }],
     [/not the only file/, { remote: { [preload]: index[preload] } }],
   ])
     a.match(whyNot(facts(o)) ?? "allowed", why);
