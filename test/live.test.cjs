@@ -2419,7 +2419,7 @@ test("review U2: an interrupted run shows what is left and the button to continu
   a.match(m.text, /^Upload interrupted\. .*Run Continue Deployment/);
   a.deepEqual(m.buttons, ["Continue Deployment"]);
   ed.answers.push("Continue");
-  await m.click("Continue Deployment");
+  await ed.click(m, "Continue Deployment");
   await until(() => says(ed, /^Deployed and verified/));
   a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
   a.equal(history(ed)[0].result, "Verified");
@@ -2471,7 +2471,7 @@ test("review U12: a run stopped before its first write leaves nothing to continu
   a.deepEqual(m.buttons, ["Preview Again"]);
   a.deepEqual(puts(sap), []);
   a.doesNotMatch(app(ed), /incomplete/);
-  await m.click("Preview Again");
+  await ed.click(m, "Preview Again");
   await until(() => /changed on SAP|conflict/.test(app(ed)));
 });
 test("review U9: Preview in the title asks nothing when the target is known", async (t) => {
