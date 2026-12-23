@@ -157,7 +157,7 @@ import {
   unfitReport,
   unbundledNote,
 } from "./flow";
-import { Profile, SapSession, discovery, message } from "./session";
+import { Profile, SapSession, discovery, message, stillSaved } from "./session";
 import {
   settledWith,
   sameBase,
@@ -599,6 +599,24 @@ async function choosePackage(
   }
   return choice;
 }
+// A retry cannot move just the remaining files to another request.
+function checkRetryRequest(c: TransportCheck, bsp: string, previous: string) {
+  const lock = c.locked?.number;
+  ensure(
+    !c.local &&
+      (lock
+        ? lock === previous
+        : c.requests.some((r) => r.number === previous)),
+    "Cannot continue " +
+      bsp +
+      " in transport request " +
+      previous +
+      (lock
+        ? ". SAP now holds the application in " + lock
+        : ". SAP no longer offers that request") +
+      ". Check the objects in SE09 or SE10 before starting a new deployment.",
+  );
+}
 /** Transport request SAP accepts for the change; "" for local packages. */
 export async function chooseRequest(
   ctx: Ctx,
@@ -631,6 +649,7 @@ export async function chooseRequest(
     // The planning repository's check, made moments ago, answers this.
     () => (tx.seen.check ??= transportCheck(s, pkg, bsp)),
   );
+  if (o.rest && previous) checkRetryRequest(c, bsp, previous);
   if (c.local) return "";
   // The release gate refuses before anything is created.
   ensure(TRANSPORT_DEPLOY, gated(pkg));
@@ -638,7 +657,8 @@ export async function chooseRequest(
   const mark = pendingKey(p.url, p.client, pkg, bsp);
   const pending = ctx.state.get<Pending>(mark);
   if (pending) ui.log(pendingNote(pending) + ".");
-  const { rest, same } = o;
+  if (o.rest && previous) return previous;
+  const { same } = o;
   if (c.locked) {
     if (same && ctx.state.get(same)) await ctx.state.update(same, undefined);
     if (!silent)
@@ -657,7 +677,8 @@ export async function chooseRequest(
   // one, or was never recorded there. Only the user knows where it belongs.
   if (
     silent &&
-    (rest || (same && ctx.state.get(same) === previous)) &&
+    same &&
+    ctx.state.get(same) === previous &&
     previous &&
     !pending &&
     c.requests.some((r) => r.number === previous)
@@ -772,6 +793,7 @@ async function newRequest(
       text +
       "\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready.",
   );
+  stillSaved(ctx, p);
   let created: string;
   try {
     created = await ui.progress({ title: "Creating transport request" }, () =>
@@ -2842,7 +2864,11 @@ async function chooseWriter(x: WriterIn) {
       live.p,
       pkg,
       bsp,
-      reuse?.pkg === pkg && reuse.bsp === bsp ? reuse.request : undefined,
+      x.pin
+        ? x.pin.entry.target.request
+        : reuse?.pkg === pkg && reuse.bsp === bsp
+          ? reuse.request
+          : undefined,
       Boolean(reuse),
       detected.transport,
       g.get<string>("req" + live.p.id + pkg),
@@ -3089,25 +3115,6 @@ async function newJournal(x: JournalIn) {
     requestCreated: Boolean(target.request) && x.tx.made === target.request,
   };
   return j;
-}
-/**
- * The connection that was confirmed is still the saved one: another window,
- * or this one, may have deleted or edited it meanwhile. Which connection is
- * the default never matters here.
- */
-function stillSaved(c: Pick<Ctx, "profiles">, p: Profile | undefined) {
-  if (!p) return;
-  const now = c.profiles().find((x) => x.id === p.id);
-  ensure(
-    now &&
-      now.url === p.url &&
-      now.client === p.client &&
-      now.user === p.user &&
-      now.ca === p.ca,
-    "The connection " +
-      p.name +
-      " was changed or deleted after this run started. Nothing was sent. Preview again.",
-  );
 }
 /** Uploads the files, then checks the whole application, each cancellable. */
 export async function uploadAndCheck(

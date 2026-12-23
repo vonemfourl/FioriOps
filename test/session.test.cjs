@@ -474,3 +474,29 @@ test("with parallel reads, a wrong password is refused once: the first request g
   for (const x of all) a.match(x.reason.message, /^Authentication failed/);
   a.equal(requests, 1);
 });
+
+test("saved connection guard covers every mutation but allows read-only transport checks", async (t) => {
+  const { serve } = require("./fake-sap.cjs");
+  const { profile, password, seen } = await serve(t);
+  const { ConnectionChanged } = require("../out/names");
+  const cts = require("../out/cts");
+  const client = new SapSession(profile, password, () => {
+    throw new ConnectionChanged("changed");
+  });
+  await cts.transportCheck(client, "$TMP", "ZAPP");
+  const count = seen.length;
+  for (const send of [
+    () => client.write("POST", WRITE + "ZAPP", Buffer.from("create")),
+    () =>
+      client.write(
+        "PUT",
+        WRITE + "ZAPP%2FComponent.js/content",
+        Buffer.from("update"),
+        '"1"',
+      ),
+    () => client.recalculateAppIndex("ZAPP"),
+    () => cts.createTransport(client, "ZDEMO", "ZAPP", "test", true),
+  ])
+    await a.rejects(send(), ConnectionChanged);
+  a.equal(seen.length, count);
+});

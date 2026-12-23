@@ -15,7 +15,7 @@ import {
 import type { IsCancelled } from "./build";
 import { PACKAGE_RE } from "./cts";
 import { MAX_NODES, MAX_TOTAL_BYTES } from "./filestore";
-import { printable } from "./names";
+import { ConnectionChanged, printable } from "./names";
 import { MAX_BYTES } from "./session";
 import { classifyAll } from "./sync";
 export type Index = Record<string, string>;
@@ -487,6 +487,7 @@ export async function deploy(
       }
       j.result = "Interrupted";
       await save();
+      if (cause instanceof ConnectionChanged) throw cause;
       throw new Shown(
         "Upload interrupted. The run stopped at " +
           printable(n) +

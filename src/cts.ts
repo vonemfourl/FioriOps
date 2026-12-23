@@ -10,7 +10,7 @@
 // - unknown package: RESULT S but an empty DEVCLASS.
 import { ensure, hash } from "./build";
 import { bspName, type ByteReader, PACKAGE_RE } from "./filestore";
-import { plain, Shown } from "./names";
+import { ConnectionChanged, plain, Shown } from "./names";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
 
@@ -265,7 +265,11 @@ export async function createTransport(
   try {
     r = await s.createTransport(body);
   } catch (e) {
-    if (e instanceof Error && SENT_NOTHING.test(e.message)) throw e;
+    if (
+      e instanceof ConnectionChanged ||
+      (e instanceof Error && SENT_NOTHING.test(e.message))
+    )
+      throw e;
     throw new Unconfirmed(pkg, undefined, { cause: e });
   }
   // 408: the server may have worked on the request.

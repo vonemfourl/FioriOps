@@ -9,6 +9,7 @@ import {
   discovery,
   Profile,
   SapSession,
+  stillSaved,
   validate,
   fieldError,
 } from "./session";
@@ -247,7 +248,7 @@ async function profileOf(c: Ctx, p: Profile | undefined) {
 export async function session(c: Ctx, p: Profile) {
   const secret = await c.secrets.get(p.id);
   ensure(secret, NO_PASSWORD);
-  return new SapSession(p, secret);
+  return new SapSession(p, secret, () => stillSaved(c, p));
 }
 export const NO_PASSWORD =
   "No password is stored for this connection. Choose Reauthenticate to enter it.";

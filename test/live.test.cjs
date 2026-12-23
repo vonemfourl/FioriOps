@@ -564,7 +564,7 @@ test("live: a pinned retry keeps its target when fdm.config.json names another B
   );
 });
 
-test("live transport: a pinned retry whose request was released asks for a request", async (t) => {
+test("live transport: a pinned retry whose request was released stops before choosing another", async (t) => {
   const { ed, root, sap, seen } = await setup(t, "ZDEMO");
   ed.cancel.after = 2;
   ed.answers.push(
@@ -587,13 +587,10 @@ test("live transport: a pinned retry whose request was released asks for a reque
   sap.requests = [];
   sap.lockedIn = "";
   seen.length = ed.asked.length = 0;
-  ed.answers.push(undefined);
   await ed.click(note, "Continue Deployment");
-  a.deepEqual(
-    ed.asked.map((x) => x.title),
-    ["Transport request for ZAPP in ZDEMO"],
-  );
-  a.ok(!seen.some((x) => x.startsWith("PUT")));
+  a.deepEqual(ed.asked, []);
+  a.ok(says(ed, /SAP no longer offers that request/));
+  a.ok(!seen.some((x) => /^(PUT|POST .*cts\/transports$)/.test(x)));
 });
 
 // Spec 026.
@@ -2918,4 +2915,94 @@ test("live transport: another application's request in the same package is never
   a.match(ed.rows("fdm3")[0].tooltip, /Transport request: D01K900056/);
   a.match(ed.rows("fdm0")[0].description, / · last sent to D01K900056$/);
   a.match(ed.rows("fdm0")[0].tooltip, /Last transport request: D01K900056/);
+});
+
+const transportAnswers = [
+  "DEV 100",
+  0,
+  "New BSP application",
+  "ZAPP",
+  "$(edit) Enter package name…",
+  "ZDEMO",
+  "Test app",
+];
+
+test("retry refuses a different transport lock after the first file", async (t) => {
+  const { ed, root, sap, created } = await setup(t, "ZDEMO"),
+    [one, two] = sap.requests;
+  ed.answers.push(...transportAnswers, one, "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  editCode(root);
+  const write = sap.write;
+  let n = 0;
+  sap.write = async function (...args) {
+    return n++
+      ? { status: 500, headers: {}, body: Buffer.alloc(0) }
+      : write.apply(this, args);
+  };
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  sap.write = write;
+  const h = history(ed)[0];
+  a.equal(h.result, "Interrupted");
+  a.deepEqual(h.completed, ["Component.js"]);
+  a.equal(h.target.request, one);
+  sap.params.length = 0;
+  ed.messages.length = 0;
+  sap.lockedIn = two;
+  ed.answers.push("Continue");
+  await ed.run("fdm.retry", { label: "", root });
+  a.deepEqual(sap.params, []);
+  a.deepEqual(created, []);
+  a.equal(history(ed)[0].id, h.id);
+  a.ok(
+    ed.messages.some(
+      (m) =>
+        m.text.includes(one) && m.text.includes(two) && m.text.includes("SE09"),
+    ),
+  );
+  sap.lockedIn = "";
+  await ed.run("fdm.retry", { label: "", root });
+  a.deepEqual(
+    sap.params.map((p) => p.corrNr),
+    [one],
+  );
+  a.equal(history(ed)[0].result, "Verified");
+});
+
+test("a connection removed during creation confirmation blocks the transport itself", async (t) => {
+  const { ed, root, sap, created } = await setup(t, "ZDEMO");
+  ed.answers.push(
+    ...transportAnswers,
+    "$(add) Create new transport request…",
+    "ZAPP test",
+    async () => {
+      await ed.ctx.globalState.update("connections", []);
+      return "Continue";
+    },
+    "Continue",
+  );
+  await ed.run("fdm.full", { label: "", root });
+  a.deepEqual(created, []);
+  a.deepEqual(sap.params, []);
+  a.ok(says(ed, /changed or deleted/));
+});
+
+test("removing the saved connection between writes stops the preload", async (t) => {
+  const { ed, root, sap } = await setup(t);
+  await first(ed, root);
+  editCode(root);
+  sap.log.length = 0;
+  const write = sap.write;
+  sap.write = async function (...args) {
+    const reply = await write.apply(this, args);
+    await ed.ctx.globalState.update("connections", []);
+    return reply;
+  };
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  a.ok(says(ed, /changed or deleted/));
+  a.deepEqual(puts(sap), ["PUT Component.js"]);
+  a.equal(history(ed)[0].result, "Interrupted");
+  a.deepEqual(history(ed)[0].completed, ["Component.js"]);
 });

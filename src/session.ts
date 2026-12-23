@@ -10,6 +10,7 @@ import {
   TRANSPORT_CREATE_TYPE,
 } from "./cts";
 import { PACKAGE_RE, bspName } from "./filestore";
+import { ConnectionChanged } from "./names";
 import { tokens } from "./xml";
 export type Profile = {
   id: string;
@@ -107,6 +108,30 @@ function statusError(code: number | undefined) {
           : "Unexpected HTTP " + code,
   );
 }
+/**
+ * The connection that was confirmed is still the saved one: another window,
+ * or this one, may have deleted or edited it meanwhile. Which connection is
+ * the default never matters here.
+ */
+export function stillSaved(
+  c: { profiles(): Profile[] },
+  p: Profile | undefined,
+) {
+  if (!p) return;
+  const now = c.profiles().find((x) => x.id === p.id);
+  if (
+    !now ||
+    now.url !== p.url ||
+    now.client !== p.client ||
+    now.user !== p.user ||
+    now.ca !== p.ca
+  )
+    throw new ConnectionChanged(
+      "The connection " +
+        p.name +
+        " was changed or deleted after this run started. Further writes stopped. Check History and any transport request before previewing again.",
+    );
+}
 export class SapSession {
   // Cookies and token live as long as this object: one operation. Every
   // operation, and so every sign-in after a changed password or a removed
@@ -121,6 +146,7 @@ export class SapSession {
   constructor(
     private p: Profile,
     private password: string,
+    private readonly beforeMutation?: () => void,
   ) {
     validate(p);
     this.cookies = new CookieJar(new URL(p.url).hostname);
@@ -280,6 +306,8 @@ export class SapSession {
     html = false,
   ) {
     if (this.refused) return Promise.reject(statusError(401));
+    // Also covers CSRF retries, folder creation, restore and index refresh.
+    if (method !== "GET" && path !== TRANSPORT_CHECK) this.beforeMutation?.();
     const u = new URL(path, this.p.url);
     check(u.origin === this.p.url, "Blocked origin");
     u.searchParams.set("sap-client", this.p.client);
