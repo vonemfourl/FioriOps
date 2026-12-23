@@ -42,7 +42,7 @@ Add a connection with **Add SAP Connection** and check it with **Test SAP Connec
 1. **System.** Select the connection.
 2. **BSP application.** Choose **Existing BSP application** and enter its name, or **New BSP application** to create one; a new application also needs a description. An existing name is refused for New and an unknown name for Existing. If the BSP keeps the application in a `webapp/` or `WebContent/` folder (a whole project, or an Eclipse project), FioriOps deploys into that folder, and the confirmation names it. A BSP that holds the application more than once, in more than one of its root, `webapp/` and `WebContent/`, is refused until you delete the extra copies on SAP.
 3. **Package.** An existing application keeps its package. For a new one, choose `$TMP` for local development, a package you used before, **Enter package name…** or **Search packages on SAP…**.
-4. **Transport request.** Needed when you deploy to a transportable package. FioriOps asks for it only after the preview of the plan, when files are to be uploaded: a preview, a plan with conflicts or a plan with nothing to upload never creates a request. Choose one of your modifiable requests, enter a number, or choose **Create new transport request…**. If the application is already recorded in an open request, FioriOps uses that request.
+4. **Transport request.** Needed when you deploy to a transportable package. FioriOps asks for it only after the preview of the plan, when files are to be uploaded: a preview, a plan with conflicts or a plan with nothing to upload never creates a request. Choose one of your modifiable requests, enter a number, or choose **Create new transport request…**. If the application is already recorded in an open request, FioriOps uses that request. A request is used again without asking only for the application that was deployed into it before; the request last used for another application is marked in the list, never chosen for you. The confirmation names the request.
 
 Check transport requests in SE09 or SE10 before releasing them; FioriOps never releases a transport request.
 
@@ -157,7 +157,7 @@ If the Launchpad still shows the previous version, ask your administrator to run
 
 ### History
 
-The **History** view lists every deployment with its result. **Show Deployment History as JSON** prints the details, including the target, the transport request, the Git commit and the files.
+The **History** view lists every deployment with its result and its transport request; **Applications** names the last one. **Show Deployment History as JSON** prints the details, including the target, the transport request, the Git commit and the files.
 
 Right-click a run for more:
 

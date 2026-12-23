@@ -6,7 +6,14 @@ import type { Source } from "./config";
 import { Base, Target, key } from "./core";
 import type { Ctx, Entry, Selection } from "./deployment";
 import { type Row, SOURCES, continueRow, plural } from "./flow";
-import { RESTORE, openFor, openRuns, runName, sameApp } from "./retry";
+import {
+  lastRequest,
+  RESTORE,
+  openFor,
+  openRuns,
+  runName,
+  sameApp,
+} from "./retry";
 import type { Profile } from "./session";
 
 /** What the last comparison with SAP found, or a verified deployment left. */
@@ -312,9 +319,18 @@ export async function appStatus(c: Ctx, root: string) {
     facts: target && c.status.get(statusKey(canon, target, source)),
     removed: Boolean(sel) && !target,
   });
+  const request =
+    target &&
+    lastRequest(
+      c.state.get<Entry[]>("history", []),
+      root,
+      canon,
+      asTarget(target),
+    );
   const text = statusText(s, open?.where ?? where, others.length);
   if (inDemo(c, canon) && !text.description.includes("Simulation"))
     text.description = "Simulation · sample · " + text.description;
+  if (request) text.description += " · " + request;
   return {
     ...text,
     // Retry on the row: this run, or the only other one.
@@ -324,6 +340,7 @@ export async function appStatus(c: Ctx, root: string) {
     ].find((e) => e?.mode !== RESTORE)?.id,
     also: [
       ...(sel ? ["Deploys: " + SOURCES[source].label] : []),
+      ...(request ? ["Last transport request: " + request] : []),
       ...others.map(
         (e) =>
           "Also incomplete: " +
