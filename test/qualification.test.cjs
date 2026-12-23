@@ -31,9 +31,9 @@ function table(text) {
   const [head, , ...body] = rows;
   return body.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])));
 }
-const operations = () => table(section("OPERATIONS.md", "## Requests"));
+const operations = () => table(section("docs/OPERATIONS.md", "## Requests"));
 const matrix = () =>
-  table(section("TEST-RESULTS.md", "## Capability evidence (1.0.0)"));
+  table(section("docs/TEST-RESULTS.md", "## Capability evidence (1.0.0)"));
 
 /** Every path under /sap/ that the source names, without its query. */
 function paths() {
@@ -46,8 +46,8 @@ function paths() {
   }
   return [...found];
 }
-test("every SAP path in src is in OPERATIONS.md", () => {
-  const doc = read("OPERATIONS.md");
+test("every SAP path in src is in docs/OPERATIONS.md", () => {
+  const doc = read("docs/OPERATIONS.md");
   const all = paths();
   a.ok(all.length >= 10, all.join());
   a.deepEqual(
@@ -55,7 +55,7 @@ test("every SAP path in src is in OPERATIONS.md", () => {
     [],
   );
 });
-test("OPERATIONS.md gives purpose, start, effect and access of each request", () => {
+test("docs/OPERATIONS.md gives purpose, start, effect and access of each request", () => {
   const rows = operations();
   for (const r of rows) {
     a.match(r.Method, /^(GET|POST|PUT)$/);
@@ -66,14 +66,17 @@ test("OPERATIONS.md gives purpose, start, effect and access of each request", ()
     if (r.Method === "GET") a.equal(r["Effect on SAP"], "None");
     if (r.Method === "PUT") a.match(r["Effect on SAP"], /^\*\*Changes\*\*/);
   }
-  const doc = read("OPERATIONS.md");
+  const doc = read("docs/OPERATIONS.md");
   a.match(doc, /one HTTPS address of the connection/);
   a.match(doc, /Confirm the exact authorization with your SAP Basis team/);
   for (const what of ["401", "403", "404", "412", "sign-in page"])
-    a.ok(section("OPERATIONS.md", "## When SAP refuses").includes(what), what);
+    a.ok(
+      section("docs/OPERATIONS.md", "## When SAP refuses").includes(what),
+      what,
+    );
 });
-test("OPERATIONS.md states what is never done, and the source sends no DELETE", () => {
-  const never = section("OPERATIONS.md", "## Never done");
+test("docs/OPERATIONS.md states what is never done, and the source sends no DELETE", () => {
+  const never = section("docs/OPERATIONS.md", "## Never done");
   for (const x of [
     /Nothing is deleted on SAP/,
     /No transport request is released/,
@@ -110,7 +113,7 @@ test("capability matrix rows are complete", () => {
       a.ok(fs.existsSync(path.join(root, f)), f);
     if (r.Kind.startsWith("live"))
       a.ok(
-        section("TEST-RESULTS.md", "## Real SAP systems").includes(
+        section("docs/TEST-RESULTS.md", "## Real SAP systems").includes(
           r.Date + ", owner report",
         ),
         at,
@@ -178,7 +181,10 @@ test("mock-only capabilities are labelled where they are described", () => {
     if (live(capability)) continue;
     a.match(readme ?? "", inReadme);
     if (heading)
-      a.match(section("USER-GUIDE.md", heading), /live SAP|live system|mocks/);
+      a.match(
+        section("docs/USER-GUIDE.md", heading),
+        /live SAP|live system|mocks/,
+      );
   }
 });
 test("no document names a supported SAP release without a qualified row", () => {
@@ -188,15 +194,15 @@ test("no document names a supported SAP release without a qualified row", () => 
     )
   )
     return;
-  for (const f of ["README.md", "USER-GUIDE.md", "OPERATIONS.md"])
+  for (const f of ["README.md", "docs/USER-GUIDE.md", "docs/OPERATIONS.md"])
     a.doesNotMatch(read(f), /SAP_BASIS|SAP_UI\b|S\/4HANA \d{4}|\bSP\d\d\b/, f);
   a.doesNotMatch(
-    section("TEST-RESULTS.md", "## Capability evidence (1.0.0)"),
+    section("docs/TEST-RESULTS.md", "## Capability evidence (1.0.0)"),
     /SAP_(BASIS|UI) \d|\bSP\d\d\b/,
   );
 });
 test("every 10/10 measure has a row with an observation or 'not run'", () => {
-  const rows = table(section("TEST-RESULTS.md", "## 1.0 measures"));
+  const rows = table(section("docs/TEST-RESULTS.md", "## 1.0 measures"));
   a.deepEqual(
     rows.map((r) => r.Measure),
     [
@@ -218,23 +224,23 @@ test("the 1.0 documents cover their topics", () => {
   for (const [file, heading] of [
     ["README.md", "## Security and privacy"],
     ["README.md", "## Known limits"],
-    ["USER-GUIDE.md", "## Recover from a failed or wrong deployment"],
-    ["USER-GUIDE.md", "## Installing FioriOps"],
-    ["TROUBLESHOOTING.md", "## Connection and sign-in"],
-    ["SECURITY.md", "## Life of a password"],
-    ["SECURITY.md", "## What is kept on the computer"],
-    ["SECURITY.md", "## Trust boundaries"],
-    ["SAP-UAT-GUIDE.md", "## E. Recovery drills"],
-    ["PUBLISHING.md", "## 1.0.0 release checklist"],
-    ["PUBLISHING.md", "## Verified publisher"],
+    ["docs/USER-GUIDE.md", "## Recover from a failed or wrong deployment"],
+    ["docs/USER-GUIDE.md", "## Installing FioriOps"],
+    ["docs/TROUBLESHOOTING.md", "## Connection and sign-in"],
+    ["docs/SECURITY.md", "## Life of a password"],
+    ["docs/SECURITY.md", "## What is kept on the computer"],
+    ["docs/SECURITY.md", "## Trust boundaries"],
+    ["docs/SAP-UAT-GUIDE.md", "## E. Recovery drills"],
+    ["docs/PUBLISHING.md", "## 1.0.0 release checklist"],
+    ["docs/PUBLISHING.md", "## Verified publisher"],
   ])
     a.ok(section(file, heading).split("\n").length > 2, file + heading);
-  a.match(read("SECURITY.md"), /Report a vulnerability/);
+  a.match(read("docs/SECURITY.md"), /Report a vulnerability/);
   a.match(read("README.md"), /Outbound proxies are not supported/);
   a.match(read("CHANGELOG.md"), /SAP requests and access/);
 });
 test("the release checklist names every blocker and stays with the owner", () => {
-  const text = section("PUBLISHING.md", "## 1.0.0 release checklist");
+  const text = section("docs/PUBLISHING.md", "## 1.0.0 release checklist");
   for (const x of [
     /high-severity finding/,
     /data loss/,
@@ -256,10 +262,14 @@ test("the release checklist names every blocker and stays with the owner", () =>
 });
 test("no shipped document says that the publisher is verified", () => {
   a.match(
-    section("PUBLISHING.md", "## Verified publisher"),
+    section("docs/PUBLISHING.md", "## Verified publisher"),
     /^Status: pending/m,
   );
-  for (const f of ["README.md", "USER-GUIDE.md", "TROUBLESHOOTING.md"])
+  for (const f of [
+    "README.md",
+    "docs/USER-GUIDE.md",
+    "docs/TROUBLESHOOTING.md",
+  ])
     a.doesNotMatch(
       read(f),
       /(is|as) a verified publisher|publisher is verified/i,

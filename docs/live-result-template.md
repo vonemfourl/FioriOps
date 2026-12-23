@@ -1,6 +1,6 @@
 # Public summary of a live qualification: template
 
-Copy the block below into `TEST-RESULTS.md`, under "Real SAP systems", after the run of `docs/live-qualification.md`. Only the owner does this. Nothing else from the run goes into the repository.
+Copy the block below into `docs/TEST-RESULTS.md`, under "Real SAP systems", after the run of `docs/live-qualification.md`. Only the owner does this. Nothing else from the run goes into the repository.
 
 - **Outcome:** PASS, FAIL, BLOCKED or NOT RUN. A case without a run is NOT RUN.
 - **Capability:** connection, import, create, update, delta, conflict, pull, transport recording, index, runtime or parallel inventory.

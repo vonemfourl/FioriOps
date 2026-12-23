@@ -144,8 +144,8 @@ export function parseListing(xml: string, bsp: string): Node[] {
 /** Read requests (listings and file reads) in progress at once, as tested. */
 export const PARALLEL_READ_LIMIT = 6;
 // Release gate: live reads go one at a time.
-// Set this to PARALLEL_READ_LIMIT once the live run of PUBLISHING.md
-// ("Parallel reads") is recorded in TEST-RESULTS.md; it is deliberately not
+// Set this to PARALLEL_READ_LIMIT once the live run of docs/PUBLISHING.md
+// ("Parallel reads") is recorded in docs/TEST-RESULTS.md; it is deliberately not
 // a setting.
 // Audit note SA-15: every request carries the user name and password. After
 // the first 401 nothing new starts here, and the session sends nothing more

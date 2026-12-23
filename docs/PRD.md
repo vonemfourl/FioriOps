@@ -1,6 +1,6 @@
 # Product requirements
 
-Fiori developers need readable sources in BSP, runtime preload and reviewable incremental changes. Basis administrators need client separation, auditable change control and an explicit stop when a repository contract is unsafe. Target internal VSIX distribution on SAP Gateway. No S/4 dependency assumed.
+Fiori developers need readable sources in BSP, runtime preload and reviewable incremental changes. Basis administrators need client separation, auditable change control and an explicit stop when a repository contract is unsafe. The extension is published for VS Code and compatible editors. No S/4 dependency is assumed.
 
 ## Acceptance
 
@@ -11,4 +11,4 @@ Fiori developers need readable sources in BSP, runtime preload and reviewable in
 5. Integrate package, BSP and eligible task selection with no silent reassignment, release or replacement. Require developer confirmation before changes.
 6. Require TLS, local secrets and restricted-mode protection. Evidence of real per-file traffic and CTS correctness gates production.
 
-The first release evaluates 1–5 against a simulator. See TEST-RESULTS for evidence limits. Product success on SAP requires authorized UAT with all nine scenarios and a signed compatibility decision. Automatic deletion, transport release and custom backend installation are outside scope.
+All six are built. What was tested on SAP, with mocks and in Simulation is in `docs/TEST-RESULTS.md`. Automatic deletion, releasing transport requests and installing anything on SAP stay out of scope.

@@ -1,6 +1,6 @@
 # First-run study
 
-How the owner watches people use FioriOps for the first time. Nothing in the extension measures anybody: there is no telemetry. No session has been held yet; results go to "First run" in [TEST-RESULTS.md](../TEST-RESULTS.md).
+How the owner watches people use FioriOps for the first time. Nothing in the extension measures anybody: there is no telemetry. No session has been held yet; results go to "First run" in [docs/TEST-RESULTS.md](TEST-RESULTS.md).
 
 ## Who
 

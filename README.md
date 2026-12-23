@@ -58,7 +58,7 @@ Choose an existing request or create a new one as part of the deployment.
 
 - **Full or incremental deployment.** Upload every file, or only the files that differ from SAP.
 - **Transport requests.** Select one of your modifiable requests, enter a number, or create a new request. FioriOps never releases a request.
-- **Source or build files.** Deploy `webapp/` as it is, or the result of `ui5 build`. Use build files for [TypeScript applications](USER-GUIDE.md#typescript-applications).
+- **Source or build files.** Deploy `webapp/` as it is, or the result of `ui5 build`. Use build files for [TypeScript applications](docs/USER-GUIDE.md#typescript-applications).
 - **Cancel and continue.** Stop a running deployment and upload the remaining files later.
 - **Application index.** After a deployment, FioriOps asks SAP to recalculate the SAPUI5 application index so that the Fiori Launchpad picks up the new version.
 - **Open the application.** Start the deployed application standalone or in the Fiori Launchpad, with debug sources if you need them.
@@ -116,7 +116,7 @@ Run **FioriOps: Try the Interactive Demo**. A small application and a tutorial o
 
 After your next change, run **FioriOps: Deploy Changed Files (Incremental)** or press Ctrl+Alt+Shift+D (macOS Cmd+Alt+Shift+D). While the target is unchanged, it asks only for the final confirmation.
 
-Start on a development system. After your first deployment with a transport request, check the request in SE09 or SE10. For more detail, see [Deploy to SAP](USER-GUIDE.md#deploy-to-sap).
+Start on a development system. After your first deployment with a transport request, check the request in SE09 or SE10. For more detail, see [Deploy to SAP](docs/USER-GUIDE.md#deploy-to-sap).
 
 ## Commands
 
@@ -162,7 +162,7 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 - FioriOps connects only to the SAP systems you set up. It collects no telemetry.
 - Connection details, the history and diagnostics reports stay on your computer. They can contain system addresses and user names, so review them before you share them.
 - Copies of SAP files are kept only if you turn on **Configure Recovery Snapshots**: encrypted, on this computer, for a limited time.
-- Every request to SAP is listed in [SAP requests and access](OPERATIONS.md), for your SAP administrators.
+- Every request to SAP is listed in [SAP requests and access](docs/OPERATIONS.md), for your SAP administrators.
 - The UI5 build runs your project's own tooling with your user rights. Open only projects you trust.
 
 ## Known limits
@@ -172,15 +172,16 @@ In the **Changes to Deploy** view, **Refresh Changes** previews the same applica
 - **Nothing is deleted on SAP.** Files you remove locally stay on SAP and are listed under **Kept on SAP**. There is no automatic rollback.
 - **Transports:** FioriOps does not release requests. Release them in SE09 or SE10, and check there that the request holds your objects.
 - **"Verified"** means every uploaded file was read back from SAP and matched your file. It does not check the contents of the transport request, the application index or that the application starts.
-- **Import and pull** skip files that local tools would run or read as configuration, such as `package.json` and `*.config.js`: they stay on SAP and the log lists them. Pulling one such file from its row is refused. See [the user guide](USER-GUIDE.md#files-that-are-not-imported-or-pulled).
+- **Import and pull** skip files that local tools would run or read as configuration, such as `package.json` and `*.config.js`: they stay on SAP and the log lists them. Pulling one such file from its row is refused. See [the user guide](docs/USER-GUIDE.md#files-that-are-not-imported-or-pulled).
 - **Size:** empty files cannot be uploaded, and a file larger than 16 MiB as stored on SAP cannot be read back. After a deployment the whole application, files and folders kept on SAP included, must stay within 5,000 files and folders and 512 MiB as stored on SAP. FioriOps checks this before the first upload and names what it cannot deploy.
 - **Tested with SAP service mocks only, not yet on a live SAP system:** creating a transport request, **Restore Previous Version** with recovery snapshots, the **Transports** view, **Check Application Health**, **Preview Selected Files…**, merging with SAP, the Readiness checks, and the one-question repeat of **Deploy Changed Files**. Opening the deployed application has no live report of its own. Try them on a development system first. [The evidence for every feature](https://github.com/vonemfourl/FioriOps/blob/main/TEST-RESULTS.md) is public.
 - **Command-line pipelines** and ZIP upload through the OData repository service are not supported.
 
 ## Help
 
-- [User guide](USER-GUIDE.md)
-- [Troubleshooting](TROUBLESHOOTING.md)
+- [User guide](docs/USER-GUIDE.md)
+- [All documents](https://github.com/vonemfourl/FioriOps/blob/main/docs/README.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Change log](CHANGELOG.md)
 - [Report a problem](https://github.com/vonemfourl/FioriOps/issues). Leave out passwords, system addresses and user names.
 - Report security problems through **Report a vulnerability** on the [Security tab](https://github.com/vonemfourl/FioriOps/security), not in a public issue.

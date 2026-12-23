@@ -2,7 +2,7 @@
 
 ## Purpose
 
-FioriOps signs in with user name and password, directly to SAP. Single sign-on, client certificates and proxies are not supported (see the requirements in `README.md` and the sign-in rows in `TROUBLESHOOTING.md`). Five or more short interviews with developers who cannot use it for that reason decide which one method of spec 016 is built first.
+FioriOps signs in with user name and password, directly to SAP. Single sign-on, client certificates and proxies are not supported (see the requirements in `README.md` and the sign-in rows in `docs/TROUBLESHOOTING.md`). Five or more short interviews with developers who cannot use it for that reason decide which one method of spec 016 is built first.
 
 ## Consent
 

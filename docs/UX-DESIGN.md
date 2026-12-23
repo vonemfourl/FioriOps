@@ -1,9 +1,17 @@
-# Native workflow
+# User interface
 
-Applications shows discovered roots and last simulated result. Refresh after adding projects. SAP Connections marks the active profile. Deployment Changes shows the last preview, unchanged count, conflicts and retained paths. Deployment History links to output records. Tree entries launch commands and may prompt for selection again.
+FioriOps uses VS Code's own views, prompts, notifications and output. How to use them is in `docs/USER-GUIDE.md`; the review of 1.0 is in `docs/reviews/1.0-ux.md`.
 
-The wizard orders application, system, package, BSP, task, mode, review and execution. The simulation label appears before any fixture selection. Full and incremental commands bypass mode selection. Review uses the Fiori Deploy channel and a modal summary. Esc dismisses a prompt. Creating a simulated transport has its own confirmation and persists even if the later flow is canceled. Live selections stop at read-only probes and lookups.
+| View, from the top | Shows                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| SAP Connections    | The saved systems; the default one is marked                                                  |
+| Applications       | Each application found in the workspace, its state, its target and its last transport request |
+| Changes to Deploy  | The files of the last preview or local edit in groups, with the actions each allows           |
+| History            | Every deployment with its result and transport request                                        |
+| Transports         | The user's modifiable requests and what FioriOps sent into them, read-only                    |
 
-Text labels supplement symbols. Use the Command Palette for keyboard navigation. Status is calculated on demand. Continuous dirty counts, inline diff editing and automatic failure selection remain future work.
-
-See evidence/simulation.png in the source bundle for the native sidebar and output during the host test. Pending counts reflect the last plan or completed deployment in this session.
+- A preview comes first and changes nothing on SAP. Every deployment asks once, and the question names the target.
+- A question that would overwrite a file changed on SAP does not have the overwriting button as its default.
+- Applications and Changes to Deploy always state the same thing. A comparison that is out of date says so and offers no deployment.
+- Simulation is named wherever it is used. Icons always come with text, and every action is also in the Command Palette.
+- VS Code remembers a view that the user moved, so a new order in the extension does not move it back.

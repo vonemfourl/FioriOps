@@ -8,7 +8,7 @@ Date: 2026-12-16. Found in a live run on a development system and checked there 
 - **Continue a confirmed overwrite.** The history entry keeps, for each file the user confirmed to overwrite, the SHA-256 SAP had then (no content). A retry does not stop at such a file while SAP still holds exactly that version; it asks "Overwrite … that changed on SAP?" again. A file changed again since is a conflict and blocks the retry. (Amended by `2026-12-17-retry-consent-per-file.md`.)
 - **Mixed line ends.** SAP refuses text whose lines end in both LF and CRLF. Such a file is sent with CRLF throughout, which is how SAP stores text anyway. The local file is not changed, and every other file is sent as it is.
 
-This amends `2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md` ("a retry with a baseline is unchanged") and, for the two cases above, "Explicit full is the only overwrite choice" in `DECISION-LOG.md`. Retries without a baseline work as before.
+This amends `2026-12-15-retry-without-a-baseline-compares-directly-with-sap.md` ("a retry with a baseline is unchanged") and, for the two cases above, "Explicit full is the only overwrite choice" in `docs/DECISION-LOG.md`. Retries without a baseline work as before.
 
 ## Why
 

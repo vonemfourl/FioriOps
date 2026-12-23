@@ -28,7 +28,7 @@
 - **Merge with SAP** no longer loses an empty line that a teammate added or removed.
 - An update from 0.2.0, 0.3.3 or 0.3.4 keeps connections, history, targets and unfinished deployments; tested with the state those releases store.
 - User guide: installing FioriOps, and how to recover from a failed or wrong deployment. The README names what was not tested on a live SAP system yet.
-- [SAP requests and access](OPERATIONS.md): every request to SAP, what starts it, what it changes and what access it needs, for SAP administrators.
+- [SAP requests and access](docs/OPERATIONS.md): every request to SAP, what starts it, what it changes and what access it needs, for SAP administrators.
 - A deleted connection stays deleted. Rarely it was listed again a moment later.
 - A folder added to an open workspace is listed under **Applications** at once.
 - Readiness says "not applicable" in words when no check applies, instead of a green icon alone.
@@ -60,7 +60,7 @@
 - **Continue Deployment continues its own run.** The button of a cancel notification and the Continue Deployment rows are tied to the run they continue. A run that a later deployment completed or replaced, a run of another application or of a folder that is not open, and a run whose connection was removed or now points to another system, client or user are refused before anything is asked or sent. Retry Interrupted Deployment from the Command Palette asks which run when an application has more than one, and asks nothing after the application when it has none. A plan shown for a target with an unfinished deployment keeps that deployment's Continue Deployment row above it. Tested in the test editor with Simulation and against the loopback SAP mock only.
 - **SAP Connections comes first** in the FioriOps sidebar, then Applications, Changes to Deploy and History. Views you have already moved keep the place VS Code remembers for them.
 - **Compare with SAP on a locally changed file.** The rows under **Local changes** (until now **Changed locally**) have the **Compare with SAP** and **Open File** buttons. The comparison reads only that one file from SAP, from the target and folder of the last deployment, without a preview or a build. Tested against the loopback SAP mock.
-- **Transport deployment is no longer labelled experimental.** The owner reports transport deployments run end to end on an SAP development system (`TEST-RESULTS.md`). The transport request question and the confirmation still advise checking the request in SE09 or SE10, as FioriOps never releases it.
+- **Transport deployment is no longer labelled experimental.** The owner reports transport deployments run end to end on an SAP development system (`docs/TEST-RESULTS.md`). The transport request question and the confirmation still advise checking the request in SE09 or SE10, as FioriOps never releases it.
 
 ## 0.3.6 • 2026-12-18
 
@@ -97,7 +97,7 @@
 - **Deploy from a preview does not build again.** The Deploy button of the preview on screen uses that preview's built files once their sources and build inputs are confirmed unchanged; after a local edit it builds again and is refused as before. SAP is still read and compared before anything is asked.
 - **Import and Pull All Conflicting Files leave tool files on SAP instead of stopping.** Files such as `.eslintrc.js`, `model/app.config.js` or a nested `webapp/manifest.json` are listed in the log as not imported or not pulled, and the rest of the application is imported or pulled. `tsconfig.json` and `jsconfig.json` are now treated the same way, and deployments leave them out.
 - **A wrong password costs one failed sign-in.** The first request of an operation goes alone; the others wait for its answer and are not sent after a refusal. This matters once parallel reads are switched on (SA-15).
-- **Live run recorded.** `TEST-RESULTS.md` records the owner's report of a live run on an SAP development system in which every case of `docs/live-test-prompt.md` passed, without naming the system.
+- **Live run recorded.** `docs/TEST-RESULTS.md` records the owner's report of a live run on an SAP development system in which every case of `docs/live-test-prompt.md` passed, without naming the system.
 - **Tests: stricter fakes.** The test editor runs each input box's check and calls Cancel listeners; the loopback SAP refuses a request without the right user and password and serves any BSP name, namespaced ones included; the editor test waits for a promised list.
 
 ## 0.3.3 • 2026-12-16
@@ -110,7 +110,7 @@
 - **Pull keeps file permissions** of the files it replaces.
 - **Fewer failed sign-ins.** Once SAP refuses the password, the operation sends nothing more, so a changed or mistyped password counts fewer failed sign-ins towards SAP's lock threshold (Test Connection: one instead of two). Tested with SAP service mocks.
 - **Fewer requests to SAP.** A deployment looks up the package once and reuses its planning transport check for the request choice: 2 to 3 fewer requests each time. The checks right before the first upload still ask SAP. Tested with SAP service mocks.
-- **Mixed line endings.** A text file that mixes LF and CRLF no longer stops an upload halfway. Your local file is not changed. Updating such a file was tested on an SAP development system (owner report, see `TEST-RESULTS.md`).
+- **Mixed line endings.** A text file that mixes LF and CRLF no longer stops an upload halfway. Your local file is not changed. Updating such a file was tested on an SAP development system (owner report, see `docs/TEST-RESULTS.md`).
 - **Interrupted uploads say where and why.** The message names the file and, if known, the cause. Tested with SAP service mocks.
 - **Incremental after a teammate's deployment.** Once their changes are in your project, their `Component-preload.js` no longer forces a Full deployment. You are still asked before it is overwritten. Tested on an SAP development system (owner report).
 - **Continue Deployment after a cancelled Full.** It goes on with the files you had confirmed to overwrite, and stops if one of them was changed on SAP again. Continuing was tested on an SAP development system (owner report), the stop with SAP service mocks.

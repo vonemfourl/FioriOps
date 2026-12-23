@@ -14,4 +14,4 @@ The UI5 deployers put an application at the root of its BSP: `manifest.json`, `C
 
 - Deploying into such a BSP changes only `webapp/…`; its project files on SAP stay as they are, and they are not listed under Kept on SAP.
 - The rule is decided again by each inventory, from SAP's listing; nothing is stored.
-- Covered by tests against the loopback SAP mock only. No live evidence yet (`TEST-RESULTS.md`).
+- Covered by tests against the loopback SAP mock only. No live evidence yet (`docs/TEST-RESULTS.md`).

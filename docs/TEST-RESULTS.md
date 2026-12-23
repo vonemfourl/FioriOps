@@ -233,7 +233,7 @@ What the new tests cover, all against Simulation, loopback mocks or pure functio
 - Live commands (`test/live.test.cjs`) against a loopback HTTPS server that serves the in-memory SAP model of `test/sap.test.cjs`, through the real session, filestore and CTS code: Full to `$TMP` and an Incremental of one edited file; a transportable package where Preview creates no request and Full creates one after the plan and sends every file with it; a created request left unused is reported. Each run's questions, messages, log, tree and SAP requests equal a golden trace in `test/traces/`, which held unchanged through the refactoring of `run()`. Mocks only: this is not evidence about a real SAP system.
 - Use SAP Version as Baseline (refused while SAP differs), Continue Deployment with nothing to continue, and Cancel after the first file in Simulation.
 
-Pending: the desktop editor run (Preview, both Deploy buttons, cancel, retry, import handoff through a real new window), Windows, and every live SAP check of `SAP-UAT-GUIDE.md` section D.
+Pending: the desktop editor run (Preview, both Deploy buttons, cancel, retry, import handoff through a real new window), Windows, and every live SAP check of `docs/SAP-UAT-GUIDE.md` section D.
 
 ## 0.2.0
 

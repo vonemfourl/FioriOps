@@ -105,20 +105,20 @@ test("the pull commands show only on rows and groups that can be pulled", () => 
 test("the guides agree with the recorded owner reports", () => {
   // The owner's reports of live runs are in one place; no other document may
   // still say that nothing ran on SAP, or name a supported release.
-  const report = read("TEST-RESULTS.md");
+  const report = read("docs/TEST-RESULTS.md");
   a.match(report, /2026-12-17, owner report:/);
   a.match(report, /2026-12-21, owner report: transport deployments run/);
   const stale =
     /not yet on a real system|not yet been confirmed on a real system|No live request or modification performed|no run on a real system is documented|no transport deployment has been run on a real system|transport deployment was not run on a real system|tested (with|against) mocks only|covered only by unit tests and read-only probes/i;
   for (const f of [
     "README.md",
-    "USER-GUIDE.md",
-    "SAP-UAT-GUIDE.md",
-    "PUBLISHING.md",
-    "MARKETPLACE-CHECKLIST.md",
+    "docs/USER-GUIDE.md",
+    "docs/SAP-UAT-GUIDE.md",
+    "docs/PUBLISHING.md",
+    "docs/MARKETPLACE-CHECKLIST.md",
   ])
     a.doesNotMatch(read(f), stale, f);
-  for (const f of ["README.md", "USER-GUIDE.md", "SECURITY.md"]) {
+  for (const f of ["README.md", "docs/USER-GUIDE.md", "docs/SECURITY.md"]) {
     a.doesNotMatch(read(f), /transportable deployment is switched off/i, f);
     a.doesNotMatch(read(f), /live-verified transport deployment/i, f);
   }
@@ -238,7 +238,11 @@ test("README: non-affiliation note and current command names", () => {
   a.match(readme, /not affiliated with, sponsored by or endorsed by SAP SE/);
   a.ok(readme.includes("Deploy All Files (Full)"));
   a.ok(readme.includes("Deploy Changed Files (Incremental)"));
-  for (const f of ["README.md", "USER-GUIDE.md", "TROUBLESHOOTING.md"])
+  for (const f of [
+    "README.md",
+    "docs/USER-GUIDE.md",
+    "docs/TROUBLESHOOTING.md",
+  ])
     a.doesNotMatch(read(f), /Full Source Deployment|Incremental Deployment/, f);
   // Every command in the README table exists, and every palette command is listed.
   const hidden = menus.commandPalette
@@ -451,7 +455,48 @@ test("the sign-in interview guide has its sections, and unsupported sign-ins sta
     read("README.md"),
     /Single sign-on and client certificates are not supported/,
   );
-  const help = read("TROUBLESHOOTING.md");
+  const help = read("docs/TROUBLESHOOTING.md");
   a.match(help, /browser sign-in \(SSO\)/);
   a.match(help, /Proxies are not supported/);
+});
+
+test("documents are in docs/, listed there, and every relative link leads somewhere", () => {
+  const root = path.resolve(__dirname, "..");
+  const names = (d) =>
+    fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith(".md"));
+  a.deepEqual(names(".").sort(), [
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "README.md",
+  ]);
+  const index = fs.readFileSync(path.join(root, "docs/README.md"), "utf8");
+  for (const f of names("docs"))
+    a.ok(f === "README.md" || index.includes("](" + f + ")"), f);
+  const files = [...names("."), ...names("docs").map((f) => "docs/" + f)];
+  const broken = [];
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    const at = path.dirname(path.join(root, f));
+    for (const [, to] of text.matchAll(/\]\(([^)#\s:]+)(?:#[^)]*)?\)/g))
+      if (!/^[A-Za-z0-9._/-]+$/.test(to)) continue;
+      else if (!fs.existsSync(path.join(at, to))) broken.push(f + " → " + to);
+    // Names in text are given from the root of the repository.
+    for (const [, to] of text.matchAll(/`(docs\/[A-Za-z0-9._/-]+\.md)`/g))
+      if (!fs.existsSync(path.join(root, to))) broken.push(f + " → " + to);
+  }
+  a.deepEqual(broken, []);
+});
+
+test("SAP Connections is the first view of the sidebar", () => {
+  a.deepEqual(
+    pkg.contributes.views.fdm.map((v) => v.name),
+    [
+      "SAP Connections",
+      "Applications",
+      "Changes to Deploy",
+      "History",
+      "Transports",
+    ],
+  );
 });

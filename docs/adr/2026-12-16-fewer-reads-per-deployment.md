@@ -34,7 +34,7 @@ Each of B and C would save about one read per file of the BSP: for the 500-file 
 
 ## Proposal
 
-Do D first (no change to what is checked). Decide B and C together after the live run of `PUBLISHING.md` ("Parallel reads") records real numbers; if parallel reads are switched on, the 500-file case drops to a few seconds without B and C, and they may not be worth the weaker check.
+Do D first (no change to what is checked). Decide B and C together after the live run of `docs/PUBLISHING.md` ("Parallel reads") records real numbers; if parallel reads are switched on, the 500-file case drops to a few seconds without B and C, and they may not be worth the weaker check.
 
 ## Consequences
 

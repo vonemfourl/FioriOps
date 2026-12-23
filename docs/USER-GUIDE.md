@@ -24,7 +24,7 @@ Install **FioriOps** from the [VS Code Marketplace](https://marketplace.visualst
 
 - Check that the extension ID is `keivi.fioriops`. An extension with another ID is not this one.
 - A badge beside a publisher's name means that the Marketplace has checked the publisher's web domain. Kei Vi has no badge yet. A badge says who publishes, not that the code is safe.
-- FioriOps is open source under the MIT licence ([LICENSE](LICENSE)). You can read the code before you trust it.
+- FioriOps is open source under the MIT licence ([LICENSE](../LICENSE)). You can read the code before you trust it.
 - Questions and problems: [issues on GitHub](https://github.com/vonemfourl/FioriOps/issues). Security problems: **Report a vulnerability** on the [Security tab](https://github.com/vonemfourl/FioriOps/security).
 
 ## Try it in Simulation

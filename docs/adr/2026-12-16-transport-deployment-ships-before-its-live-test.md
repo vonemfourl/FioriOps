@@ -4,7 +4,7 @@ Date: 2026-12-16. Status: accepted (owner decision).
 
 ## Context
 
-Deployment to a transportable package (asking for or creating a transport request, `corrNr` on every write) was built in spec 002 and held back by a build-time constant, `TRANSPORT_DEPLOY` in `src/cts.ts`, until the live test of `SAP-UAT-GUIDE.md` section D was recorded. Version 0.3.0 was published with the constant off. The owner needs deployment into a real package with a transport request and decided not to wait for the test.
+Deployment to a transportable package (asking for or creating a transport request, `corrNr` on every write) was built in spec 002 and held back by a build-time constant, `TRANSPORT_DEPLOY` in `src/cts.ts`, until the live test of `docs/SAP-UAT-GUIDE.md` section D was recorded. Version 0.3.0 was published with the constant off. The owner needs deployment into a real package with a transport request and decided not to wait for the test.
 
 ## Decision
 
@@ -12,7 +12,7 @@ From 0.3.1 the constant is `true`. The mechanism stays: setting it to `false` re
 
 ## Consequences
 
-- The first transport deployments on real systems are made by users. README, user guide, change log and listing description say that this path was tested against mocks and in Simulation only; `TEST-RESULTS.md` records the missing evidence (constitution principle on live claims: nothing is claimed as verified).
+- The first transport deployments on real systems are made by users. README, user guide, change log and listing description say that this path was tested against mocks and in Simulation only; `docs/TEST-RESULTS.md` records the missing evidence (constitution principle on live claims: nothing is claimed as verified).
 - Nothing releases a request, nothing deletes on SAP; confirmation, real `If-Match` and readback are unchanged.
 - The live test is still owed. If it fails, the constant goes back to `false` in the next release.
 
@@ -22,4 +22,4 @@ The 0.3.2 rewrite of the listing dropped the "tested against mocks and in Simula
 
 ## Amendment, 2026-12-21
 
-The owner reports transport deployments run end to end on an SAP development system (recorded in `TEST-RESULTS.md`, "Real SAP systems", without system details). The live test this decision waited for is taken as done: the "experimental" note in the transport request question and in the deployment confirmation is replaced by the advice to check the request in SE09 or SE10, which stays because FioriOps never releases a request. The gate stays open; the prepared patch is no longer needed.
+The owner reports transport deployments run end to end on an SAP development system (recorded in `docs/TEST-RESULTS.md`, "Real SAP systems", without system details). The live test this decision waited for is taken as done: the "experimental" note in the transport request question and in the deployment confirmation is replaced by the advice to check the request in SE09 or SE10, which stays because FioriOps never releases a request. The gate stays open; the prepared patch is no longer needed.

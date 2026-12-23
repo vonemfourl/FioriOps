@@ -8,7 +8,7 @@ Date: 2026-12-22. Tested with Simulation and SAP service mocks only.
 - The preload is still built for every preview and deployment, and Full still uploads every file.
 - An Incremental run with nothing to upload writes nothing on SAP and uses no transport request. If the stored baseline differs from what SAP and the project now share, files kept on SAP included, it moves to that, with a line in the log. A preview records nothing.
 
-This supersedes the planner rule "a recorded build change still regenerates the preload" (`TEST-RESULTS.md`, 0.3.3). When a preload changed on SAP is a conflict is unchanged: `2026-12-16-generated-preload-confirmed-overwrites-and-mixed-line-ends.md` and `2026-12-17-preload-replacement-needs-every-bundle-input.md`.
+This supersedes the planner rule "a recorded build change still regenerates the preload" (`docs/TEST-RESULTS.md`, 0.3.3). When a preload changed on SAP is a conflict is unchanged: `2026-12-16-generated-preload-confirmed-overwrites-and-mixed-line-ends.md` and `2026-12-17-preload-replacement-needs-every-bundle-input.md`.
 
 ## Why
 

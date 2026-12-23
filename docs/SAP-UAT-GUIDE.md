@@ -1,6 +1,6 @@
 # SAP acceptance runbook
 
-**Status: the owner reports live runs on an SAP development system, the cases of `docs/live-test-prompt.md` (2026-12-17) and transport deployments end to end (2026-12-21): see "Real SAP systems" in `TEST-RESULTS.md`. A record that names the SAP release is still open.**
+**Status: the owner reports live runs on an SAP development system, the cases of `docs/live-test-prompt.md` (2026-12-17) and transport deployments end to end (2026-12-21): see "Real SAP systems" in `docs/TEST-RESULTS.md`. A record that names the SAP release is still open.**
 
 ## A. Corporate read-only checks available now
 
@@ -34,7 +34,7 @@ The live transport test (FEATURE-PLAN.md, Feature 12, eleven scenarios) has no r
 
 1. Only on a development system, with a transportable test package, a BSP name that may be thrown away, and the agreement named in phase C.
 2. Run the eleven scenarios. After each deployment check the request in SE09 or SE10: the BSP application and its files are recorded in it.
-3. Record in `TEST-RESULTS.md`: SAP_BASIS and SAP_UI versions, the date, the outcome of every scenario, every refusal SAP gave, and the FioriOps output log without host and user names.
+3. Record in `docs/TEST-RESULTS.md`: SAP_BASIS and SAP_UI versions, the date, the outcome of every scenario, every refusal SAP gave, and the FioriOps output log without host and user names.
 
 Until that record exists, no document names a supported SAP release. If a scenario fails, set the constant back to `false`, say in README and listing that live deployment is only for local objects (package `$TMP`), and release that; `test/package.test.cjs` checks both states. The prepared `specs/020-reliability-0.3.3/close-transport-gate.patch` is for 0.3.3 and no longer applies.
 
@@ -42,7 +42,7 @@ Since 0.3.3 a transport request is chosen or created only after the plan, when f
 
 ## E. Recovery drills
 
-Run these on a development system with a throw-away BSP before you rely on FioriOps. The steps for each result are in `USER-GUIDE.md`, "Recover from a failed or wrong deployment".
+Run these on a development system with a throw-away BSP before you rely on FioriOps. The steps for each result are in `docs/USER-GUIDE.md`, "Recover from a failed or wrong deployment".
 
 1. **Cancelled.** Cancel a deployment after the first file, then Continue Deployment. Only the remaining files are uploaded.
 2. **Connection lost.** Cut the network during an upload, reconnect, then Continue Deployment. The uncertain file is read first.
@@ -50,4 +50,4 @@ Run these on a development system with a throw-away BSP before you rely on Fiori
 4. **Go back.** With recovery snapshots on, deploy a wrong version, then Restore Previous Version. SAP holds the old content, and files the deployment created are still there and listed.
 5. **By hand.** Remove a created file in SE80, and an unused request in SE09.
 
-Restore was tested with mocks and Simulation only (`TEST-RESULTS.md`), so drill 4 is also its first live test.
+Restore was tested with mocks and Simulation only (`docs/TEST-RESULTS.md`), so drill 4 is also its first live test.

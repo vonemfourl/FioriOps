@@ -36,7 +36,7 @@ This repository is public on GitHub. Nothing about my SAP landscape may reach it
 Read these files in the checkout:
 - docs/live-qualification.md: the cases, the measurements and the stop rules;
 - docs/live-result-template.md: the form of the public summary;
-- USER-GUIDE.md, for how each command is used.
+- docs/USER-GUIDE.md, for how each command is used.
 
 Copy the cases LQ-…, the measurements M1 to M6 and the cases LQ-C… into ~/fioriops-live/test-cases.md, with exact steps in the editor for each. Do not invent cases and do not leave any out. For each one add what evidence to capture (my description, the request contents in SE09, the FioriOps output log saved by me to ~/fioriops-live/logs/<case>.log). Start with "Before the run (with Basis)", then the read-only discovery.
 
@@ -71,11 +71,11 @@ Before writing a log excerpt into results.md, replace every SAP detail with its 
 
 Write two files:
 - ~/fioriops-live/results.md: the full private record (placeholders only), with date, extension version (from package.json), editor version and OS.
-- ~/fioriops-live/public-summary.md: a draft I may choose to publish later, in exactly the form of docs/live-result-template.md. For a failure add one line on the extension's behaviour with no SAP detail. No object names, no numbers from SAP, no logs; the release only as I tell you. Below it, list the sentences in README.md, USER-GUIDE.md, PUBLISHING.md and TEST-RESULTS.md that should change if the results hold, as suggestions only.
+- ~/fioriops-live/public-summary.md: a draft I may choose to publish later, in exactly the form of docs/live-result-template.md. For a failure add one line on the extension's behaviour with no SAP detail. No object names, no numbers from SAP, no logs; the release only as I tell you. Below it, list the sentences in README.md, docs/USER-GUIDE.md, docs/PUBLISHING.md and docs/TEST-RESULTS.md that should change if the results hold, as suggestions only.
 
 Do not commit either file. Finish with the git status and grep checks of privacy rule 6, and a short summary in chat: counts of PASS/FAIL/BLOCKED/NOT RUN and the failures in one line each.
 ```
 
 ---
 
-After the run, the owner decides what, if anything, from `public-summary.md` goes into `TEST-RESULTS.md`. A later session can make that edit from the summary alone, without SAP access or SAP details.
+After the run, the owner decides what, if anything, from `public-summary.md` goes into `docs/TEST-RESULTS.md`. A later session can make that edit from the summary alone, without SAP access or SAP details.

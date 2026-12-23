@@ -11,4 +11,4 @@ Use npm test for strict compilation, deterministic core tests, real UI5 fixture 
 | 8        | Host simulation creates BSP and request/task, checks reuse. Unit tests reject mismatch, lock and release |
 | 9        | Third-party drift and changes after preview reject incremental operation                                 |
 
-Run lint, audits, package and isolated installation. Manual release gates include restricted workspace behavior, CA rotation, remote workspace support, crash/restart, large projects, keyboard accessibility, managed Windows and corporate UAT. Repeat every time tool overrides or SAP patch levels change.
+Run lint, audits, package and isolated installation. CI repeats the checks on Linux and Windows and runs the packaged extension in an installed editor. Manual release gates are in `docs/live-qualification.md` and `docs/PUBLISHING.md`: the live SAP run, two editor windows, restricted workspaces, CA rotation, remote workspaces and accessibility. Repeat every time tool overrides or SAP patch levels change.

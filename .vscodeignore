@@ -7,8 +7,8 @@
 !LICENSE
 !icon.png
 !icon.svg
-!USER-GUIDE.md
-!TROUBLESHOOTING.md
-!OPERATIONS.md
+!docs/USER-GUIDE.md
+!docs/TROUBLESHOOTING.md
+!docs/OPERATIONS.md
 !docs/demo/*.gif
 !samples/playground/**

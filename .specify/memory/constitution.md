@@ -18,7 +18,7 @@ Default deployments never delete files on SAP. Deletion, where a spec allows it,
 Passwords, certificate passphrases, OAuth secrets and session tickets never reach `fdm.config.json`, workspace or global state, history or logs. User-facing errors come from fixed allowlists; raw server output is never shown or logged. The message SAP gives for a refused request may be shown or logged only after it is reduced to one bounded line of plain text: no line breaks, no control or format characters, no link syntax.
 
 ### VI. Evidence before claims
-A behaviour on a real SAP system is described as supported only when `TEST-RESULTS.md` holds the evidence and names the SAP release. Behaviour covered only by mocks is labelled that way in the README and the listing, and risky paths stay behind a release gate until proven.
+A behaviour on a real SAP system is described as supported only when `docs/TEST-RESULTS.md` holds the evidence and names the SAP release. Behaviour covered only by mocks is labelled that way in the README and the listing, and risky paths stay behind a release gate until proven.
 
 ## Security Requirements
 

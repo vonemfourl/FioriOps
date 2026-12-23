@@ -100,25 +100,30 @@ The request result is not proof of runtime freshness: record separately what the
 
 ## Parallel inventory (candidate build)
 
-- [ ] LQ-P01 · Only with the owner's agreement and the answer to M3; otherwise NOT RUN. Follow `PUBLISHING.md`, "Parallel reads", steps 2 to 5, on a `$TMP` BSP with 50 or more files. Compare a build with `READ_LIMIT = 1` and a private test build with `READ_LIMIT = 6`: the preview lists must be equal, an Incremental deployment must end Verified, and an Import must succeed. Record the preview times, any refused request (401, 403, 429, 5xx, timeout), and whether SM04 or SM21 showed anything unusual (yes or no). The released constant stays 1 until the owner decides.
+- [ ] LQ-P01 · Only with the owner's agreement and the answer to M3; otherwise NOT RUN. Follow `docs/PUBLISHING.md`, "Parallel reads", steps 2 to 5, on a `$TMP` BSP with 50 or more files. Compare a build with `READ_LIMIT = 1` and a private test build with `READ_LIMIT = 6`: the preview lists must be equal, an Incremental deployment must end Verified, and an Import must succeed. Record the preview times, any refused request (401, 403, 429, 5xx, timeout), and whether SM04 or SM21 showed anything unusual (yes or no). The released constant stays 1 until the owner decides.
 
 ## Changed since the earlier DEV pass
 
 The earlier run (2026-12-17) did not cover these. Recheck each on the release candidate.
 
-| Changed                                               | Spec | Case                                                                                                                       |
-| ----------------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------- |
-| Pull keeps a newer local save                         | 023  | LQ-C1: save the file while the pull question is open. Expected: refused, your save stays                                   |
-| Continue Deployment continues exactly one run         | 024  | LQ-17 with two applications interrupted                                                                                    |
-| A retry overwrites only what was approved             | 025  | LQ-C2: interrupt a Full deployment, change a remaining file in SE80, continue. Expected: blocked                           |
-| Applications and Changes to Deploy agree              | 026  | LQ-17: compare both views                                                                                                  |
-| A build is reused only when its inputs are known      | 027  | LQ-C3: `ui5.yaml` with another source folder; edit there after a preview. Expected: a new build                            |
-| An unconfirmed request creation is remembered         | 028  | LQ-C4: cut the network while a request is created. Expected: a warning at the next deployment; count the requests in SE09  |
-| A teammate's new module keeps the preload a conflict  | 029  | LQ-C5: a teammate adds a controller and deploys. Expected: it is listed; after pulling it, the next deployment is as shown |
-| The preload is uploaded only when it changed          | 030  | LQ-C6: change only a comment. Expected: one file written, no preload                                                       |
-| The size on SAP is checked before a request is chosen | 031  | Mock only; LQ-10 shows that the check does not refuse a normal application                                                 |
-| The first edit after an import is compared with it    | 032  | LQ-02, Open in New Window, then edit one file. Expected: Local changes (1), no sign-in                                     |
-| The documents agree with the evidence                 | 033  | None: documents only                                                                                                       |
+| Changed                                               | Spec              | Case                                                                                                                                                                                              |
+| ----------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull keeps a newer local save                         | 023               | LQ-C1: save the file while the pull question is open. Expected: refused, your save stays                                                                                                          |
+| Continue Deployment continues exactly one run         | 024               | LQ-17 with two applications interrupted                                                                                                                                                           |
+| A retry overwrites only what was approved             | 025               | LQ-C2: interrupt a Full deployment, change a remaining file in SE80, continue. Expected: blocked                                                                                                  |
+| Applications and Changes to Deploy agree              | 026               | LQ-17: compare both views                                                                                                                                                                         |
+| A build is reused only when its inputs are known      | 027               | LQ-C3: `ui5.yaml` with another source folder; edit there after a preview. Expected: a new build                                                                                                   |
+| An unconfirmed request creation is remembered         | 028               | LQ-C4: cut the network while a request is created. Expected: a warning at the next deployment; count the requests in SE09                                                                         |
+| A teammate's new module keeps the preload a conflict  | 029               | LQ-C5: a teammate adds a controller and deploys. Expected: it is listed; after pulling it, the next deployment is as shown                                                                        |
+| The preload is uploaded only when it changed          | 030               | LQ-C6: change only a comment. Expected: one file written, no preload                                                                                                                              |
+| The size on SAP is checked before a request is chosen | 031               | Mock only; LQ-10 shows that the check does not refuse a normal application                                                                                                                        |
+| The first edit after an import is compared with it    | 032               | LQ-02, Open in New Window, then edit one file. Expected: Local changes (1), no sign-in                                                                                                            |
+| Every application gets its own transport request      | 1.0.0             | LQ-T15: deploy two applications of `PKG` one after the other. Expected: the second is asked for its request; deployed again, each uses its own                                                    |
+| The default connection, two windows                   | ADR of 2026-12-23 | LQ-C7: with two windows and two connections, select one as default in window A, the other in window B, and the first again in A. Expected: both windows show the last choice, also after a reload |
+| A deleted connection, two windows                     | ADR of 2026-12-23 | LQ-C8: add a connection in window A, delete it in B, reload both. Expected: it stays deleted                                                                                                      |
+| The confirmed connection is checked again             | ADR of 2026-12-23 | LQ-C9: while window A asks to deploy, delete or edit its connection in B, then continue. Expected: a stop, nothing written                                                                        |
+| Pull updates Applications                             | 1.0.0             | LQ-C10: a file changed here and on SAP, a second one only on SAP; pull the first. Expected: Applications names one file changed on SAP and no local change                                        |
+| The documents agree with the evidence                 | 033               | None: documents only                                                                                                                                                                              |
 
 ## Measurements
 
@@ -137,7 +142,7 @@ Each of these is the owner's decision; nothing changes by itself.
 
 - **SAP replaced a competing file on create (LQ-09):** disable that path in a new release: "disable the path if SAP replaces a competing create".
 - **SAP accepted a stale ETag (M1):** stop updates and transport deployments until it is fixed.
-- **A transport case fails:** set `TRANSPORT_DEPLOY` in `src/cts.ts` to `false` and release that; see `SAP-UAT-GUIDE.md`, section D. The patch prepared for 0.3.3 no longer applies.
+- **A transport case fails:** set `TRANSPORT_DEPLOY` in `src/cts.ts` to `false` and release that; see `docs/SAP-UAT-GUIDE.md`, section D. The patch prepared for 0.3.3 no longer applies.
 
 ## Privacy
 

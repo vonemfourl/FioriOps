@@ -92,17 +92,14 @@ test("evidence scan: real-looking details fail, with their line", () => {
 });
 test("public files hold no system details", () => {
   const files = [
-    "TEST-RESULTS.md",
     "README.md",
-    "USER-GUIDE.md",
-    "SAP-UAT-GUIDE.md",
-    "PUBLISHING.md",
     "CHANGELOG.md",
-    "TROUBLESHOOTING.md",
-    "SECURITY.md",
+    "AGENTS.md",
     ...markdown("docs"),
+    ...markdown("samples"),
   ];
-  a.ok(files.length > 12);
+  for (const f of ["TEST-RESULTS", "SAP-UAT-GUIDE", "PUBLISHING", "SECURITY"])
+    a.ok(files.includes("docs/" + f + ".md"), f);
   a.deepEqual(
     files.flatMap((f) =>
       scan(fs.readFileSync(path.join(root, f), "utf8")).map(

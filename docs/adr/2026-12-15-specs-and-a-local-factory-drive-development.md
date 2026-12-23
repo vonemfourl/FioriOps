@@ -14,4 +14,4 @@
 ## Rejected
 
 - **Upstream factory unchanged.** It opens and merges pull requests into `main` without a person looking. Its scripts are GPLv3, and this project's licence is not decided yet, so they are not copied in.
-- **Building features without specs.** `FEATURE-PLAN.md` describes the design but not the acceptance criteria a reviewer can check.
+- **Building features without specs.** `docs/FEATURE-PLAN.md` describes the design but not the acceptance criteria a reviewer can check.
