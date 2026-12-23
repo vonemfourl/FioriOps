@@ -3104,6 +3104,7 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
   const left = bundle.selected?.rest.length ?? 0;
   setEvidence(x.c.status, x.sk, { pending: left, conflicts: 0 });
   await state.update(k, verified);
+  if (live) await sawFolder(x.c, k, verified.folder ?? "");
   await state.update("src" + k, source);
   await state.update(verifiedKey(x.root), {
     ...x.selection,
