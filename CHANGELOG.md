@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **The transport request can be changed in the confirmation.** An application taken out of a request in SE09 went back into it with every deployment that asks only once. The question now offers **Change Transport Request…** whenever FioriOps reuses a request that SAP does not hold the application in.
+- **An application taken out of a transport request no longer goes back into it unasked.** FioriOps reused the request of the last deployment as long as it was open. Now it asks once when SAP does not hold the application in a request. While SAP holds it in one, that request is used and nothing is asked. Applications says "last sent to" before the request, because it comes from History.
 - **Full is in the menu of an application.** Right-click it and choose **Deploy All Files (Full)**.
 - **The connection you choose last is the one that stays.** With two windows open, the older one could set the default connection back, or bring back a connection the other window had deleted. A choice VS Code could not save is no longer shown or tried again.
 - **A deployment stops when its connection was changed or deleted meanwhile.** FioriOps looks again right before the first write; nothing is sent, and you are asked to preview again.

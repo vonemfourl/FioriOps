@@ -330,7 +330,8 @@ export async function appStatus(c: Ctx, root: string) {
   const text = statusText(s, open?.where ?? where, others.length);
   if (inDemo(c, canon) && !text.description.includes("Simulation"))
     text.description = "Simulation · sample · " + text.description;
-  if (request) text.description += " · " + request;
+  // From History, not from SAP: it may have been taken out of it since.
+  if (request) text.description += " · last sent to " + request;
   return {
     ...text,
     // Retry on the row: this run, or the only other one.
@@ -340,7 +341,13 @@ export async function appStatus(c: Ctx, root: string) {
     ].find((e) => e?.mode !== RESTORE)?.id,
     also: [
       ...(sel ? ["Deploys: " + SOURCES[source].label] : []),
-      ...(request ? ["Last transport request: " + request] : []),
+      ...(request
+        ? [
+            "Last transport request: " +
+              request +
+              " (from History; what SAP holds now is under Transports)",
+          ]
+        : []),
       ...others.map(
         (e) =>
           "Also incomplete: " +

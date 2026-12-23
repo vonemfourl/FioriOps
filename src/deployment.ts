@@ -616,6 +616,12 @@ export async function chooseRequest(
   // The package's last one, of any application and window: marked in the
   // list only. It never answers the question either.
   recent?: string,
+  /**
+   * `rest`: an interrupted run continues where its first files went. `same`:
+   * the state key of the request the user chose again although SAP did not
+   * hold the application in it, so it is not asked about twice.
+   */
+  o: { rest?: boolean; same?: string } = {},
 ) {
   const { ui } = ctx;
   const c = await ui.progress(
@@ -632,7 +638,9 @@ export async function chooseRequest(
   const mark = pendingKey(p.url, p.client, pkg, bsp);
   const pending = ctx.state.get<Pending>(mark);
   if (pending) ui.log(pendingNote(pending) + ".");
+  const { rest, same } = o;
   if (c.locked) {
+    if (same && ctx.state.get(same)) await ctx.state.update(same, undefined);
     if (!silent)
       ui.notify(
         "info",
@@ -645,8 +653,11 @@ export async function chooseRequest(
       );
     return c.locked.number;
   }
+  // SAP holds the application in no request: it was taken out of the earlier
+  // one, or was never recorded there. Only the user knows where it belongs.
   if (
     silent &&
+    (rest || (same && ctx.state.get(same) === previous)) &&
     previous &&
     !pending &&
     c.requests.some((r) => r.number === previous)
@@ -716,6 +727,7 @@ export async function chooseRequest(
       : choice;
   ensure(REQUEST_RE.test(n), "Invalid transport request number");
   if (pending) await ctx.state.update(mark, undefined);
+  if (same) await ctx.state.update(same, n === previous ? n : undefined);
   return n;
 }
 /**
@@ -2802,28 +2814,10 @@ export async function keepPrevious(
 }
 /** Request, writing repository and the user's confirmation. */
 async function chooseWriter(x: WriterIn) {
-  let again = false;
-  for (;;) {
-    const w = await writerFor(x, again);
-    if ((await confirmRun(x, w)) !== CHANGE_REQUEST) {
-      await x.bundle.verify();
-      stillSaved(x.c, x.live?.p);
-      // Deployed from its preview: that review is used up.
-      forgetPreview(x.c, x.canon);
-      return w;
-    }
-    // Asked of SAP again: the request may have been created meanwhile.
-    x.tx.seen.check = undefined;
-    again = true;
-  }
-}
-/** Offered while SAP does not hold the application in the request reused. */
-const CHANGE_REQUEST = "Change Transport Request…";
-/** The request and the repository that writes; `again`: ask for the request. */
-async function writerFor(x: WriterIn, again: boolean) {
-  const { state, g } = x.c;
+  const { ui, state, g } = x.c;
   const {
     root,
+    canon,
     live,
     target,
     pkg,
@@ -2834,10 +2828,12 @@ async function writerFor(x: WriterIn, again: boolean) {
     sim,
     fresh,
     description,
+    p,
+    summary,
+    config,
+    bundle,
   } = x;
   let where = x.where;
-  const previous =
-    reuse?.pkg === pkg && reuse.bsp === bsp ? reuse.request : undefined;
   if (live)
     target.request = await chooseRequest(
       x.c,
@@ -2846,10 +2842,11 @@ async function writerFor(x: WriterIn, again: boolean) {
       live.p,
       pkg,
       bsp,
-      previous,
-      Boolean(reuse) && !again,
+      reuse?.pkg === pkg && reuse.bsp === bsp ? reuse.request : undefined,
+      Boolean(reuse),
       detected.transport,
       g.get<string>("req" + live.p.id + pkg),
+      { rest: Boolean(x.pin), same: "last:same" + k },
     );
   else if (pkg !== "$TMP")
     target.request = await transport(
@@ -2874,8 +2871,9 @@ async function writerFor(x: WriterIn, again: boolean) {
       undefined,
       x.tx.seen,
     );
-  const locked =
-    live && (await x.tx.seen.check?.catch(() => undefined))?.locked;
+  const held = Boolean(
+    live && (await x.tx.seen.check?.catch(() => undefined))?.locked,
+  );
   await writer.validate(target);
   const checks = readiness(
     x,
@@ -2897,22 +2895,6 @@ async function writerFor(x: WriterIn, again: boolean) {
     if (sel)
       await state.update("sel" + root, { ...sel, request: target.request });
   }
-  // Not in a retry: the rest of a run belongs where its first files went.
-  const change =
-    Boolean(live && target.request && reuse && !x.pin) &&
-    !again &&
-    !locked &&
-    target.request === previous;
-  return { writer, where, checks, change };
-}
-/** The one question before the first write: CHANGE_REQUEST, or go on. */
-async function confirmRun(
-  x: WriterIn,
-  { checks, change }: { checks: Check[]; change: boolean },
-) {
-  const { ui } = x.c;
-  const { canon, live, target, pkg, bsp, p, summary, config } = x;
-  const more = change ? [CHANGE_REQUEST] : [];
   const over = overwritten(
     p,
     x.approved,
@@ -2950,19 +2932,28 @@ async function confirmRun(
       (target.request
         ? "\n\nTransport request: " +
           target.request +
-          ". Check the request in SE09 or SE10 afterwards; FioriOps never releases it."
+          "." +
+          (held
+            ? " SAP already holds " + bsp + " in it, so no other can be used."
+            : "") +
+          " Check the request in SE09 or SE10 afterwards; FioriOps never releases it."
         : "") +
       (live && config.appIndex !== false ? "\n\n" + INDEX_NOTE : "") +
       copiesNote(x.c, canon, p, x.remoteIndex) +
       readinessDetail(checks);
-  if (x.repeat) return confirmRepeat(x, checks, more);
-  // The first button is the default one: Enter does not overwrite.
-  const first = p.conflicts.length ? ["Review Conflicts"] : [];
-  const c = await ui.modal(question, detail, ...first, "Continue", ...more);
-  // Nothing has been written yet: the rows are there to compare.
-  if (c === "Review Conflicts") ui.focus();
-  if (c !== "Continue" && c !== CHANGE_REQUEST) throw cancel;
-  return c;
+  if (x.repeat) await confirmRepeat(x, checks);
+  else if (p.conflicts.length) {
+    // The first button is the default one: Enter does not overwrite.
+    const c = await ui.modal(question, detail, "Review Conflicts", "Continue");
+    // Nothing has been written yet: the rows are there to compare.
+    if (c === "Review Conflicts") ui.focus();
+    if (c !== "Continue") throw cancel;
+  } else await confirm(ui, question, detail);
+  await bundle.verify();
+  stillSaved(x.c, live?.p);
+  // Deployed from its preview: that review is used up.
+  forgetPreview(x.c, canon);
+  return { writer, where, checks };
 }
 /** What a confirmation says about recovery snapshots that are on. */
 function copiesNote(c: Ctx, canon: string, p: Plan, index: Index) {
@@ -2999,7 +2990,6 @@ async function confirmRepeat(
     | "remoteIndex"
   >,
   checks: Check[],
-  more: string[],
 ) {
   const { ui } = x.c;
   const { live, bundle, p } = x;
@@ -3031,11 +3021,9 @@ async function confirmRepeat(
     detail + readinessDetail(warned(checks)),
     // As in the other confirmation: Enter does not overwrite.
     ...(over.length ? ["Compare", "Deploy"] : ["Deploy", "Compare"]),
-    ...more,
   );
   if (answer === "Compare") ui.focus();
-  if (answer !== "Deploy" && answer !== CHANGE_REQUEST) throw cancel;
-  return answer;
+  if (answer !== "Deploy") throw cancel;
 }
 /** The folders of `created` that hold none of the files already there. */
 export function newFolders(created: string[], there: string[]) {
