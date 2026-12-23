@@ -1,0 +1,1 @@
+{"id":"052-transport-continuity","spec":"specs/052-transport-continuity/spec.md","stage":"gate","round":1,"risk":"high","surfaces":["code","security","ux"],"reviewers":["code","security","ux"],"branch":"fix/transport-and-connection-safety","base":"4b62c36"}
