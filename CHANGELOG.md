@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- **Continue Deployment stays in the original transport.** If SAP now locks the application elsewhere or no longer offers the original request, the retry stops and explains what to check in SE09 or SE10.
+- **A delayed editor update cannot revive a choice already superseded by another window's observed, marked selection.**
+
 - **An application taken out of a transport request no longer goes back into it unasked.** FioriOps reused the request of the last deployment as long as it was open. Now it asks once when SAP does not hold the application in a request. While SAP holds it in one, that request is used and nothing is asked. Applications says "last sent to" before the request, because it comes from History.
 - **The recordings are gone from the introduction page.** They showed an older version. The extension is also much smaller to download.
 - **Full is in the menu of an application.** Right-click it and choose **Deploy All Files (Full)**.
 - **The connection you choose last is the one that stays.** With two windows open, the older one could set the default connection back, or bring back a connection the other window had deleted. A choice VS Code could not save is no longer shown or tried again.
-- **A deployment stops when its connection was changed or deleted meanwhile.** FioriOps looks again right before the first write; nothing is sent, and you are asked to preview again.
+- **A deployment stops when its connection was changed or deleted meanwhile.** FioriOps checks before transport creation and each subsequent write. Check History and any request already created before previewing again.
 - **Pull updates Applications at once.** After you pulled a file you had edited, Applications went on counting it as changed here until the next preview.
 - **You see which transport request an application went into.** History names it for every deployment, Applications names the last one, and the question before a deployment names the one about to be used.
 - **Every application gets its own transport request.** After a preview, FioriOps could deploy an application into the request last used for another application of the same package, also from another window, without asking for the request. It now asks unless this application itself was deployed into that request before and SAP still offers it. The package's last request is only marked in the list. Tested against the loopback SAP mock only.

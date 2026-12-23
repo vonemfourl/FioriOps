@@ -22,3 +22,7 @@ A repeated deployment reused the request of the last one as long as that request
 
 - **A button in the confirmation to change the request.** The wrong request stayed the default.
 - **Asking every time.** The owner does not want it, and SAP's answer makes it unnecessary.
+
+## Amendment for spec 052
+
+A retry with a recorded transport must stop if SAP names another lock or no longer offers the original request. Do not open the ordinary request picker or create a replacement during that retry. The user can reconcile the objects in SE09 or SE10 and start a separate deployment.

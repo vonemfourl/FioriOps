@@ -30,3 +30,9 @@ VS Code keeps an extension's global state as one block and hands every write bac
 
 - Another window's change that has not reached this window yet can still be overwritten within the second in which late copies are written back. The API offers no way to see it. The check before the first write reads the same store, so it has the same limit. A confirmed deployment never goes to another system because of it: its target is fixed when it is confirmed.
 - To be tried by hand with two real windows: `docs/live-qualification.md`.
+
+## Amendment for spec 052
+
+During the repair window, a newly observed external mark supersedes the previous repair value. A delayed echo of a known older state can restore only that latest observed choice. An unmarked or inconsistent update ends repair for that key. This cannot order changes that VS Code has never delivered.
+
+The saved profile is checked again immediately before each mutating HTTP request, including CSRF retries. A connection change cannot reverse earlier uploads or remove an already created transport.
