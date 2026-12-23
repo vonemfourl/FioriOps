@@ -1,0 +1,76 @@
+name: Narrate FioriOps guide
+on:
+  workflow_dispatch:
+    inputs:
+      voice_id:
+        description: ElevenLabs voice ID (leave blank for Jessica)
+        required: false
+        type: string
+      speak:
+        description: Generate the full guide using ElevenLabs credits
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+concurrency:
+  group: fioriops-narration
+  cancel-in-progress: false
+
+jobs:
+  narrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare the isolated recording folder
+        run: |
+          mkdir "$RUNNER_TEMP/film"
+          cp docs/demo/{guide.json,narrate.mjs,FioriOps-guide.mp4} "$RUNNER_TEMP/film/"
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          cd "$RUNNER_TEMP/film"
+          npm install --ignore-scripts --no-audit --no-fund --no-save @chapterdev/product-demo-agent-toolkit@0.4.0
+          node narrate.mjs --check
+      - name: Verify key availability and generate requested narration
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ inputs.voice_id }}
+          SPEAK: ${{ inputs.speak }}
+        run: |
+          if [[ -z "$ELEVENLABS_API_KEY" ]]; then
+            echo "::error::Set ELEVENLABS_API_KEY in repository Actions secrets."
+            exit 1
+          fi
+          if [[ "$SPEAK" == true ]]; then
+            cd "$RUNNER_TEMP/film"
+            node narrate.mjs --speak
+          fi
+      - name: Verify video and audible narration
+        if: inputs.speak
+        run: |
+          cd "$RUNNER_TEMP/film/guide-narrated"
+          test -s chapters.txt && test -s guide.srt
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 guide.mp4 | grep -x h264
+          ffmpeg -hide_banner -i guide.mp4 -vn -af volumedetect -f null - 2>volume.log
+          grep 'mean_volume:' volume.log
+          awk '/mean_volume:/ && $(NF-1) > -60 { audible=1 } END { exit !audible }' volume.log
+      - uses: actions/upload-artifact@v4
+        if: inputs.speak
+        with:
+          name: FioriOps-narrated-guide
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/film/guide-narrated/guide.mp4
+            ${{ runner.temp }}/film/guide-narrated/guide.srt
+            ${{ runner.temp }}/film/guide-narrated/chapters.txt
