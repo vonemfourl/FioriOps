@@ -238,7 +238,7 @@ export function adoptFiles(pv: Preview, files: Files) {
  */
 const asSeen = (pv: Preview) => ({
   index: Object.fromEntries(
-    Object.entries(pv.index).filter(([n]) => pv.files.has(n)),
+    Object.entries(pv.index).filter(([n]) => pv.drawn.has(n)),
   ),
 });
 

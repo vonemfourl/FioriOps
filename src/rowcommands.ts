@@ -333,14 +333,19 @@ async function advance(
   items: Pulled[],
   written: string[],
 ) {
-  const base = baseAt(c, pv.base, pv.folder ?? "");
-  if (!base) return;
   // By name alone: the project is not read again for it. With a settings file
   // that cannot be read, only files the baseline already knows move on.
   const config = await loadConfig(pv.root).catch(() => undefined);
   const staged = new Set(
     written.filter((n) => config && includedSource(n, config.exclude)),
   );
+  const inView = new Set(
+    written.filter((n) =>
+      config ? includedSource(n, config.exclude) : pv.files.has(n),
+    ),
+  );
+  const base = baseAt(c, pv.base, pv.folder ?? "");
+  if (!base) return inView;
   const next = patched(base, items, written, staged);
   const local = written.filter(
     (n) => config && !staged.has(n) && !Object.hasOwn(base.index, n),
@@ -367,6 +372,7 @@ async function advance(
     pv.base,
     settles(pv, written) ? { ...next, preload: pv.index[preload] } : next,
   );
+  return inView;
 }
 /**
  * Whether a changed path is only the echo of a pull that is already on
@@ -402,8 +408,13 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
   c.planned = { root: pv.root, rows, local };
 }
 /** Updates the in-memory preview after files were pulled from SAP. */
-function applyPulled(pv: Preview, items: Pulled[], written: string[]) {
-  const done = new Set(written);
+function applyPulled(
+  pv: Preview,
+  items: Pulled[],
+  written: string[],
+  staged: Set<string>,
+) {
+  const done = new Set(written.filter((n) => staged.has(n)));
   for (const i of items) {
     if (!done.has(i.name)) continue;
     pv.files.set(i.name, i.body);
@@ -498,9 +509,9 @@ export async function pull(c: Ctx, all: boolean, r?: Row, selected?: Row[]) {
     c.pulled ??= new Map();
     for (const i of items)
       if (wrote.has(i.name)) c.pulled.set(i.file, hash(i.body));
-    await advance(c, pv, items, done.written);
+    const staged = await advance(c, pv, items, done.written);
     c.cache.clear(pv.conn, pv.ts);
-    applyPulled(pv, items, done.written);
+    applyPulled(pv, items, done.written, staged);
     forgetPreview(c, await c.canonical(pv.root));
     await redraw(
       c,
