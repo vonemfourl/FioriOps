@@ -6,11 +6,18 @@
 import type { Store } from "./ui";
 
 /** Longer than a write needs to come back (100 to 200 ms were seen). */
-const HOLD_MS = 2000;
+const HOLD_MS = 1000,
+  LOOK_MS = 50;
+/**
+ * The settings of connections. An import's handoff is written by one window
+ * and removed by the next, so an older value of it may be the right one.
+ */
+const HELD = /^(connections$|active$|pkgs|req)/;
 type Own = {
   value: unknown;
   /** What the key held before, as text: only that counts as a late copy. */
   old: Set<string | undefined>;
+  until: number;
   timer: NodeJS.Timeout;
 };
 const text = (x: unknown) => JSON.stringify(x);
@@ -42,6 +49,7 @@ export class Kept implements Store {
     return [...keys];
   }
   async update(key: string, value: unknown) {
+    if (!HELD.test(key)) return this.write(key, value);
     const before = this.own.get(key);
     clearTimeout(before?.timer);
     const old = new Set(before?.old).add(text(this.raw.get(key)));
@@ -50,8 +58,12 @@ export class Kept implements Store {
     this.own.set(key, {
       value: structuredClone(value),
       old,
+      until: Date.now() + this.hold,
       timer: this.later(key),
     });
+    await this.write(key, value);
+  }
+  private async write(key: string, value: unknown) {
     // One write saves every key, so what was lost goes back with it.
     const again = [...this.own].filter(([k]) => k !== key && this.lost(k));
     await Promise.all([
@@ -59,12 +71,16 @@ export class Kept implements Store {
       this.raw.update(key, value),
     ]);
   }
+  /** Looks again until the hold is over; writes a lost value at once. */
   private later(key: string) {
     return setTimeout(() => {
-      const own = this.lost(key);
-      if (!own) return void this.own.delete(key);
+      const own = this.own.get(key);
+      if (!own) return;
+      if (this.lost(key)) {
+        own.until = Date.now() + this.hold;
+        void this.write(key, own.value).catch(() => {});
+      } else if (Date.now() >= own.until) return void this.own.delete(key);
       own.timer = this.later(key);
-      void Promise.resolve(this.raw.update(key, own.value)).catch(() => {});
-    }, this.hold).unref();
+    }, LOOK_MS).unref();
   }
 }
