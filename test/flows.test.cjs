@@ -69,6 +69,27 @@ test("connections: add, test, reauthenticate and delete", async (t) => {
   golden("flow-connection-manage", trace(ed, root, srv.seen, p));
 });
 
+test("a deleted connection stays deleted when the editor hands back an older state", async (t) => {
+  const { ws } = workspace(t);
+  const srv = await serve(t);
+  const ed = editor(ws);
+  const { api } = load(ed);
+  await api.refresh;
+  const p = srv.profile,
+    g = ed.ctx.globalState;
+  ed.answers.push("DEV", p.url, "100", "", "DEVELOPER", "5000", p.ca, "pw");
+  await ed.run("fdm.add");
+  const old = g.get("connections");
+  a.equal(old.length, 1);
+  ed.answers.push("DEV 100", "Delete", "Continue");
+  await ed.run("fdm.manage");
+  await g.update("connections", old); // as the editor does: see src/kept.ts
+  ed.messages.length = 0;
+  await ed.run("fdm.test");
+  a.equal(ed.answers.length, 0);
+  a.match(ed.messages.at(-1).text, /Add a connection/);
+});
+
 test("deleting or editing a connection removes its active mark, packages and requests", async (t) => {
   const { ws } = workspace(t);
   const srv = await serve(t);
