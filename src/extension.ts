@@ -499,6 +499,7 @@ async function showRows(c: Ctx, views: View[]) {
         (h.source === "dist" ? " · build files" : "") +
         " · " +
         (h.target.system === "SIM" ? "simulation" : h.target.client) +
+        (h.target.request ? " · " + h.target.request : "") +
         " · " +
         when(h.start),
       tooltip:
@@ -507,6 +508,9 @@ async function showRows(c: Ctx, views: View[]) {
         SOURCES[h.source ?? "webapp"].short +
         " from " +
         h.root +
+        "\nPackage: " +
+        h.target.pkg +
+        (h.target.request ? "\nTransport request: " + h.target.request : "") +
         (h.failed.length ? "\nFailed: " + h.failed.join(", ") : "") +
         (h.drift?.length ? "\n" + driftText(h.drift) : "") +
         (h.snapshot?.state === "complete"

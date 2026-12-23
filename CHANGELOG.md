@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **You see which transport request an application went into.** History names it for every deployment, Applications names the last one, and the question before a deployment names the one about to be used.
+- **Every application gets its own transport request.** After a preview, FioriOps could deploy an application into the request last used for another application of the same package, also from another window, without asking for the request. It now asks unless this application itself was deployed into that request before and SAP still offers it. The package's last request is only marked in the list. Tested against the loopback SAP mock only.
 - **A connection you delete or edit stays that way.** When two changes were saved within a fraction of a second, VS Code could hand FioriOps the older state again, and a deleted connection was back in the list. FioriOps now keeps its own latest change until VS Code has settled.
 - **Replace only the preload.** When `Component-preload.js` is the only file that differs on SAP, its row offers **Regenerate and Replace Preload on SAP…**: built again, confirmed, and written alone. Before, only Full could replace it.
 - **A second preview of unchanged files starts without a new build.** When nothing the UI5 build reads has changed since the last preview (sources byte for byte, `ui5.yaml`, `package.json` and lock files, `tsconfig.json`, FioriOps settings, UI5 CLI), its built files are used again. SAP is read again every time, and the built files are checked once more before anything is written. Projects whose build inputs FioriOps cannot list are always built. Held in memory only, for the last three applications. Tested against the loopback SAP mock with the real UI5 build.
