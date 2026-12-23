@@ -131,7 +131,7 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   if (pv) {
     adoptFiles(pv, files);
     // An edit can make a file SAP changed one to merge.
-    pv.mergeable = await mergeable(c, {
+    const next = await mergeable(c, {
       scope: pv.scope,
       pkg: pv.head.pkg,
       source: pv.source,
@@ -140,6 +140,7 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
       base: deployed,
     });
     if (!still()) return false;
+    pv.mergeable = next;
   }
   // Back to what the preview showed: its rows and buttons stand again.
   if (pv && planned && sameFiles(pv.files, pv.drawn, preloadName)) {
@@ -242,7 +243,7 @@ export function adoptFiles(pv: Preview, files: Files) {
  */
 const asSeen = (pv: Preview) => ({
   index: Object.fromEntries(
-    Object.entries(pv.index).filter(([n]) => pv.files.has(n)),
+    Object.entries(pv.index).filter(([n]) => pv.drawn.has(n)),
   ),
 });
 
