@@ -20,6 +20,20 @@ export const newestFor = (
 ) =>
   entries.find((h) => sameApp(h, root, canon) && key(h.target) === key(target));
 /** The open run of an application and target, if there is one. */
+/** The transport request the application last went into, at that target. */
+export const lastRequest = (
+  entries: readonly Entry[],
+  root: string,
+  canon: string,
+  target: Target,
+) =>
+  entries.find(
+    (h) =>
+      h.target.request &&
+      h.completed.length > 0 &&
+      sameApp(h, root, canon) &&
+      key(h.target) === key(target),
+  )?.target.request;
 export function openFor(
   entries: readonly Entry[],
   root: string,
