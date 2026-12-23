@@ -126,6 +126,19 @@ What was tested, how, and what was not. Kinds: `mock` is the real protocol code 
 
 Engineering quality is scored separately in `docs/scorecard.md`.
 
+## 1.0.0 after the review of 2026-12-23
+
+Local HTTPS mocks, Simulation and an in-memory editor store. Nothing here was run on an SAP system, and two real VS Code windows were not tested.
+
+| Finding                                                                             | Before                          | After                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R01 · an older window could set the default connection back or return a deleted one | 3 new tests failed              | `test/kept.test.cjs` and the pinned connection tests of `test/live.test.cjs` pass. A first version of the fix lost an added connection in one CI run on Windows (51234372115); reproduced, fixed, and covered by a test |
+| R02 · a pulled file still counted as a local change in Applications                 | 2 new tests failed              | `test/flows.test.cjs` passes                                                                                                                                                                                            |
+| R03 · a test went on after it had ended                                             | Seen in CI, not reproduced here | The test waits for the command; 20 of 20 runs passed                                                                                                                                                                    |
+| R04 · reads of a deployment                                                         | Not counted for each inventory  | Counted for 500 files with `FIORIOPS_INVENTORY_TRACE=1`: 578 requests for each full inventory, none sent twice within one                                                                                               |
+
+With 500 files, an Incremental deployment of one change reads the whole application three times: 1,745 requests, 36.6 s with one read at a time and 6.6 s with six, at 20 ms for each answer of the mock. Each of the three reads checks SAP at another moment, so all of them stay. Reading less is an open owner decision (`docs/adr/2026-12-16-fewer-reads-per-deployment.md`).
+
 ## Unreleased, branches 0.3.7 to 1.0.0 • 2026-12-22
 
 Linux (cloud container), Node 22. Specs 024 to 029 (`0.3.7`), 030 to 033 (`0.3.8`), 034 to 036 (`0.4.0`), 037 to 040 (`0.5.0`), 041 to 042 (`0.6.0`), 043 to 044 (`0.7.0`), 045 to 046 (`0.8.0`), 047 to 048 (`0.9.0`) and 049 to 050 (`1.0.0`). Local HTTPS mocks and Simulation only: nothing here was run on an SAP system. The desktop editor test (`npm run host`) runs in CI only, on Ubuntu with the stable VS Code: passed for `0.5.0` (run 51034197431), `0.6.0` (51034201977), `0.7.0` (51034207328), `0.8.0` (51034214906) and `0.9.0` (51132898408).
