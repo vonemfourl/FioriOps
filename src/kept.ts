@@ -7,7 +7,8 @@ import type { Store } from "./ui";
 
 /** Longer than a write needs to come back (100 to 200 ms were seen). */
 const HOLD_MS = 1000,
-  LOOK_MS = 50;
+  LOOK_MS = 50,
+  MAX_REPAIRS = 3;
 /**
  * The settings of connections. An import's handoff is written by one window
  * and removed by the next, so an older value of it may be the right one.
@@ -18,6 +19,7 @@ type Own = {
   /** What the key held before, as text: only that counts as a late copy. */
   old: Set<string | undefined>;
   until: number;
+  left: number;
   timer: NodeJS.Timeout;
 };
 const text = (x: unknown) => JSON.stringify(x);
@@ -28,6 +30,10 @@ export class Kept implements Store {
     private readonly raw: Store,
     private readonly hold = HOLD_MS,
   ) {}
+  dispose() {
+    for (const own of this.own.values()) clearTimeout(own.timer);
+    this.own.clear();
+  }
   /** The value written here, if the editor holds an older one again. */
   private lost(key: string) {
     const own = this.own.get(key);
@@ -59,6 +65,7 @@ export class Kept implements Store {
       value: structuredClone(value),
       old,
       until: Date.now() + this.hold,
+      left: MAX_REPAIRS,
       timer: this.later(key),
     });
     await this.write(key, value);
@@ -77,6 +84,8 @@ export class Kept implements Store {
       const own = this.own.get(key);
       if (!own) return;
       if (this.lost(key)) {
+        if (own.left <= 0) return void this.own.delete(key);
+        own.left--;
         own.until = Date.now() + this.hold;
         void this.write(key, own.value).catch(() => {});
       } else if (Date.now() >= own.until) return void this.own.delete(key);

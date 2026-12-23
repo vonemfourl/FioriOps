@@ -83,3 +83,35 @@ test("an import's handoff that another window removed is not written again", asy
   await nap(120);
   a.deepEqual(raw.saved(), { active: "DEV" });
 });
+
+test("repair stops after the cap when storage keeps reverting or failing", async () => {
+  let writes = 0;
+  const raw = {
+    get: (k, d) => (k === "active" ? "OLD" : d),
+    keys: () => ["active"],
+    async update() {
+      writes++;
+      throw new Error("storage unavailable");
+    },
+  };
+  const g = new Kept(raw, 20);
+  await a.rejects(() => g.update("active", "NEW"));
+  writes = 0;
+  await nap(350);
+  a.equal(writes, 3, "bounded repair attempts even when storage fails");
+  const after = writes;
+  await nap(150);
+  a.equal(writes, after, "no further retries after cap");
+});
+
+test("dispose stops pending repair timers", async () => {
+  const raw = editor(),
+    g = new Kept(raw, 200);
+  await g.update("connections", ["DEV"]);
+  raw.mark();
+  await g.update("connections", []);
+  raw.late();
+  g.dispose();
+  await nap(120);
+  a.deepEqual(raw.get("connections"), ["DEV"], "timer was cancelled");
+});

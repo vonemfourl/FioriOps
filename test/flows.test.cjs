@@ -1001,3 +1001,52 @@ test("a pull while manifest.json is being edited still moves the baseline of the
   a.ok(fs.existsSync(path.join(root, "webapp", "fresh.js")));
   a.ok(st.get(k).index["fresh.js"], "a new module of the project is recorded");
 });
+
+test("a local deletion after a direct-comparison preview is not forgotten on a second save", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const st = ed.ctx.workspaceState;
+  for (const k of st.keys())
+    if (st.get(k)?.index && st.get(k)?.build) await st.update(k, undefined);
+  const body = "sap.ui.define([], () => 1);\n";
+  const app = path.join(root, "webapp", "extra.js");
+  fs.writeFileSync(app, body);
+  sap.files.set("extra.js", {
+    ...sap.files.get("Component.js"),
+    bytes: Buffer.from(body),
+    etag: "20261218000089",
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  fs.unlinkSync(app);
+  await saved(ed, api, app);
+  const comp = path.join(root, "webapp", "Component.js");
+  fs.writeFileSync(comp, fs.readFileSync(comp));
+  await saved(ed, api, comp);
+  a.match(ed.rows()[0].label, /^1 file differ/);
+  a.ok(
+    inGroup(ed, /^Kept on SAP/).includes("extra.js"),
+    JSON.stringify(ed.rows()),
+  );
+  a.notEqual(ed.rows()[0].icon, "pass");
+});
+
+test("pulling an excluded file from Kept on SAP keeps the comparison reversible", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const web = (n) => path.join(root, "webapp", n);
+  sap.files.set("App-dbg.js", {
+    ...sap.files.get("Component.js"),
+    bytes: Buffer.from("// debug\n"),
+    etag: "20261218000088",
+  });
+  await ed.run("fdm.preview", { label: "", root });
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "App-dbg.js"));
+  a.ok(fs.existsSync(web("App-dbg.js")));
+  a.ok(inGroup(ed, /^(Kept on SAP|Remote changes)/).includes("App-dbg.js"));
+  const before = fs.readFileSync(web("Component.js"), "utf8");
+  fs.writeFileSync(web("Component.js"), before + "// tmp\n");
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].description, /out of date/);
+  fs.writeFileSync(web("Component.js"), before);
+  await saved(ed, api, web("Component.js"));
+  a.match(ed.rows()[0].label, /^Pulled 1 file/);
+});
