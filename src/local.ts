@@ -66,8 +66,10 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   const sk =
     pv?.status ?? (target && statusKey(canon, target, sel?.source ?? "webapp"));
   const facts = () => (sk ? c.status.get(sk) : undefined);
-  const note = (l: Local) => {
-    if (sk && still()) setLocal(c.status, sk, l);
+  const note = (l: Local, names?: ReadonlySet<string>) => {
+    if (!still()) return;
+    if (sk) setLocal(c.status, sk, l);
+    if (pv) pv.localNames = names;
   };
   const planned = c.planned?.root === root ? c.planned : undefined;
   // A cancelled or interrupted run stays first: Retry continues it with
@@ -146,7 +148,7 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   // Back to what the preview showed: its rows and buttons stand again.
   if (pv && planned && sameFiles(pv.files, pv.drawn, preloadName)) {
     noteEvidence(c, pv);
-    note(planned.local ?? 0);
+    note(planned.local ?? 0, pv.drawnNames);
     return show(planned.rows);
   }
   const changes = localChanges(files, base.index);
@@ -155,7 +157,12 @@ export async function localEdit(c: Ctx, root: string, still: () => boolean) {
   // As last deployed, but not as last compared: that number is void.
   const seen: Local = n || !facts()?.evidence?.pending ? n : "unknown";
   if (pv) noteEvidence(c, pv);
-  note(seen);
+  note(
+    seen,
+    typeof seen === "number"
+      ? new Set([...changes.added, ...changes.modified, ...changes.deleted])
+      : undefined,
+  );
   const rows = localRows({
     root,
     bsp: pv?.bsp ?? last?.target.bsp ?? saved?.bsp ?? "",

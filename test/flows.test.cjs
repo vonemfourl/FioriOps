@@ -952,6 +952,90 @@ test("a saved merge keeps every conflict actionable: one row each, Pull and Keep
   a.match(sap.files.get("Component.js").bytes.toString(), /last touch/);
 });
 
+test("Pull clears the last local edit while preserving remote work", async (t) => {
+  const { root, ed, api, sap, seen } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  fs.appendFileSync(file, "\n// mine\n");
+  await saved(ed, api, file);
+  a.match(ed.rows("fdm0")[0].description, /^1 local file changed|conflict/);
+  seen.length = ed.progress.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  const at = () => ed.rows("fdm0")[0].description;
+  a.match(at(), /^1 file changed on SAP, not here/);
+  await saved(ed, api, file);
+  a.deepEqual(fs.readFileSync(file), sap.files.get("Component.js").bytes);
+  a.equal(seen.length, 1);
+  a.match(seen[0], /^GET .*Component\.js\/content$/);
+  a.ok(!ed.progress.some((x) => /^Building /.test(x)));
+  a.match(rowOf(ed, "manifest.json").context, / pull$/);
+  a.match(at(), /^1 file changed on SAP, not here/);
+});
+
+/** An edit of `i18n.txt`, which SAP did not change, beside theirs(). */
+async function editedBeside(t) {
+  const x = await deployed(t);
+  const web = (n) => path.join(x.root, "webapp", n);
+  theirs(x.sap);
+  await x.ed.run("fdm.preview", { label: "", root: x.root });
+  fs.writeFileSync(web("i18n.txt"), "mine");
+  await saved(x.ed, x.api, web("i18n.txt"));
+  return { ...x, web, status: () => x.ed.rows("fdm0")[0].description };
+}
+const pullRow = async (ed, n) => {
+  ed.answers.push("Continue");
+  await ed.run("fdm.pullFile", rowOf(ed, n));
+};
+test("Pull of a file only SAP changed leaves the count of local edits alone", async (t) => {
+  const { ed, api, web, status } = await editedBeside(t);
+  a.match(status(), /^1 local file changed/);
+  await pullRow(ed, "Component.js");
+  a.match(status(), /^1 local file changed/);
+  await saved(ed, api, web("Component.js"));
+  a.match(status(), /^1 local file changed/);
+});
+
+test("two local edits and one Pull leave one; undoing the other leaves none", async (t) => {
+  const { ed, api, web, status } = await editedBeside(t);
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  await saved(ed, api, web("Component.js"));
+  // A conflict comes first in Applications: settle it by pulling.
+  await pullRow(ed, "Component.js");
+  a.match(status(), /^1 local file changed/);
+  fs.unlinkSync(web("i18n.txt"));
+  await saved(ed, api, web("i18n.txt"));
+  a.match(status(), /^1 file changed on SAP, not here/);
+});
+
+test("a Pull that is not confirmed leaves the count alone", async (t) => {
+  const { ed, web, api, status } = await editedBeside(t);
+  fs.appendFileSync(web("Component.js"), "\n// mine\n");
+  await saved(ed, api, web("Component.js"));
+  const before = status();
+  ed.answers.push(undefined);
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  a.equal(status(), before);
+});
+
+test("an edit during the Pull's question is kept, and still counted", async (t) => {
+  const { root, ed, api, sap } = await deployed(t);
+  const file = path.join(root, "webapp", "Component.js");
+  theirs(sap);
+  await ed.run("fdm.preview", { label: "", root });
+  fs.appendFileSync(file, "\n// mine\n");
+  await saved(ed, api, file);
+  const before = ed.rows("fdm0")[0].description;
+  ed.answers.push(() => {
+    fs.appendFileSync(file, "// during\n");
+    return "Continue";
+  });
+  await ed.run("fdm.pullFile", rowOf(ed, "Component.js"));
+  a.match(fs.readFileSync(file, "utf8"), /during/);
+  a.equal(ed.rows("fdm0")[0].description, before);
+});
+
 test("a merge that equals SAP's version is no conflict any more; its undo brings the preview back", async (t) => {
   const { root, ed, api, sap } = await deployed(t);
   const file = path.join(root, "webapp", "Component.js");

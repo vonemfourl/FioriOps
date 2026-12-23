@@ -45,7 +45,14 @@ import { Ctx, forgetPreview, history, Preview, run } from "./deployment";
 import { remember } from "./common";
 import { APP_DIRS } from "./filestore";
 import { adoptFiles, localTarget, noteEvidence, planOf } from "./local";
-import { baseAt, folderSeen, openRun, setLocal, withOpen } from "./status";
+import {
+  type Local,
+  baseAt,
+  folderSeen,
+  openRun,
+  setLocal,
+  withOpen,
+} from "./status";
 import type { ByteReader } from "./filestore";
 import { refuseStale, showHeading } from "./surface";
 import { confirm } from "./ui";
@@ -403,8 +410,33 @@ export async function echo(c: Ctx, file: string) {
   c.pulled?.delete(file);
   return false;
 }
-/** Redraw Changes to Deploy in place from the updated preview without re-reading SAP. */
-async function redraw(c: Ctx, pv: Preview, headline: string) {
+/**
+ * The local changes left once `settled` hold SAP's bytes. A pulled file may
+ * have been changed on SAP only, so it is taken off by name, never by number.
+ */
+function localAfter(
+  pv: Preview,
+  before: Local | undefined,
+  settled: ReadonlySet<string>,
+): Local | undefined {
+  if (!settled.size || typeof before !== "number" || !before) return before;
+  const names = pv.localNames;
+  pv.localNames =
+    names?.size === before
+      ? new Set([...names].filter((n) => !settled.has(n)))
+      : undefined;
+  return pv.localNames?.size ?? "unknown";
+}
+/**
+ * Redraw Changes to Deploy in place from the updated preview without
+ * re-reading SAP. `settled`: files that hold SAP's version now.
+ */
+async function redraw(
+  c: Ctx,
+  pv: Preview,
+  headline: string,
+  settled: ReadonlySet<string> = new Set(),
+) {
   const p = pv.plan;
   p.bytes = p.upload.reduce((s, n) => s + (pv.files.get(n)?.length ?? 0), 0);
   const { rows, pulls } = planRows({
@@ -426,10 +458,11 @@ async function redraw(c: Ctx, pv: Preview, headline: string) {
   c.ui.changes(withOpen(c, pv.root, canon, rows));
   showHeading(c, { edited: true });
   // SAP was not read again; other local edits stay marked as they are.
-  const local = c.status.get(pv.status)?.local;
+  const local = localAfter(pv, c.status.get(pv.status)?.local, settled);
   noteEvidence(c, pv);
   if (local) setLocal(c.status, pv.status, local);
   pv.drawn = new Map(pv.files);
+  pv.drawnNames = pv.localNames;
   c.planned = { root: pv.root, rows, local };
 }
 /** Updates the in-memory preview after files were pulled from SAP. */
@@ -544,6 +577,7 @@ export async function pull(c: Ctx, all: boolean, r?: Row, selected?: Row[]) {
       c,
       pv,
       "Pulled " + plural(n, "file") + " · preview to rebuild and deploy",
+      new Set(done.written.filter((x) => staged.has(x))),
     );
     ui.log("Pulled " + plural(n, "file") + " · " + done.written.join(", "));
   }

@@ -272,6 +272,10 @@ export type Preview = {
   files: Files;
   /** Those the rows in `planned` were drawn from. */
   drawn: Files;
+  /** The local changes behind the number in Applications, while known. */
+  localNames?: ReadonlySet<string>;
+  /** Those behind the number of the rows in `planned`. */
+  drawnNames?: ReadonlySet<string>;
   /** The plan for other files or a resolved conflict, against the same read of SAP. */
   replan(files: Files, index: Index): Plan;
   /** Workspace state key of the baseline for this target and application. */
