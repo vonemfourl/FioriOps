@@ -12,7 +12,7 @@ const { expand } = require("./upgrade-fixtures.cjs");
 const { key } = require("../out/core"),
   { hash } = require("../out/build");
 
-const RELEASES = ["0.2.0", "0.3.3", "0.3.4"];
+const RELEASES = ["0.2.0", "0.3.3", "0.3.4", "0.3.6"];
 const PASSWORD = "x";
 
 /** A workspace as release `v` left it, with the SAP content of that moment. */
