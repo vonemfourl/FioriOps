@@ -286,6 +286,19 @@ async function showRows(c: Ctx, views: View[]) {
       const sel = state.get<Selection>("sel" + a);
       const pending = counts.get(a);
       const where = sel ? sel.bsp + " on " + systemName(sel) : "";
+      // The request it last went into, at the target the row names.
+      const at = profiles().find((p) => p.id === sel?.profile);
+      const request =
+        sel &&
+        history().find(
+          (x) =>
+            x.root === a &&
+            x.target.bsp === sel.bsp &&
+            x.target.system === (at?.url ?? "SIM") &&
+            x.target.client === (at?.client ?? "000") &&
+            x.target.request &&
+            x.completed.length > 0,
+        )?.target.request;
       const status =
         h && h.result === "Cancelled" && pending !== 0
           ? "Cancelled · " +
@@ -306,7 +319,7 @@ async function showRows(c: Ctx, views: View[]) {
                   : plural(pending, "file") + " to deploy · " + where;
       return {
         label: appName(a),
-        description: status,
+        description: status + (request ? " · " + request : ""),
         tooltip:
           a +
           (h
@@ -317,6 +330,7 @@ async function showRows(c: Ctx, views: View[]) {
               " · " +
               when(h.start)
             : "") +
+          (request ? "\nLast transport request: " + request : "") +
           (sel ? "\nDeploys: " + SOURCES[sel.source ?? "webapp"].label : "") +
           "\nClick to preview. Use the buttons to preview or deploy.",
         icon:
@@ -361,6 +375,7 @@ async function showRows(c: Ctx, views: View[]) {
         (h.source === "dist" ? " · build files" : "") +
         " · " +
         (h.target.system === "SIM" ? "simulation" : h.target.client) +
+        (h.target.request ? " · " + h.target.request : "") +
         " · " +
         when(h.start),
       tooltip:
@@ -369,6 +384,9 @@ async function showRows(c: Ctx, views: View[]) {
         SOURCES[h.source ?? "webapp"].short +
         " from " +
         h.root +
+        "\nPackage: " +
+        h.target.pkg +
+        (h.target.request ? "\nTransport request: " + h.target.request : "") +
         (h.failed.length ? "\nFailed: " + h.failed.join(", ") : ""),
       icon:
         h.result === "Verified"

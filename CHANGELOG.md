@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **You see which transport request an application went into.** History names it for every deployment, Applications names the last one, and the question before a deployment names the one about to be used.
+- **Every application gets its own transport request.** After a preview, FioriOps could deploy an application into the request last used for another application of the same package, also from another window, without asking for the request. It now asks unless this application itself was deployed into that request before and SAP still offers it. The package's last request is only marked in the list. Tested against the loopback SAP mock only.
 - **SAP Connections comes first** in the FioriOps sidebar, then Applications, Changes to Deploy and History. Views you have already moved keep the place VS Code remembers for them.
 - **Compare with SAP on a locally changed file.** The rows under **Changed locally** now have the **Compare with SAP** and **Open File** buttons. The comparison reads only that one file from SAP, from the target and folder of the last deployment, without a preview or a build. Tested against the loopback SAP mock.
 - **Transport deployment is no longer labelled experimental.** The owner reports transport deployments run end to end on an SAP development system (`TEST-RESULTS.md`). The transport request question and the confirmation still advise checking the request in SE09 or SE10, as FioriOps never releases it.

@@ -440,3 +440,49 @@ test("live: a teammate's source arrived through Git: their preload is replaced o
   a.deepEqual(puts(sap), ["PUT Component-preload.js"]);
   a.ok(ed.messages.some((m) => /^Overwrite 1 file that changed/.test(m.text)));
 });
+
+test("live transport: another application's request in the same package is never used without asking", async (t) => {
+  const { ed, root, sap, profile } = await setup(t, "ZDEMO");
+  // Another window deployed another application into this request.
+  sap.requests.push("D01K900055", "D01K900056");
+  await ed.ctx.globalState.update("req" + profile.id + "ZDEMO", "D01K900055");
+  ed.answers.push(
+    "DEV 100",
+    0,
+    "New BSP application",
+    "ZAPP",
+    "$(edit) Enter package name…",
+    "ZDEMO",
+    "Test app",
+  );
+  await ed.run("fdm.preview", { label: "", root });
+  a.equal(ed.answers.length, 0, "every scripted answer was asked");
+  // The target is known now; its request was never chosen. Dismissed: stop.
+  sap.log.length = 0;
+  ed.asked.length = 0;
+  ed.answers.push(undefined);
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.asked.length, 1, JSON.stringify(ed.asked));
+  a.match(JSON.stringify(ed.asked[0]), /Transport request for ZAPP in ZDEMO/);
+  a.deepEqual(sap.log, []);
+  ed.answers.push("D01K900056", "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(history(ed)[0].target.request, "D01K900056");
+  a.ok(sap.params.every((p) => p.corrNr === "D01K900056"));
+  // The same application again: its own request, named in the confirmation.
+  await ed.ctx.globalState.update("req" + profile.id + "ZDEMO", "D01K900055");
+  fs.appendFileSync(path.join(root, "webapp", "Component.js"), "\n// edit\n");
+  ed.asked.length = 0;
+  ed.answers.push("Continue");
+  await ed.run("fdm.full", { label: "", root });
+  a.equal(ed.answers.length, 0, JSON.stringify(ed.messages));
+  a.equal(ed.asked.length, 1);
+  a.match(ed.asked[0].title, / to ZAPP in transport request D01K900056\?$/);
+  a.equal(history(ed)[0].target.request, "D01K900056");
+  // Where it went stays in view, for each run and for the application.
+  for (const r of ed.rows("fdm3")) a.match(r.description, / · D01K900056 · /);
+  a.match(ed.rows("fdm3")[0].tooltip, /Transport request: D01K900056/);
+  a.match(ed.rows("fdm0")[0].description, / · D01K900056$/);
+  a.match(ed.rows("fdm0")[0].tooltip, /Last transport request: D01K900056/);
+});
