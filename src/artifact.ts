@@ -59,6 +59,7 @@ export function whyNot(x: Evidence): string | undefined {
     .map(([n]) => n);
   if (other.length)
     return "Your files and SAP's are not the same: " + some(other) + ".";
+  if (!remote[preload]) return "Component-preload.js is not on SAP.";
   if (p.conflicts.length !== 1 || p.conflicts[0] !== preload)
     return "Component-preload.js is not the only file that differs.";
 }
