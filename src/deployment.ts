@@ -2365,6 +2365,7 @@ async function deployed(
   const { k, source, live, bsp, p, bundle, config } = x;
   setEvidence(x.c.status, x.sk, { pending: 0, conflicts: 0 });
   await state.update(k, verified);
+  if (live) await sawFolder(x.c, k, verified.folder ?? "");
   await state.update("src" + k, source);
   replace(x.c, undefined);
   ui.changes([

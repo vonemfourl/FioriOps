@@ -606,6 +606,7 @@ export function activate(ctx: v.ExtensionContext) {
   const views = treeViews(ctx);
   const state = ctx.workspaceState,
     g = new Kept(ctx.globalState);
+  ctx.subscriptions.push(g);
   const profiles = () => g.get<Profile[]>("connections", []);
   const history = () => entries(cx);
   const activity = new Activity(statusItem(ctx));
