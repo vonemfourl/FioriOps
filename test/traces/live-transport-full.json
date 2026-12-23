@@ -3,12 +3,12 @@
     "pick: Transport request for ZAPP in ZDEMO",
     "input: Description of the new transport request (max 60 characters)",
     "modal: Create a transport request on DEV 100?",
-    "modal: Deploy 3 files to ZAPP?"
+    "modal: Deploy 3 files to ZAPP in transport request D01K900100?"
   ],
   "messages": [
     "warning: Create a transport request on DEV 100?\nPackage: ZDEMO\nDescription: ZAPP: test\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready. [Continue]",
     "info: Created transport request D01K900100 for ZDEMO.",
-    "warning: Deploy 3 files to ZAPP?\nFull deployment · ZAPP on DEV 100 · ZDEMO\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: D01K900100. Check the request in SE09 or SE10 afterwards; FioriOps never releases it.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
+    "warning: Deploy 3 files to ZAPP in transport request D01K900100?\nFull deployment · ZAPP on DEV 100 · ZDEMO\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: D01K900100. Check the request in SE09 or SE10 afterwards; FioriOps never releases it.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
     "info: Deployed and verified 3 files on ZAPP on DEV 100 · ZDEMO · D01K900100."
   ],
   "log": [
