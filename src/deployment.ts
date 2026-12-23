@@ -439,11 +439,15 @@ async function chooseRequest(
   p: Profile,
   pkg: string,
   bsp: string,
+  /** The request this application was last deployed into. */
   previous: string | undefined,
   silent: boolean,
   // From ui5-deploy.yaml: marks a listed request or fills the number box.
   // It never answers the question.
   proposed?: string,
+  // The package's last one, of any application and window: marked in the
+  // list only. It never answers the question either.
+  recent?: string,
 ) {
   const { ui } = ctx;
   const c = await ui.progress(
@@ -489,7 +493,8 @@ async function chooseRequest(
           .sort(
             (a, b) =>
               Number(b.number === previous) - Number(a.number === previous) ||
-              Number(b.number === proposed) - Number(a.number === proposed),
+              Number(b.number === proposed) - Number(a.number === proposed) ||
+              Number(b.number === recent) - Number(a.number === recent),
           )
           .map((r) => ({
             label: r.number,
@@ -497,7 +502,11 @@ async function chooseRequest(
             detail: [
               r.owner,
               r.target ? "target " + r.target : "",
-              r.number === previous ? "used last time" : "",
+              r.number === previous
+                ? "used last time"
+                : r.number === recent
+                  ? "last used in " + pkg
+                  : "",
               r.number === proposed ? "from " + DEPLOY_FILE : "",
             ]
               .filter(Boolean)
@@ -2099,10 +2108,10 @@ async function chooseWriter(x: WriterIn) {
       live.p,
       pkg,
       bsp,
-      (reuse?.pkg === pkg && reuse.request) ||
-        g.get<string>("req" + live.p.id + pkg),
+      reuse?.pkg === pkg && reuse.bsp === bsp ? reuse.request : undefined,
       Boolean(reuse),
       detected.transport,
+      g.get<string>("req" + live.p.id + pkg),
     );
   else if (pkg !== "$TMP")
     target.request = await transport(
@@ -2144,7 +2153,12 @@ async function chooseWriter(x: WriterIn) {
         plural(over, "file") +
         (live ? " that changed on SAP?" : " that changed on simulated SAP?")
       : live
-        ? "Deploy " + plural(p.upload.length, "file") + " to " + bsp + "?"
+        ? "Deploy " +
+          plural(p.upload.length, "file") +
+          " to " +
+          bsp +
+          (target.request ? " in transport request " + target.request : "") +
+          "?"
         : "Run the simulated deployment?",
     detail =
       summary +
