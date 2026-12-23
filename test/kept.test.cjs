@@ -284,3 +284,28 @@ test("a connection added here and deleted in another window stays deleted", asyn
   await nap(350);
   a.deepEqual(raw.saved().connections, ["DEV"]);
 });
+
+test("a delayed echo after observing a newer window never revives our choice", async (t) => {
+  const raw = editor(),
+    first = new Kept(raw),
+    second = new Kept(raw);
+  t.after(() => {
+    first.dispose();
+    second.dispose();
+  });
+  await first.update("active", "DEV");
+  await first.update("connections", ["DEV"]);
+  raw.mark();
+  await first.update("active", "QAS");
+  await first.update("connections", ["DEV", "QAS"]);
+  await second.update("active", "DEV");
+  await second.update("connections", ["DEV", "NEW"]);
+  second.dispose();
+  a.equal(first.get("active"), "DEV");
+  a.deepEqual(first.get("connections"), ["DEV", "NEW"]);
+  raw.late();
+  await first.update("handoff-test", true);
+  await nap(150);
+  a.equal(raw.saved().active, "DEV");
+  a.deepEqual(raw.saved().connections, ["DEV", "NEW"]);
+});

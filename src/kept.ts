@@ -55,10 +55,25 @@ export class Kept implements Store {
   private state(key: string) {
     return stateOf(this.raw.get<string>(MARK + key), this.raw.get(key));
   }
-  /** The value written here, if the editor holds an older one again. */
+  /** Keep the latest marked value observed, including another window’s choice. */
   private lost(key: string) {
     const own = this.own.get(key);
-    return own?.old.has(this.state(key)) ? own : undefined;
+    if (!own) return;
+    const current = this.state(key);
+    if (own.old.has(current)) return own;
+    if (current === stateOf(own.mark, own.value)) return;
+    // A newer choice was observed. A later echo must never restore ours.
+    const mark = this.raw.get<string>(MARK + key);
+    if (!mark || mark === own.mark) {
+      clearTimeout(own.timer);
+      this.own.delete(key);
+      return;
+    }
+    own.old.add(stateOf(own.mark, own.value));
+    own.mark = mark;
+    own.value = structuredClone(this.raw.get(key));
+    own.until = Date.now() + this.hold;
+    own.left = MAX_REPAIRS;
   }
   get<T>(key: string): T | undefined;
   get<T>(key: string, fallback: T): T;
@@ -145,7 +160,7 @@ export class Kept implements Store {
         own.until = Date.now() + this.hold;
         void this.restore(key, own).catch(() => {});
       } else if (Date.now() >= own.until) return void this.own.delete(key);
-      this.watch(key, own);
+      if (this.own.get(key) === own) this.watch(key, own);
     }, LOOK_MS).unref();
   }
 }
