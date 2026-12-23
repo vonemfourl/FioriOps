@@ -1848,8 +1848,9 @@ test("live: Deploy… asks for the request again while the old one is still open
   );
   await ed.run("fdm.full", { label: "", root });
   ed.asked.length = sap.params.length = 0;
-  // Taken out of the request in SE09: SAP reports no lock, and the request
-  // is still in the list. Nothing changed locally, so only Full writes.
+  // Taken out in SE09, and the request is still in the list. Nothing changed
+  // locally, so only Full writes.
+  sap.takeOut();
   ed.answers.push(
     0,
     "DEV 100",
