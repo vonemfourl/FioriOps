@@ -1,33 +1,22 @@
-# Demo clips
+# FioriOps video guide
 
-Silent clips of FioriOps in the editor, one feature each. All names, addresses and requests in them are made up (`sap.example.com`, `ZTRAVEL`, `DEVK9…`). They show version 0.3.x and are out of date: since 2026-12-23 they are neither in the README nor in the extension. The files stay because the published listing of 0.3.6 loads the `.gif` files from here; the `.mp4` files are the same clips in better quality.
+Follow a purchase orders project through FioriOps 1.0.0 in desktop VS Code. The training connection uses the repository's [loopback SAP mock](../../test/fake-sap.cjs). All systems, requests and users in the examples are fictitious. These recordings illustrate the UI. They do not establish compatibility with a particular SAP release.
 
-| Clip                              | Shows                                                         |
-| --------------------------------- | ------------------------------------------------------------- |
-| `add-sap-connection`              | The eight boxes, and a wrong address caught while typing      |
-| `preview-before-you-deploy`       | The list of files that would be uploaded                      |
-| `deploy-and-verify`               | The confirmation, the upload and the readback                 |
-| `only-what-changed`               | One edited file, and only that file and the preload to upload |
-| `compare-with-sap`                | The local file next to the copy on SAP                        |
-| `deploy-into-a-transport-request` | A new request, and a deployment that uses it                  |
+## Six silent walkthroughs
 
-## Recording tooling (Simulation, code-server on Linux)
+| Video | Watch for |
+| --- | --- |
+| [Add and test a connection](add-sap-connection.mp4) | Enter the HTTPS origin, client and SAP identity. Use your corporate root certificate if needed. |
+| [Preview a deployment](preview-before-you-deploy.mp4) | Choose source or build output. Check the BSP, package, file list and Readiness. |
+| [Deploy and verify](deploy-and-verify.mp4) | Check the destination and request before confirming. Readback verifies the uploaded files. |
+| [Deploy only what changed](only-what-changed.mp4) | One source change also updates the generated preload. |
+| [Compare with SAP](compare-with-sap.mp4) | Read SAP on the left and the local version on the right. |
+| [Deploy with a transport](deploy-into-a-transport-request.mp4) | Confirm creation separately and check the lock. Verify the objects in SE09 or SE10 before release. |
 
-The clips are made with the product-demo-agent-toolkit (`@chapterdev/product-demo-agent-toolkit`). `films/*.film.json` hold the steps of each clip, `films/look.json` the look (no sound, no music), `settings.json` the editor settings.
+For hands-on practice without credentials, run **FioriOps: Try the Interactive Demo**. It uses the built-in Simulation. For setup, keyboard commands, troubleshooting and recovery, see the [user guide](../USER-GUIDE.md).
 
-```sh
-npm ci --ignore-scripts
-npx -y @chapterdev/product-demo-agent-toolkit setup   # once: installs the command
-product-demo-agent-toolkit init                       # once: browser and ffmpeg
-CODE_SERVER=/path/to/code-server bash docs/demo/record.sh
-```
+## Recording notes
 
-`record.sh` packages the extension, starts code-server with a fresh copy of the sample project for every run, rehearses and shoots each film, cuts the whole take and then each feature clip as `.mp4`, and converts the feature clips to `.gif`. One film takes several minutes, and so does every cut. To record one film only, name it: `bash docs/demo/record.sh 02-deploy-only-what-changed`.
+The 1.0.0 recordings use the packaged extension from revision `e5e6525`, VS Code 1.151.1, a disposable profile, the freestyle test project and a local HTTPS fixture. They are edited sequences of actual editor captures with instructional captions. They omit idle time. The product-demo-agent-toolkit 0.4.0 timeline API prepares the desktop frames. Sharp renders the step captions and FFmpeg encodes H.264 without sound. The Marketplace README references the GIFs over HTTPS so the videos do not increase the extension download.
 
-Notes for whoever changes a film:
-
-- The editor keeps the extension's Simulation data in the browser, so every recording starts without history. The second film therefore deploys once at its start; those steps carry `"cut": true` and are not in the clip.
-- `REUSE="<film>=<video id>"` cuts the feature clips again from a take that exists, without shooting.
-- `__WS__` in a film stands for the folder of the sample project; `record.sh` fills it in.
-- After a change to a view or a message, rehearse first (`product-demo-agent-toolkit rehearse <id>`) and look at the stills.
-- Only Simulation can be recorded this way.
+The older `record.sh`, `films/` and `settings.json` target the 0.3.x code-server Simulation interface. Running them against the current listing could replace the new recordings. Use a disposable checkout for historical reproductions.

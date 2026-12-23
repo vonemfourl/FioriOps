@@ -40,6 +40,34 @@ FioriOps compares your project with the version on SAP, shows you exactly what w
 - **Simulation.** Try the complete workflow on your machine, without an SAP system.
 - **System diagnostics.** Create a read-only report of the services your SAP system offers.
 
+## See it in action
+
+These silent walkthroughs show FioriOps 1.0.0 in desktop VS Code connected to a local SAP mock. [Watch the MP4 clips and read the guide](https://github.com/vonemfourl/FioriOps/tree/main/docs/demo).
+
+### Add and test an SAP connection
+
+![Add and test an SAP connection](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/add-sap-connection.gif)
+
+### Choose the source, target and package in Preview
+
+![Choose the source, target and package in Preview](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/preview-before-you-deploy.gif)
+
+### Confirm a deployment and verify the files
+
+![Confirm a deployment and verify the files](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/deploy-and-verify.gif)
+
+### Deploy an edit and its regenerated preload
+
+![Deploy an edit and its regenerated preload](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/only-what-changed.gif)
+
+### Compare the SAP and local versions side by side
+
+![Compare the SAP and local versions side by side](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/compare-with-sap.gif)
+
+### Create a request and check the BSP lock
+
+![Create a request and check the BSP lock](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/deploy-into-a-transport-request.gif)
+
 ## Requirements
 
 **On your computer**
