@@ -63,6 +63,7 @@ Each spec is `specs/NNN-name/spec.md`. The number is the priority: lower is buil
 | 050 | [The verified publisher badge is the owner's to apply for](050-verified-publisher/spec.md)    | Roadmap (PUBLISH-1)             | v1.0.0                                                 | B     | -                                                                            |
 | 051 | [Replace only the generated preload](051-replace-only-the-preload/spec.md)                    | Fix list 2026-12-22 (F06)       | v0.5.0                                                 | B     | 029, 037                                                                     |
 | 052 | [Keep retries and writes on the reviewed destination](052-transport-continuity/spec.md) | Review N01–N03 | Unreleased | B | 025, 049 |
+| 053 | [Actionable readiness](053-actionable-readiness/spec.md) | Preview feedback | Unreleased | B | 041, 043, 052 |
 
 ## Groups
 

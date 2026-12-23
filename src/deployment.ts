@@ -8,7 +8,13 @@ import {
   whyNot,
 } from "./artifact";
 import { prepareSelected } from "./selection";
-import { type CaptureIn, SnapshotStore, capture, captures } from "./snapshots";
+import {
+  type CaptureIn,
+  SnapshotStore,
+  capture,
+  captures,
+  snapshotBytes,
+} from "./snapshots";
 import {
   type Verified,
   configDigest,
@@ -28,6 +34,7 @@ import {
   readinessDetail,
   readinessLog,
   readinessRow,
+  updateRecovery,
 } from "./preflight";
 import { mergeable, remember as keepCommon } from "./common";
 import type { ContentStore, Scope } from "./content";
@@ -383,7 +390,12 @@ export type Ctx = {
   /** Files the last pulls wrote, by path, with the hash of their raw bytes. */
   pulled?: Map<string, string>;
   /** The rows of the preview on screen, for a local edit undone. */
-  planned?: { root: string; rows: Row[]; local?: Local };
+  planned?: {
+    root: string;
+    rows: Row[];
+    local?: Local;
+    refreshRecovery?: () => void;
+  };
 };
 /**
  * One run: a transport request created during it, if any, and SAP's
@@ -1383,6 +1395,8 @@ export async function run(c: Ctx, op: DeployOp, arg?: Row) {
     return;
   }
   if (!p.upload.length) return upToDateRun(y);
+  const stop = firstBlocking(y.checks);
+  if (stop) throw new Shown(stop.explanation + ". " + stop.nextAction);
   return upload(y);
 }
 /**
@@ -2336,6 +2350,45 @@ const scopeOf = (x: { canon: string; target: Target }): Scope => ({
   client: x.target.client,
   bsp: x.target.bsp,
 });
+/** Match an actual write to this project and saved SAP identity. */
+export function writeEvidence(
+  entries: Entry[],
+  canon: string,
+  profile: string,
+  t: Target,
+) {
+  let differentTarget = false;
+  for (const h of entries) {
+    if (
+      h.canon !== canon ||
+      !h.profile ||
+      h.unsent ||
+      !(h.writeRefused || (h.result === "Verified" && h.completed.length))
+    )
+      continue;
+    if (
+      h.profile !== profile ||
+      h.target.system !== t.system ||
+      h.target.client !== t.client ||
+      h.target.user !== t.user ||
+      h.target.pkg !== t.pkg ||
+      h.target.bsp !== t.bsp
+    ) {
+      differentTarget = true;
+      continue;
+    }
+    const date = new Date(h.end ?? h.start);
+    if (!Number.isFinite(date.getTime())) continue;
+    return {
+      previousWrite: {
+        at: date.toISOString().slice(0, 16).replace("T", " ") + " UTC",
+        refused: Boolean(h.writeRefused),
+      },
+    };
+  }
+  return { differentTarget };
+}
+
 /** The checks of src/preflight.ts, from what this run has read. */
 function readiness(
   x: Pick<
@@ -2369,7 +2422,15 @@ function readiness(
       over: overwritten(p, x.approved, x.base?.yours, x.pin?.entry.files)
         .length,
       pkg: x.pkg,
+      ...(live && !x.fresh
+        ? writeEvidence(history(x.c), x.canon, live.p.id, x.target)
+        : {}),
       localPkg: check?.local,
+      otherOwner: Boolean(
+        live &&
+        check?.locked?.owner &&
+        check.locked.owner.toUpperCase() !== live.p.user.toUpperCase(),
+      ),
       lockedIn: check?.locked?.number,
       listed: check?.requests.map((r) => r.number),
       made: x.tx.made || undefined,
@@ -2401,10 +2462,37 @@ function readiness(
   );
 }
 /** The Readiness row: below what to do next, above the files. */
-function addReadiness(rows: Row[], checks: Check[], root: string, id: string) {
+function previewChecks(
+  x: ShowIn,
+  rows: Row[],
+  id: string,
+  check?: TransportCheck,
+) {
+  const { c, canon, root, p, remoteIndex, repo } = x;
+  const sizes = repo.layout().sizes;
+  const names = p.upload.filter((n) => Object.hasOwn(remoteIndex, n));
+  const need = snapshotBytes(names.map((n) => sizes[n] ?? 0));
+  const base = readiness(x, "preview", check);
+  const current = () => {
+    const policy = policyFor(c, canon);
+    return updateRecovery(base, {
+      off: captures(policy, c.remote),
+      copies: names.length,
+      creates: p.upload.length - names.length,
+      tooLarge: need > policy.quotaMiB * 1024 * 1024,
+    });
+  };
+  const checks = current();
+  const render = (cs: Check[]) => stamp([readinessRow(cs, root, p)], id)[0];
+  const row = render(checks);
   const files = rows.findIndex((r) => r.children);
-  const row = stamp([readinessRow(checks, root)], id);
-  rows.splice(files < 0 ? rows.length : files, 0, ...row);
+  rows.splice(files < 0 ? rows.length : files, 0, row);
+  return {
+    checks,
+    refreshRecovery: () => {
+      Object.assign(row, render(current()));
+    },
+  };
 }
 /** What the rows of this plan offer beside comparing and pulling. */
 async function offers(x: ShowIn, scope: Scope) {
@@ -2514,8 +2602,12 @@ async function showPlan(x: ShowIn) {
     ...offered,
     selected: bundle.selected,
   });
-  const checks = readiness(x, "preview");
-  addReadiness(rows, checks, root, id);
+  const { checks, refreshRecovery } = previewChecks(
+    x,
+    rows,
+    id,
+    await x.tx.seen.check,
+  );
   ui.changes(withOpen(x.c, root, x.canon, rows));
   showHeading(x.c);
   const summary = planSummary({
@@ -2545,7 +2637,7 @@ async function showPlan(x: ShowIn) {
     pending: p.upload.length,
     ...openCounts(p),
   });
-  x.c.planned = { root, rows };
+  x.c.planned = { root, rows, refreshRecovery };
   ui.focus();
   const upToDate = p.remoteChanged.length
     ? "Nothing to upload to " +
@@ -3348,7 +3440,9 @@ async function deployed(x: DoneIn, where: string, verified: Base, j: Entry) {
     ...links,
   );
   // Files kept on SAP are the rule, not a warning.
-  const open = warned(x.checks).filter((c) => c.id !== "retained");
+  const open = warned(x.checks).filter(
+    (c) => c.id !== "retained" && c.id !== "permissions",
+  );
   if (x.repeat && open.length)
     ui.notify(
       "warn",

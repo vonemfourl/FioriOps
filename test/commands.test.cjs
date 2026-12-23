@@ -1487,7 +1487,8 @@ test("status: after a reload an incomplete deployment stays and nothing is green
     const { ed, root, st } = await setup();
     await verified(ed, root);
     const { again } = await reload(root, st, ed);
-    a.equal(app(again).description, "not compared with SAP yet" + AT);
+    a.equal(app(again).icon, "package");
+    a.equal(app(again).description, "click to preview" + AT);
   });
 });
 

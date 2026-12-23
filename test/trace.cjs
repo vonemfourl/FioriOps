@@ -9,6 +9,10 @@ const a = require("node:assert/strict"),
 function trace(ed, root, seen = [], profile = { url: "\0" }) {
   const clean = (s) =>
     String(s ?? "")
+      .replace(
+        /(Previously verified|Last write refused \(403\)) · \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/g,
+        "$1 · <time>",
+      )
       .split(root)
       .join("<root>")
       .split(path.dirname(root))

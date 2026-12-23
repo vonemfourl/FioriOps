@@ -16,6 +16,8 @@ export class Shown extends Error {
 
 /** The saved destination changed before dispatch. No request went out. */
 export class ConnectionChanged extends Shown {}
+/** Only a file-store mutation that SAP explicitly refused. */
+export class WriteRefused extends Shown {}
 
 /** One segment of a relative path that names nothing outside its folder. */
 export const safeSegment = (s: string) =>

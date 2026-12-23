@@ -285,7 +285,7 @@ export async function capture(
   const files: Kept[] = [],
     bodies: Buffer[] = [];
   const quota = policy.quotaMiB * MIB;
-  let need = 4096;
+  let need = snapshotBytes([]);
   const tooBig = (free: number) =>
     "The recovery snapshot does not fit the quota (" +
     Math.ceil(need / MIB) +
@@ -306,7 +306,7 @@ export async function capture(
         "). Nothing was uploaded. Preview again.",
     );
     // Magic, IV and tag of each stored file.
-    need += b.length + 32;
+    need += b.length + FILE_OVERHEAD;
     files.push({
       path: n,
       blob: bodies.length,
@@ -431,3 +431,9 @@ export function reportText(r: ReturnType<typeof redact>) {
 }
 export const short = (d: string | null) =>
   d === null ? "not on SAP" : /^[0-9a-f]{64}$/.test(d) ? d.slice(0, 12) : d;
+
+// Reserve metadata space and the magic, IV and tag per stored file.
+const FILE_OVERHEAD = 32;
+export function snapshotBytes(sizes: number[]) {
+  return sizes.reduce((total, size) => total + size + FILE_OVERHEAD, 4096);
+}

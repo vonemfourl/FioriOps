@@ -9,7 +9,7 @@ import { Cancelled, check, Shown, ensure, digest, isText, safe } from "./build";
 import type { IsCancelled } from "./build";
 import type { Reply } from "./session";
 import { tokens } from "./xml";
-import { FORMAT, UNSAFE_NAME, plain } from "./names";
+import { FORMAT, UNSAFE_NAME, plain, WriteRefused } from "./names";
 
 export const FILESTORE = "/sap/bc/adt/filestore/ui5-bsp/objects/";
 export const FILESTORE_TERM = "filestore-ui5-bsp";
@@ -394,6 +394,8 @@ export function adtMessage(r: Reply) {
   return ("HTTP " + r.status + " " + plain(text, 200)).trim();
 }
 function ok(r: Reply) {
+  if (r.status === 403 && !/^required$/i.test(r.headers["x-csrf-token"] ?? ""))
+    throw new WriteRefused(adtMessage(r));
   if (r.status < 200 || r.status > 299) throw new Shown(adtMessage(r));
   return r;
 }

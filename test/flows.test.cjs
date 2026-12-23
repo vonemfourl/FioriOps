@@ -1403,11 +1403,16 @@ test("Readiness stays in view after a local change, every check marked for a rec
   await ed.run("fdm.preview", { label: "", root });
   const ready = () => ed.rows().filter((r) => r.label === "Readiness");
   const before = JSON.stringify(ready());
+  const labels = ready()[0].children.map((c) => c.label);
+  a.ok(labels.includes("Write access") && labels.includes("Application index"));
   a.doesNotMatch(before, /Recheck required/);
   const marked = () => {
     a.equal(ready().length, 1);
     a.match(ready()[0].description, /^Recheck required/);
-    a.equal(ready()[0].children.length, 7);
+    a.deepEqual(
+      ready()[0].children.map((c) => c.label),
+      labels,
+    );
     for (const c of ready()[0].children)
       a.match(c.description, /^Recheck required · was: (?!Recheck)/);
   };

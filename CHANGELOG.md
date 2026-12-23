@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Readiness shows SAP locks and previous write results.** Click Recovery to configure snapshots before overwriting files. Checks that do not apply stay out of the sidebar.
+- **Applications shows a package icon and “click to preview” after reload.** A pencil marks local edits. Missing connections and unreadable files show a warning.
+
 - **Continue Deployment stays in the original transport.** If SAP now locks the application elsewhere or no longer offers the original request, the retry stops and explains what to check in SE09 or SE10.
 - **A delayed editor update cannot revive a choice already superseded by another window's observed, marked selection.**
 

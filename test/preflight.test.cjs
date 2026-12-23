@@ -32,7 +32,7 @@ const ev = (o = {}, phase = "preview") => {
 };
 const statuses = (cs) => Object.values(cs).map((c) => c.status);
 
-test("a healthy live preview: seven checks in their order, none blocking", () => {
+test("a healthy live preview: eight checks in their order, none blocking", () => {
   const cs = ev();
   a.deepEqual(Object.keys(cs), [
     "connection",
@@ -41,6 +41,7 @@ test("a healthy live preview: seven checks in their order, none blocking", () =>
     "concurrency",
     "permissions",
     "retained",
+    "index",
     "recovery",
   ]);
   a.deepEqual(statuses(cs), [
@@ -48,18 +49,27 @@ test("a healthy live preview: seven checks in their order, none blocking", () =>
     "Not applicable",
     "Pass",
     "Pass",
-    "Unknown",
+    "Info",
     "Pass",
+    "Info",
     "Not applicable",
   ]);
   a.ok(Object.values(cs).every((c) => !c.blocking));
   a.ok(Object.values(cs).every((c) => c.observedAt === now.toISOString()));
 });
-test("request: unknown in a preview, required when it writes, and proven only by SAP", () => {
+test("request: unknown only without evidence in a preview, required when it writes, and proven only by SAP", () => {
   const pkg = "ZDEMO",
     request = "D01K9" + "00123";
   const p = ev({ pkg }).request;
   a.deepEqual([p.status, p.required, p.blocking], ["Unknown", false, false]);
+  const held = ev({ pkg, lockedIn: request }).request;
+  a.equal(held.status, "Pass");
+  a.match(held.explanation, new RegExp(request));
+  a.equal(
+    ev({ pkg, lockedIn: request, otherOwner: true }).request.status,
+    "Warning",
+  );
+  a.match(ev({ pkg, listed: [] }).request.explanation, /No lock reported/);
   const x = ev({ pkg }, "execute").request;
   a.deepEqual([x.status, x.required, x.blocking], ["Unknown", true, true]);
   const on = (o) => ev({ pkg, request, ...o }, "execute").request;
@@ -113,7 +123,7 @@ test("write permission is never a Pass", () => {
   for (const phase of ["preview", "execute"])
     for (const o of [{}, { fresh: true }, { base: false }]) {
       const p = ev(o, phase).permissions;
-      a.deepEqual([p.status, p.blocking], ["Unknown", false]);
+      a.deepEqual([p.status, p.blocking], ["Info", false]);
     }
   a.equal(ev({ live: false }).permissions.status, "Not applicable");
   a.deepEqual(
@@ -126,21 +136,21 @@ test("write permission is never a Pass", () => {
 });
 test("retained files and the state of the index are named", () => {
   const one = ev({ plan: { ...plan, deleted: ["old.js"] } }).retained;
-  a.equal(one.status, "Warning");
+  a.equal(one.status, "Info");
   a.match(
     one.explanation,
-    /^1 file on SAP is not in your project and is kept: old\.js · /,
+    /^1 file on SAP is not in your project and is kept: old\.js$/,
   );
   const seven = ["g", "f", "e", "d", "c", "b", "a"];
   a.match(
     ev({ plan: { ...plan, deleted: seven } }).retained.explanation,
-    /: a, b, c, d, e and 2 more · /,
+    /: a, b, c, d, e and 2 more$/,
   );
-  const off = ev({ index: "off" }).retained;
+  const off = ev({ index: "off" }).index;
   a.equal(off.status, "Warning");
-  a.match(off.explanation, /switched off in fdm\.config\.json/);
-  a.match(ev().retained.explanation, /asked to refresh after verification/);
-  a.match(ev({ index: "simulation" }).retained.explanation, /Simulation/);
+  a.match(off.explanation, /disabled in fdm\.config\.json/);
+  a.match(ev().index.explanation, /requested after verification/);
+  a.match(ev({ index: "simulation" }).index.explanation, /Simulation/);
 });
 test("recovery: off, off on a remote host, promised, proven, or stopping", () => {
   const is = (r, phase) => {
@@ -148,10 +158,7 @@ test("recovery: off, off on a remote host, promised, proven, or stopping", () =>
     return [c.status, c.blocking, c.explanation];
   };
   for (const phase of ["preview", "execute"]) {
-    a.deepEqual(is({ off: "policy" }, phase).slice(0, 2), [
-      "Not applicable",
-      false,
-    ]);
+    a.deepEqual(is({ off: "policy" }, phase).slice(0, 2), ["Info", false]);
     a.deepEqual(is({ off: "remote" }, phase), [
       "Warning",
       false,
@@ -161,9 +168,9 @@ test("recovery: off, off on a remote host, promised, proven, or stopping", () =>
   const text =
     "2 files copied before they are overwritten · 1 new file has no earlier version";
   a.deepEqual(is({}, "preview"), [
-    "Unknown",
+    "Info",
     false,
-    text + " · done when you deploy",
+    "Enabled · 2 files to back up",
   ]);
   a.deepEqual(is({ usable: true }, "execute"), ["Pass", false, text]);
   a.deepEqual(is({ usable: false }, "execute"), [
@@ -178,26 +185,97 @@ test("a new BSP: the creation is named", () => {
     /will be created in \$TMP/,
   );
 });
-test("the row counts in words, the log and the confirmation name the checks", () => {
-  const cs = evaluate({ ...healthy, index: "off" }, "execute", now);
-  const r = readinessRow(cs, "/w");
-  a.equal(r.description, "3 passed · 1 warning · 1 unknown");
-  a.deepEqual([r.expanded, r.icon], [false, "warning"]);
-  r.children.forEach((x, i) => {
-    a.ok(x.description.startsWith(cs[i].status + " · "));
-    a.equal(x.context, undefined);
-  });
-  a.equal(readinessRow(evaluate(healthy, "preview", now), "/w").icon, "info");
-  a.equal(readinessLog(cs).split("\n").length, 8);
+test("sidebar actions, summary and confirmation separate settings from blockers", () => {
+  const list = (o) => evaluate({ ...healthy, ...o }, "preview", now);
+  const row = (o) =>
+    readinessRow(list(o), "/w", { upload: ["a", "b"], bytes: 2048 });
+  const r = row({ index: "off" });
+  a.deepEqual(
+    [r.description, r.icon, r.expanded],
+    ["Review required · 2 files · 2.0 KB", "warning", false],
+  );
+  a.ok(
+    !r.children.some(
+      (x) =>
+        x.label === "Request and lock" ||
+        x.label === "Recovery" ||
+        x.description.includes("Not applicable"),
+    ),
+  );
+  a.equal(row({}).description, "Ready to deploy · 2 files · 2.0 KB");
+  a.equal(
+    row({ plan: { ...plan, conflicts: ["a"] } }).description,
+    "Deployment blocked",
+  );
+  a.equal(
+    readinessRow(list({}), "/w", { upload: [], bytes: 0 }).description,
+    "Nothing to upload",
+  );
+  const recovery = { copies: 1, creates: 1, off: "policy" };
+  const action = row({ recovery }).children.find((c) => c.label === "Recovery");
+  a.equal(action.command, "fdm.snapshots");
+  a.match(action.description, /Disabled/);
+  a.equal(
+    row({ recovery: { copies: 0, creates: 2 } }).children.some(
+      (c) => c.label === "Recovery",
+    ),
+    false,
+  );
+  a.equal(
+    row({ recovery: { copies: 1, creates: 0, tooLarge: true } }).description,
+    "Deployment blocked",
+  );
+  const cs = list({ index: "off" });
+  a.equal(readinessLog(cs).split("\n").length, 9);
   a.doesNotMatch(readinessLog(cs), /2026-01-02/);
   a.match(
     readinessDetail(cs),
-    /^\n\nReadiness:\n• Write permission: Unknown · .*\n• Retained files and index: Warning · .*$/,
+    /^\n\nReadiness:\n• Application index: Warning · .*$/,
   );
-  a.equal(
-    readinessDetail(evaluate({ ...healthy, live: false }, "execute", now)),
-    "",
-  );
+  a.equal(readinessDetail(list({ live: false, index: "simulation" })), "");
+});
+test("write evidence is scoped to real verified files, with later refusals taking precedence", () => {
+  const { writeEvidence } = require("../out/deployment");
+  const t = {
+    system: "https://example.test",
+    user: "DEV",
+    client: "200",
+    pkg: "ZTEST",
+    bsp: "ZAPP",
+  };
+  const h = {
+    target: t,
+    canon: "/p",
+    profile: "dev",
+    start: now.toISOString(),
+    completed: ["a"],
+    result: "Verified",
+  };
+  const from = (...runs) => ev(writeEvidence(runs, "/p", "dev", t)).permissions;
+  a.match(from(h).explanation, /Previously verified · 2026-01-02 03:04 UTC/);
+  a.equal(from(h).status, "Info");
+  for (const prop of Object.keys(t))
+    a.match(
+      from({ ...h, target: { ...t, [prop]: "other" } }).explanation,
+      /Revalidation required/,
+    );
+  for (const patch of [
+    { profile: "other" },
+    { canon: "/other" },
+    { completed: [] },
+    { unsent: true },
+    { result: "Interrupted" },
+  ])
+    a.doesNotMatch(from({ ...h, ...patch }).explanation, /Previously verified/);
+  const refused = {
+    ...h,
+    completed: [],
+    result: "Interrupted",
+    writeRefused: true,
+  };
+  a.equal(from(refused, h).status, "Warning");
+  a.equal(from(refused, h).blocking, false);
+  a.equal(from(h, refused).status, "Info");
 });
 test("every blocking result of this file says what to do next", () => {
   const stops = seen.filter((c) => c.blocking);

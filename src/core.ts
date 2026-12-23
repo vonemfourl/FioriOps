@@ -15,7 +15,7 @@ import {
 import type { IsCancelled } from "./build";
 import { PACKAGE_RE } from "./cts";
 import { MAX_NODES, MAX_TOTAL_BYTES } from "./filestore";
-import { ConnectionChanged, printable } from "./names";
+import { ConnectionChanged, printable, WriteRefused } from "./names";
 import { MAX_BYTES } from "./session";
 import { classifyAll } from "./sync";
 export type Index = Record<string, string>;
@@ -348,6 +348,7 @@ export type FileRecord = {
   observed?: string;
 };
 export type Journal = {
+  writeRefused?: true;
   completed: string[];
   failed: string[];
   uncertain: string[];
@@ -476,6 +477,7 @@ export async function deploy(
       j.completed.push(n);
       j.uncertain = [];
     } catch (cause) {
+      if (cause instanceof WriteRefused) j.writeRefused = true;
       const actual = await repo.digest(n).catch(() => "unknown");
       observed(n, actual ?? "missing");
       if (actual === p.next.index[n]) {

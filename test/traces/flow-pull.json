@@ -18,9 +18,10 @@
     "  Not applicable  Request and lock · Local package, no transport request",
     "  Pass            Build and identity · Application demo.freestyle",
     "  Fail            Concurrency · 1 file changed on SAP",
-    "  Unknown         Write permission · Not tested. SAP decides at the first write.",
-    "  Pass            Retained files and index · No other file on SAP · the application index is asked to refresh after verification",
-    "  Not applicable  Recovery · Recovery snapshots are off",
+    "  Info            Write access · Previously verified · <time>",
+    "  Pass            Retained files · No other file on SAP",
+    "  Info            Application index · Refresh requested after verification",
+    "  Not applicable  Recovery · No existing files to back up",
     "",
     "Pull from ZAPP on DEV 100 · 1 file will be overwritten:",
     "<root>/webapp/Component.js",
@@ -41,10 +42,6 @@
           "description": "Recheck required · was: Pass · Package and every file of the BSP were read"
         },
         {
-          "label": "Request and lock",
-          "description": "Recheck required · was: Not applicable · Local package, no transport request"
-        },
-        {
           "label": "Build and identity",
           "description": "Recheck required · was: Pass · Application demo.freestyle"
         },
@@ -53,16 +50,16 @@
           "description": "Recheck required · was: Fail · 1 file changed on SAP · Review the conflicts, pull them, or choose Full"
         },
         {
-          "label": "Write permission",
-          "description": "Recheck required · was: Unknown · Not tested. SAP decides at the first write."
+          "label": "Write access",
+          "description": "Recheck required · was: Previously verified · <time>"
         },
         {
-          "label": "Retained files and index",
-          "description": "Recheck required · was: Pass · No other file on SAP · the application index is asked to refresh after verification"
+          "label": "Retained files",
+          "description": "Recheck required · was: Pass · No other file on SAP"
         },
         {
-          "label": "Recovery",
-          "description": "Recheck required · was: Not applicable · Recovery snapshots are off"
+          "label": "Application index",
+          "description": "Recheck required · was: Refresh requested after verification"
         }
       ]
     },

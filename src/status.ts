@@ -206,7 +206,7 @@ const WHY = {
   dist: "local files changed · preview to build and compare",
   unreadable: "local files unreadable · preview to see why",
   unknown: "local files changed · preview to compare with SAP",
-  unchecked: "not compared with SAP yet",
+  unchecked: "click to preview",
   connection: "connection removed · preview to choose another",
 };
 function words(s: Exclude<Status, { kind: "none" }>): [string, string] {
@@ -217,7 +217,14 @@ function words(s: Exclude<Status, { kind: "none" }>): [string, string] {
         s.entry.result === "Cancelled" ? "circle-slash" : "warning",
       ];
     case "compare":
-      return [WHY[s.why], "question"];
+      return [
+        WHY[s.why],
+        s.why === "unchecked"
+          ? "package"
+          : s.why === "connection" || s.why === "unreadable"
+            ? "warning"
+            : "edit",
+      ];
     case "conflicts":
       return [plural(s.n, "conflict") + " to review", "warning"];
     case "local":

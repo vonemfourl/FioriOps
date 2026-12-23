@@ -1,17 +1,19 @@
-// What a deployment knows about its target before it writes: seven checks
+// What a deployment knows about its target before it writes: checks
 // with their status, where the answer comes from and whether it stops the
 // run. Pure: it judges what the run already read and never asks SAP.
 import type { Plan, Row } from "./flow";
-import { plural } from "./flow";
+import { kb, plural } from "./flow";
 import { printable } from "./names";
 
-export type Status = "Pass" | "Fail" | "Warning" | "Unknown" | "Not applicable";
+export type Status =
+  "Info" | "Pass" | "Fail" | "Warning" | "Unknown" | "Not applicable";
 export type CheckId =
   | "connection"
   | "request"
   | "build"
   | "concurrency"
   | "permissions"
+  | "index"
   | "retained"
   | "recovery";
 export type Check = {
@@ -38,6 +40,9 @@ export type Evidence = {
   localPkg?: boolean;
   /** The request that already holds the BSP, and the chosen one. */
   lockedIn?: string;
+  otherOwner?: boolean;
+  previousWrite?: { at: string; refused: boolean };
+  differentTarget?: boolean;
   request?: string;
   /** Requests SAP offered for the package. */
   listed?: string[];
@@ -62,6 +67,7 @@ export type Evidence = {
     off?: "policy" | "remote";
     /** The store can be written; known once the run executes. */
     usable?: boolean;
+    tooLarge?: boolean;
     copies: number;
     creates: number;
   };
@@ -89,8 +95,19 @@ function request(e: Evidence, phase: Phase): Verdict {
     return is("Not applicable", "Local package, no transport request");
   if (!e.live) return is("Not applicable", SIMULATED);
   const choose = "Choose a transport request in the deployment";
-  if (phase === "preview")
-    return is("Unknown", "Chosen when you deploy to " + e.pkg);
+  if (phase === "preview") {
+    if (e.lockedIn)
+      return e.otherOwner
+        ? is(
+            "Warning",
+            e.lockedIn + " · another owner",
+            "Check your task in SE09 or SE10",
+          )
+        : is("Pass", e.lockedIn + " · SAP reports a lock");
+    return e.listed
+      ? is("Info", "No lock reported · select or confirm at deploy")
+      : is("Unknown", "SAP transport check unavailable", "Preview again");
+  }
   if (!e.request) return is("Unknown", "No transport request chosen", choose);
   if (e.lockedIn === e.request)
     return is("Pass", "The BSP is already recorded in " + e.request);
@@ -152,11 +169,35 @@ function concurrency(e: Evidence): Verdict {
       )
     : is("Pass", "Nothing to upload was changed on SAP since your deployment");
 }
-const INDEX = {
-  off: "Application index refresh switched off in fdm.config.json",
-  requested: "the application index is asked to refresh after verification",
-  simulation: "Simulation has no application index",
-};
+function permission(e: Evidence): Verdict {
+  if (!e.live) return is("Not applicable", SIMULATED);
+  if (e.denied)
+    return is(
+      "Fail",
+      "SAP refused write access",
+      "Ask your SAP administrator for write access to the package",
+    );
+  const last = e.previousWrite;
+  if (last?.refused)
+    return is(
+      "Warning",
+      "Last write refused (403) · " + last.at,
+      "Check authorization with your SAP administrator",
+    );
+  if (last) return is("Info", "Previously verified · " + last.at);
+  return is(
+    "Info",
+    e.differentTarget
+      ? "Revalidation required for this target"
+      : "Not yet tested · checked at first write",
+  );
+}
+function indexStatus(index: Evidence["index"]): Verdict {
+  if (index === "simulation") return is("Not applicable", SIMULATED);
+  return index === "off"
+    ? is("Warning", "Refresh disabled in fdm.config.json")
+    : is("Info", "Refresh requested after verification");
+}
 function retained(e: Evidence): Verdict {
   const names = [...e.plan.deleted].sort();
   const n = names.length;
@@ -172,17 +213,20 @@ function retained(e: Evidence): Verdict {
         .join(", ") +
       (n > 5 ? " and " + (n - 5) + " more" : "")
     : "No other file on SAP";
-  return is(
-    n || e.index === "off" ? "Warning" : "Pass",
-    kept + " · " + INDEX[e.index],
-  );
+  return is(n ? "Info" : "Pass", kept);
 }
-function recovery(e: Evidence, phase: Phase): Verdict {
-  const r = e.recovery;
-  if (!r || r.off === "policy")
-    return is("Not applicable", "Recovery snapshots are off");
+function recovery(r: Evidence["recovery"], phase: Phase): Verdict {
+  if (!r || !r.copies)
+    return is("Not applicable", "No existing files to back up");
+  if (r.off === "policy") return is("Info", "Disabled · enable snapshots");
   if (r.off)
     return is("Warning", "Recovery snapshots are off in this remote window");
+  if (r.tooLarge)
+    return is(
+      "Fail",
+      "Insufficient snapshot quota",
+      "Run Configure Recovery Snapshots",
+    );
   const text =
     plural(r.copies, "file") +
     " copied before " +
@@ -195,7 +239,7 @@ function recovery(e: Evidence, phase: Phase): Verdict {
         " no earlier version"
       : "");
   if (phase === "preview")
-    return is("Unknown", text + " · done when you deploy");
+    return is("Info", "Enabled · " + plural(r.copies, "file") + " to back up");
   return r.usable
     ? is("Pass", text)
     : is(
@@ -204,7 +248,7 @@ function recovery(e: Evidence, phase: Phase): Verdict {
         "Run Configure Recovery Snapshots",
       );
 }
-/** The seven checks in their fixed order. */
+/** The checks in their fixed order. */
 export function evaluate(e: Evidence, phase: Phase, now: Date): Check[] {
   const make = (
     id: CheckId,
@@ -252,38 +296,51 @@ export function evaluate(e: Evidence, phase: Phase, now: Date): Check[] {
     ),
     make(
       "permissions",
-      "Write permission",
+      "Write access",
       false,
-      "no write was made",
-      !e.live
-        ? is("Not applicable", sim)
-        : e.denied
-          ? is(
-              "Fail",
-              "SAP refused write access",
-              "Ask your SAP administrator for write access to the package",
-            )
-          : is("Unknown", "Not tested. SAP decides at the first write."),
+      e.denied
+        ? "SAP"
+        : e.previousWrite
+          ? "Deployment history. SAP checks current authorization on every write."
+          : "No test write. SAP checks authorization on every write.",
+      permission(e),
     ),
+    make("retained", "Retained files", false, "SAP inventory", retained(e)),
     make(
-      "retained",
-      "Retained files and index",
+      "index",
+      "Application index",
       false,
-      "inventory read during planning",
-      retained(e),
+      "Deployment settings",
+      indexStatus(e.index),
     ),
     make(
       "recovery",
       "Recovery",
-      phase === "execute" && e.recovery !== undefined && !e.recovery.off,
+      phase === "execute" && Boolean(e.recovery?.copies) && !e.recovery?.off,
       "snapshot policy",
-      recovery(e, phase),
+      recovery(e.recovery, phase),
     ),
   ];
+}
+/** Settings may change while the user is looking at this same comparison. */
+export function updateRecovery(cs: Check[], facts: Evidence["recovery"]) {
+  const v = recovery(facts, "preview");
+  return cs.map((c) =>
+    c.id === "recovery"
+      ? {
+          ...c,
+          ...v,
+          blocking: v.status === "Fail",
+          nextAction: v.nextAction,
+          observedAt: new Date().toISOString(),
+        }
+      : c,
+  );
 }
 export const firstBlocking = (cs: Check[]) => cs.find((c) => c.blocking);
 
 const ICON: Record<Status, string> = {
+  Info: "info",
   Pass: "pass",
   Fail: "error",
   Warning: "warning",
@@ -293,40 +350,48 @@ const ICON: Record<Status, string> = {
 const READINESS = "Readiness",
   RECHECK = "Recheck required";
 /** One collapsed row; each status is a word, the icon only repeats it. */
-export function readinessRow(cs: Check[], root: string): Row {
-  const n = (s: Status) => cs.filter((c) => c.status === s).length;
-  const counts = [
-    [n("Pass"), "passed"],
-    [n("Fail"), "failed"],
-    [n("Warning"), n("Warning") === 1 ? "warning" : "warnings"],
-    [n("Unknown"), "unknown"],
-  ] as const;
+export function readinessRow(
+  cs: Check[],
+  root: string,
+  plan?: Pick<Plan, "upload" | "bytes">,
+): Row {
+  const visible = cs.filter((c) => c.status !== "Not applicable");
+  const blocked = firstBlocking(visible);
+  const review = visible.some(
+    (c) => c.status === "Warning" || c.status === "Unknown",
+  );
+  const empty = plan && !plan.upload.length;
+  const summary = blocked
+    ? "Deployment blocked"
+    : review
+      ? "Review required"
+      : empty
+        ? "Nothing to upload"
+        : "Ready to deploy";
   return {
     label: READINESS,
     description:
-      counts
-        .filter(([k]) => k)
-        .map((x) => x.join(" "))
-        .join(" · ") || "not applicable",
-
-    icon: firstBlocking(cs)
-      ? "error"
-      : n("Warning")
-        ? "warning"
-        : n("Unknown")
-          ? "info"
-          : n("Pass")
-            ? "pass"
-            : "circle-slash",
+      summary +
+      (plan && !empty && !blocked
+        ? " · " + plural(plan.upload.length, "file") + " · " + kb(plan.bytes)
+        : ""),
+    icon: blocked ? "error" : review ? "warning" : "pass",
     root,
     expanded: false,
-    children: cs.map((c) => ({
+    children: visible.map((c) => ({
       label: c.label,
-      description: [c.status, c.explanation, c.nextAction]
+      description: [
+        c.status === "Info" ? "" : c.status,
+        c.explanation,
+        c.nextAction,
+      ]
         .filter(Boolean)
         .join(" · "),
-      tooltip: c.explanation + "\nFrom: " + c.source,
+      tooltip: [c.explanation, c.nextAction, "From: " + c.source]
+        .filter(Boolean)
+        .join("\n"),
       icon: ICON[c.status],
+      ...(c.id === "recovery" ? { command: "fdm.snapshots" } : {}),
       root,
     })),
   };
@@ -339,10 +404,13 @@ export const readinessLog = (cs: Check[]) =>
         "  " + c.status.padEnd(14) + "  " + c.label + " · " + c.explanation,
     ),
   ].join("\n");
-/** For the confirmation: everything that is not a plain Pass. */
+/** Surface unresolved issues in the confirmation. */
 export function readinessDetail(cs: Check[]) {
   const open = cs.filter(
-    (c) => c.status !== "Pass" && c.status !== "Not applicable",
+    (c) =>
+      c.status !== "Pass" &&
+      c.status !== "Not applicable" &&
+      c.status !== "Info",
   );
   return open.length
     ? "\n\nReadiness:\n" +

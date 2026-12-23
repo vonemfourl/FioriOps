@@ -601,6 +601,7 @@ function dispatch(
   cx: Ctx,
   output: v.OutputChannel,
   refresh: () => Promise<void>,
+  redrawChanges: () => void,
 ) {
   const commands: Record<string, (arg?: Row) => unknown> = {
     logs: () => output.show(),
@@ -615,7 +616,11 @@ function dispatch(
     diagnostics: async () => deepDiagnostics(cx, await choose(cx)),
     import: async () => importApp(cx, await choose(cx)),
     commonVersions: () => commonVersions(cx),
-    snapshots: () => configure(cx),
+    snapshots: async () => {
+      await configure(cx);
+      cx.planned?.refreshRecovery?.();
+      redrawChanges();
+    },
     exportReport: (row) => exportReport(cx, row),
     restore: (row) => restore(cx, row),
     playground: () => playground(cx),
@@ -954,7 +959,7 @@ export function activate(ctx: v.ExtensionContext) {
     () => activity.busy,
     () => activity.count,
   );
-  const run = dispatch(cx, output, refresh);
+  const run = dispatch(cx, output, refresh, () => views[2].event.fire());
   const fail = failure(output);
   const done = async () => {
     await refresh();

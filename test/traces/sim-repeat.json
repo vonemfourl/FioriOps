@@ -18,9 +18,10 @@
     "  Not applicable  Request and lock · Local package, no transport request",
     "  Pass            Build and identity · Application demo.freestyle",
     "  Pass            Concurrency · Nothing to upload was changed on SAP since your deployment",
-    "  Not applicable  Write permission · Simulation",
-    "  Pass            Retained files and index · No other file on SAP · Simulation has no application index",
-    "  Not applicable  Recovery · Recovery snapshots are off",
+    "  Not applicable  Write access · Simulation",
+    "  Pass            Retained files · No other file on SAP",
+    "  Not applicable  Application index · Simulation",
+    "  Info            Recovery · Disabled · enable snapshots",
     "Result: Verified"
   ],
   "tree": [

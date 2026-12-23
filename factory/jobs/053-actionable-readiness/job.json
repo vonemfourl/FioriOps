@@ -1,0 +1,9 @@
+{
+  "id": "053-actionable-readiness",
+  "spec": "specs/053-actionable-readiness/spec.md",
+  "stage": "gate",
+  "risk": "high",
+  "surfaces": ["code", "security", "ux"],
+  "branch": "fix/transport-and-connection-safety",
+  "base": "207c98d"
+}

@@ -8,7 +8,7 @@
   "messages": [
     "warning: Create a transport request on DEV 100?\nPackage: ZDEMO\nDescription: ZAPP: test\n\nSAP creates a workbench request with a task for you. It is not released; release it yourself in SE09 when the change is ready. [Continue]",
     "info: Created transport request D01K900100 for ZDEMO.",
-    "warning: Deploy 3 files to ZAPP in transport request D01K900100?\nFull deployment · ZAPP on DEV 100 · ZDEMO\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: D01K900100. Check the request in SE09 or SE10 afterwards; FioriOps never releases it.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version.\n\nReadiness:\n• Write permission: Unknown · Not tested. SAP decides at the first write. [Continue]",
+    "warning: Deploy 3 files to ZAPP in transport request D01K900100?\nFull deployment · ZAPP on DEV 100 · ZDEMO\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nTransport request: D01K900100. Check the request in SE09 or SE10 afterwards; FioriOps never releases it.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
     "info: Deployed and verified 3 files on ZAPP on DEV 100 · ZDEMO · D01K900100."
   ],
   "log": [
@@ -21,12 +21,13 @@
     "  upload  Component-preload.js  (generated)",
     "Readiness",
     "  Pass            Connection and target · BSP not on SAP; it will be created in ZDEMO",
-    "  Unknown         Request and lock · Chosen when you deploy to ZDEMO",
+    "  Info            Request and lock · No lock reported · select or confirm at deploy",
     "  Pass            Build and identity · Application demo.freestyle",
     "  Not applicable  Concurrency · The BSP is new",
-    "  Unknown         Write permission · Not tested. SAP decides at the first write.",
-    "  Pass            Retained files and index · No other file on SAP · the application index is asked to refresh after verification",
-    "  Not applicable  Recovery · Recovery snapshots are off",
+    "  Info            Write access · Not yet tested · checked at first write",
+    "  Pass            Retained files · No other file on SAP",
+    "  Info            Application index · Refresh requested after verification",
+    "  Not applicable  Recovery · No existing files to back up",
     "Created transport request D01K900100 · ZDEMO · ZAPP: test",
     "This SAP system does not offer recalculation of the application index. Run report /UI5/APP_INDEX_CALCULATE if Launchpad metadata is cached.",
     "Result: Verified"

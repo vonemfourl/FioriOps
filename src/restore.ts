@@ -442,6 +442,7 @@ async function readiness(x: Restore): Promise<Check[]> {
     {
       live: Boolean(live),
       pkg: x.pkg,
+      localPkg: check?.local,
       lockedIn: check?.locked?.number,
       listed: check?.requests.map((r) => r.number),
       made: tx.made || undefined,

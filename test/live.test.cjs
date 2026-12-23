@@ -3006,3 +3006,49 @@ test("removing the saved connection between writes stops the preload", async (t)
   a.equal(history(ed)[0].result, "Interrupted");
   a.deepEqual(history(ed)[0].completed, ["Component.js"]);
 });
+
+function readinessChild(ed, label) {
+  return ed
+    .rows()
+    .find((r) => r.label === "Readiness")
+    .children.find((r) => r.label === label);
+}
+
+test("readiness reuses the transport response and updates recovery without a second preview", async (t) => {
+  const { root, ed, sap, seen } = await setup(t, "ZDEMO");
+  ed.answers.push(...transportAnswers, sap.requests[0], "Continue");
+  await ed.run("fdm.full", { label: "", root });
+  editCode(root);
+  seen.length = 0;
+  await ed.run("fdm.preview", { label: "", root });
+  const child = (label) => readinessChild(ed, label);
+  a.match(child("Request and lock").description, /D01K900001/);
+  a.match(child("Write access").description, /Previously verified/);
+  a.equal(child("Recovery").command, "fdm.snapshots");
+  a.match(child("Recovery").description, /Disabled/);
+  a.equal(seen.filter((p) => p.includes("cts/transportchecks")).length, 1);
+  a.ok(!seen.some((l) => /^(PUT|POST .*filestore)/.test(l)));
+  seen.length = 0;
+  ed.answers.push(
+    "Keep encrypted copies of overwritten SAP files",
+    "64 MiB",
+    "7 days",
+    "Continue",
+  );
+  await ed.run(child("Recovery").command, child("Recovery"));
+  a.match(child("Recovery").description, /Enabled · 2 files/);
+  a.deepEqual(seen, []);
+});
+
+test("readiness replaces previous write success with a later SAP refusal", async (t) => {
+  const { root, ed, sap } = await setup(t);
+  await first(ed, root);
+  editCode(root);
+  sap.write = async () => ({ status: 403, headers: {}, body: Buffer.alloc(0) });
+  ed.answers.push("Deploy");
+  await ed.run("fdm.incremental");
+  a.equal(history(ed)[0].writeRefused, true);
+  await ed.run("fdm.preview", { label: "", root });
+  a.match(readinessChild(ed, "Write access").description, /Last write refused/);
+  a.equal(readinessChild(ed, "Request and lock"), undefined);
+});

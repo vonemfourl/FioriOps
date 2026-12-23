@@ -90,23 +90,20 @@ test("statusText: texts and icons", () => {
   );
   a.deepEqual(compare("dist"), [
     "local files changed · preview to build and compare · " + W,
-    "question",
+    "edit",
   ]);
   a.deepEqual(compare("unreadable"), [
     "local files unreadable · preview to see why · " + W,
-    "question",
+    "warning",
   ]);
   a.deepEqual(compare("unknown"), [
     "local files changed · preview to compare with SAP · " + W,
-    "question",
+    "edit",
   ]);
-  a.deepEqual(compare("unchecked"), [
-    "not compared with SAP yet · " + W,
-    "question",
-  ]);
+  a.deepEqual(compare("unchecked"), ["click to preview · " + W, "package"]);
   a.deepEqual(compare("connection"), [
     "connection removed · preview to choose another · " + W,
-    "question",
+    "warning",
   ]);
   a.deepEqual(t({ kind: "conflicts", n: 1 }), [
     "1 conflict to review · " + W,

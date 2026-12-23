@@ -75,7 +75,7 @@ FioriOps never releases a transport request. After the first deployment, check i
 Each application in **Applications** shows one status, the first of these that applies:
 
 - **Deployment incomplete · 1 of 3 files uploaded**: a deployment was cancelled or interrupted. Continue it, or preview again.
-- **local files changed · preview to build and compare**, **local files unreadable**, **not compared with SAP yet** or **connection removed**: preview to know more. After VS Code is reloaded every application needs a new preview.
+- **local files changed · preview to build and compare**, **local files unreadable**, **click to preview** or **connection removed**: preview to know more. After VS Code is reloaded every application needs a new preview.
 - **2 conflicts to review**: files changed on SAP since your last deployment.
 - **1 local file changed · not checked with SAP**: edited here since the last deployment.
 - **3 files to deploy**: what the last preview found.
@@ -104,13 +104,14 @@ The line under the view's title names the target, and the one above the rows say
 - For build files (`dist`), the preview's rows stay, under a first row that says local files changed since the preview.
 - Before the first deployment from this workspace, the row only says that local files changed: run a preview to compare with SAP.
 
-**Readiness**, above the files, says what the preview has proven and what it has not. Expand it to see each check with its reason:
+**Readiness** summarizes the current preview as **Ready to deploy**, **Review required**, **Deployment blocked** or **Nothing to upload**. Expand it to see evidence and next steps. A pass applies only to the check shown. Warnings and missing evidence deserve review. A failed mandatory check stops deployment.
 
-- **Pass**: proven by what was read. **Warning**: worth knowing, does not stop you. **Fail**: the deployment stops; the row says what to do.
-- **Unknown**: not proven. **Write permission** is always unknown before a deployment, because FioriOps never writes to test it. The transport request is unknown in a preview, because it is chosen when you deploy.
-- **Not applicable**: for example the transport request of `$TMP`.
+- **Request and lock** shows the lock SAP reported, flags another owner or explains when you will choose a request. Local packages such as `$TMP` skip this row.
+- **Write access** shows the most recent verified write or refusal in History for this project, connection, system, client, user, BSP and package. Past success cannot guarantee current access. SAP checks authorization at write time. Preview sends no test write.
+- **Recovery** appears for existing files that would be overwritten. Click it to enable encrypted copies or change retention. Preview estimates space from available file sizes. Deployment checks storage and captures the previous files before uploading. New files have no earlier version to restore.
+- **Retained files** and **Application index** describe separate decisions. A requested refresh still needs confirmation from SAP after deployment.
 
-The checks run again when you deploy, after the transport request is chosen. The confirmation lists everything that is not a Pass.
+Deployment rechecks the plan after transport selection. The confirmation highlights unresolved issues.
 
 Deleted files are listed but never deleted on SAP. `Component-preload.js` is rebuilt by the preview. Only a preview checks SAP, so changes made there by others show up at the next preview.
 

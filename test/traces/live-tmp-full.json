@@ -9,7 +9,7 @@
     "modal: Deploy 3 files to ZAPP?"
   ],
   "messages": [
-    "warning: Deploy 3 files to ZAPP?\nFull deployment · ZAPP on DEV 100 · $TMP\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version.\n\nReadiness:\n• Write permission: Unknown · Not tested. SAP decides at the first write. [Continue]",
+    "warning: Deploy 3 files to ZAPP?\nFull deployment · ZAPP on DEV 100 · $TMP\nSource: Source files (webapp/)\n3 files to upload (732 B) · 0 unchanged · 0 conflicts · 0 kept on SAP\n\nFiles are uploaded one by one and read back to verify them. Files on SAP that are not in your project are kept.\n\nAfterwards SAP is asked to recalculate its application index for this app, if the system offers that, so the Launchpad sees the new version. [Continue]",
     "info: Deployed and verified 3 files on ZAPP on DEV 100 · $TMP."
   ],
   "log": [
@@ -25,9 +25,10 @@
     "  Not applicable  Request and lock · Local package, no transport request",
     "  Pass            Build and identity · Application demo.freestyle",
     "  Not applicable  Concurrency · The BSP is new",
-    "  Unknown         Write permission · Not tested. SAP decides at the first write.",
-    "  Pass            Retained files and index · No other file on SAP · the application index is asked to refresh after verification",
-    "  Not applicable  Recovery · Recovery snapshots are off",
+    "  Info            Write access · Not yet tested · checked at first write",
+    "  Pass            Retained files · No other file on SAP",
+    "  Info            Application index · Refresh requested after verification",
+    "  Not applicable  Recovery · No existing files to back up",
     "This SAP system does not offer recalculation of the application index. Run report /UI5/APP_INDEX_CALCULATE if Launchpad metadata is cached.",
     "Result: Verified"
   ],

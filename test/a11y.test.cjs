@@ -20,7 +20,7 @@ const STATUS = new Set([
   "question",
 ]);
 const WORDS =
-  /up to date|changed|cannot deploy|problem|nothing was sent|first deployment|verified|cancelled|interrupted|in progress|conflict|pass|fail|warning|unknown|not applicable|stopped|restored|confirmed|missing|partial|default|stays on|not undone|uploaded|incomplete|could not|not compared|not checked|out of date|new|unchanged|no modifiable|reviewed|kept/i;
+  /ready to deploy|review required|deployment blocked|nothing to upload|up to date|changed|cannot deploy|problem|nothing was sent|first deployment|verified|cancelled|interrupted|in progress|conflict|pass|fail|warning|unknown|not applicable|stopped|restored|confirmed|missing|partial|default|stays on|not undone|uploaded|incomplete|could not|not compared|not checked|out of date|new|unchanged|no modifiable|reviewed|kept/i;
 const text = (r) => r.label + " " + (r.description ?? "");
 /** Rows with a status icon that say nothing about it. */
 function silent(rows, parent) {
