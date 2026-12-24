@@ -2,7 +2,11 @@
 
 **Build. Sync. Deploy.** Deploy SAP Fiori and SAPUI5 applications to your SAP ABAP system without leaving VS Code.
 
-FioriOps compares your project with the version on SAP, shows you exactly what will change, and uploads only the files that differ. Every uploaded file is read back and compared with your file.
+Preview local and SAP changes side by side. Resolve conflicts, deploy selected files with their regenerated preload and verify each upload by reading it back from SAP.
+
+[Watch the two-minute demo](https://raw.githubusercontent.com/vonemfourl/FioriOps/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/maya/Maya.mp4) · [Watch the full video manual (11:33)](https://raw.githubusercontent.com/vonemfourl/FioriOps/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual/FioriOps.mp4) · [Browse chapters and all 41 commands](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual)
+
+**Try it without SAP credentials.** Press F1 and run **FioriOps: Try the Interactive Demo**. Deploy the sample in Simulation, introduce a teammate’s edit and resolve the conflict.
 
 > **Note:** Deployments have no automatic rollback — start on a development system and verify transport requests in SE09 or SE10.
 
@@ -42,7 +46,7 @@ FioriOps compares your project with the version on SAP, shows you exactly what w
 
 ## See it in action
 
-These silent walkthroughs show FioriOps 1.0.0 in desktop VS Code connected to a local SAP mock. [Watch the nine-minute user guide and six MP4 clips](https://github.com/vonemfourl/FioriOps/tree/main/docs/demo).
+The six silent clips below use desktop VS Code and a local SAP test server. In the narrated manual, skip to **06:14** for recovery snapshots, **08:14** for competing edits or **09:54** for selected files and single-file pull.
 
 ### Add and test an SAP connection
 
