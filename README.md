@@ -4,7 +4,7 @@
 
 Preview local and SAP changes side by side. Resolve conflicts, deploy selected files with their regenerated preload and verify each upload by reading it back from SAP.
 
-[Watch the two-minute demo](https://raw.githubusercontent.com/vonemfourl/FioriOps/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/maya/Maya.mp4) · [Watch the full video manual (11:33)](https://raw.githubusercontent.com/vonemfourl/FioriOps/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual/FioriOps.mp4) · [Browse chapters and all 41 commands](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual)
+[Browse chapters and all 41 commands](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual)
 
 **Try it without SAP credentials.** Press F1 and run **FioriOps: Try the Interactive Demo**. Deploy the sample in Simulation, introduce a teammate’s edit and resolve the conflict.
 
@@ -43,34 +43,6 @@ Preview local and SAP changes side by side. Resolve conflicts, deploy selected f
 - **Deployment history** with result, target, files and Git commit.
 - **Simulation.** Try the complete workflow on your machine, without an SAP system.
 - **System diagnostics.** Create a read-only report of the services your SAP system offers.
-
-## See it in action
-
-The six silent clips below use desktop VS Code and a local SAP test server. In the narrated manual, skip to **06:14** for recovery snapshots, **08:14** for competing edits or **09:54** for selected files and single-file pull.
-
-### Add and test an SAP connection
-
-![Add and test an SAP connection](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/add-sap-connection.gif)
-
-### Choose the source, target and package in Preview
-
-![Choose the source, target and package in Preview](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/preview-before-you-deploy.gif)
-
-### Confirm a deployment and verify the files
-
-![Confirm a deployment and verify the files](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/deploy-and-verify.gif)
-
-### Deploy an edit and its regenerated preload
-
-![Deploy an edit and its regenerated preload](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/only-what-changed.gif)
-
-### Compare the SAP and local versions side by side
-
-![Compare the SAP and local versions side by side](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/compare-with-sap.gif)
-
-### Create a request and check the BSP lock
-
-![Create a request and check the BSP lock](https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/deploy-into-a-transport-request.gif)
 
 ## Requirements
 

@@ -140,30 +140,15 @@ test("listing metadata", () => {
   a.doesNotMatch(pkg.description, /read-only|simulated/i);
   a.match(pkg.description, /deploy/i);
   // The listing states clearly that there is no automatic rollback, and what
-  // "Verified" covers. The listing uses the current silent walkthroughs.
+  // "Verified" covers.
   const readme = read("README.md");
   const top = readme.slice(0, readme.indexOf("## Features"));
-  const clips = [...readme.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g)].map(
-    (m) => m[1],
+  // Keep the Marketplace description free of autoplay clips and raw downloads.
+  a.doesNotMatch(readme, /\.(gif|mp4)\b/i);
+  a.match(
+    top,
+    /\[Browse chapters and all 41 commands\]\(https:\/\/github\.com\/vonemfourl\/FioriOps\/tree\/[a-f0-9]{40}\/docs\/demo\/manual\)/,
   );
-  const prefix =
-    "https://raw.githubusercontent.com/vonemfourl/FioriOps/main/docs/demo/";
-  a.equal(clips.length, 6);
-  a.equal(new Set(clips).size, 6);
-  for (const url of clips) {
-    a.ok(url.startsWith(prefix));
-    const name = url.slice(prefix.length);
-    a.match(name, /^[a-z-]+\.gif$/);
-    const file = path.join(root, "docs/demo", name);
-    a.equal(fs.readFileSync(file).subarray(0, 6).toString(), "GIF89a");
-    a.equal(
-      fs
-        .readFileSync(file.replace(/\.gif$/, ".mp4"))
-        .subarray(4, 8)
-        .toString(),
-      "ftyp",
-    );
-  }
   a.match(top, /no automatic rollback/);
   a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
   a.doesNotMatch(top, /not yet been confirmed on a real system/i);
