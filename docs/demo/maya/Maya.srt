@@ -1,0 +1,137 @@
+1
+00:00:00,000 --> 00:00:05,000
+I'm Maya. I work on a purchase order app.
+Today,
+
+2
+00:00:05,000 --> 00:00:10,000
+I'm changing one message, and I'm using
+FioriOps in Simulation.
+
+3
+00:00:10,000 --> 00:00:14,500
+I'll deploy all seven files once. That
+gives me
+
+4
+00:00:14,500 --> 00:00:19,000
+a starting point for comparing my next
+change.
+
+5
+00:00:19,000 --> 00:00:24,000
+Right now, the message says, Orders,
+three. I'd like it to
+
+6
+00:00:24,000 --> 00:00:29,000
+read, three purchase orders. I'll change
+that line and save.
+
+7
+00:00:29,000 --> 00:00:32,500
+A click on the app shows me exactly
+
+8
+00:00:32,500 --> 00:00:36,000
+what changed. One controller, plus the
+regenerated preload.
+
+9
+00:00:36,000 --> 00:00:41,000
+Those are the only two files I'll send.
+The other five
+
+10
+00:00:41,000 --> 00:00:46,000
+stay where they are. Now I'll confirm and
+check the result.
+
+11
+00:00:46,000 --> 00:00:50,000
+Let's bring in a teammate. I'll use the
+demo
+
+12
+00:00:50,000 --> 00:00:54,000
+command to simulate another developer
+editing this same controller.
+
+13
+00:00:54,000 --> 00:00:59,000
+Meanwhile, I need to add the word open. I
+save,
+
+14
+00:00:59,000 --> 00:01:04,000
+click the app again, and this time,
+deployment is blocked.
+
+15
+00:01:04,000 --> 00:01:07,000
+Before I overwrite anything, I'll open the
+controller
+
+16
+00:01:07,000 --> 00:01:10,000
+and compare both versions side by side.
+
+17
+00:01:10,000 --> 00:01:14,000
+On the left, my teammate added a refresh
+message. On
+
+18
+00:01:14,000 --> 00:01:18,000
+the right, there's my wording change. We
+need both.
+
+19
+00:01:18,000 --> 00:01:23,500
+My change is just one word, so I'll pull
+their controller. I
+
+20
+00:01:23,500 --> 00:01:29,000
+check the filename before confirming,
+because this replaces my local copy.
+
+21
+00:01:29,000 --> 00:01:33,000
+There's the new refresh message. Now I can
+put open
+
+22
+00:01:33,000 --> 00:01:37,000
+back into the count, and save both changes
+together.
+
+23
+00:01:37,000 --> 00:01:41,000
+I'll preview again. The conflict is gone,
+and the
+
+24
+00:01:41,000 --> 00:01:45,000
+upload includes my updated controller and
+its preload.
+
+25
+00:01:45,000 --> 00:01:50,000
+I confirm the two files. FioriOps reads
+them
+
+26
+00:01:50,000 --> 00:01:55,000
+back, and the verified run appears in
+History.
+
+27
+00:01:55,000 --> 00:01:59,000
+One last check. There's nothing left to
+upload. You can
+
+28
+00:01:59,000 --> 00:02:03,000
+follow these steps yourself with Try the
+Interactive Demo.

@@ -1,5 +1,7 @@
 # Maya's purchase order change
 
+[Watch Maya’s narrated walkthrough](https://raw.githubusercontent.com/vonemfourl/FioriOps/demo/maya-purchase-orders/docs/demo/maya/Maya.mp4) · [Subtitles](Maya.srt) · [YouTube chapters](chapters.txt)
+
 [Watch the silent screen recording](live.mp4) · [Read the voice script](story.json)
 
 Maya is a fictional Fiori developer. She needs to update an order count without losing a teammate's refresh notification. The recording follows one run through the extension's built-in **Simulation** in desktop VS Code. No corporate system or credentials are used on screen.

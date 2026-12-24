@@ -1,0 +1,6 @@
+00:00 Preview a first deployment
+00:19 Edit and deploy one change
+00:46 Simulate a teammate’s edit
+01:04 Compare both versions
+01:18 Pull one file and keep both edits
+01:37 Deploy and verify the result
