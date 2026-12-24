@@ -2,7 +2,7 @@
 
 ## 1.0.2 • 2026-12-24
 
-- **Learn with Maya.** The listing now links to a chapter guide and command reference in place of six animated walkthroughs.
+- **Learn with Maya.** The listing opens with a two-minute introduction and a chaptered user manual in place of six animated walkthroughs.
 
 - **Readiness shows SAP locks and previous write results.** Click Recovery to configure snapshots before overwriting files. Checks that do not apply stay out of the sidebar.
 - **Applications shows a package icon and “click to preview” after reload.** A pencil marks local edits. Missing connections and unreadable files show a warning.

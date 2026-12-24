@@ -145,10 +145,11 @@ test("listing metadata", () => {
   const top = readme.slice(0, readme.indexOf("## Features"));
   // Keep the Marketplace description free of autoplay clips and raw downloads.
   a.doesNotMatch(readme, /\.(gif|mp4)\b/i);
-  a.match(
-    top,
-    /\[Browse chapters and all 41 commands\]\(https:\/\/github\.com\/vonemfourl\/FioriOps\/tree\/[a-f0-9]{40}\/docs\/demo\/manual\)/,
-  );
+  const intro = top.match(/\[Meet Maya \(2:03\)\]\((https:[^)]+)\)/);
+  const manual = top.match(/\[Full user manual \(11:33\)\]\((https:[^)]+)\)/);
+  a.ok(intro && manual && intro.index < manual.index);
+  a.notEqual(intro[1], manual[1]);
+  a.match(top, /\[Browse chapters and all 41 commands\]/);
   a.match(top, /no automatic rollback/);
   a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
   a.doesNotMatch(top, /not yet been confirmed on a real system/i);
