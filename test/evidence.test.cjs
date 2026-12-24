@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, "..");
 // Public sites that the documents link to. A new link adds its host here.
 const PUBLIC = new Set([
   "github.com",
+  "www.youtube.com",
   "raw.githubusercontent.com",
   "marketplace.visualstudio.com",
   "code.visualstudio.com",

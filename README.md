@@ -4,10 +4,12 @@
 
 Preview local and SAP changes side by side. Resolve conflicts, deploy selected files with their regenerated preload and verify each upload by reading it back from SAP.
 
-## Watch FioriOps in VS Code
+## Watch on YouTube
 
-- **[Meet Maya (2:03)](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/maya)** — See how Maya updates an order count and keeps a teammate’s refresh message when both edit the same file.
-- **[Full user manual (11:33)](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual)** — Follow a deployment from connection setup through transport checks, conflict resolution and recovery. [Browse chapters and all 41 commands](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual#command-reference--fioriops-100).
+- **[Meet Maya (2:03)](https://www.youtube.com/watch?v=8woU8UD4YcE)** — See how Maya updates an order count and keeps a teammate’s refresh message when both edit the same file.
+- **[Full user manual (11:33)](https://www.youtube.com/watch?v=5N5TETbgQo8)** — Follow a deployment from connection setup through transport checks, conflict resolution and recovery. [Browse chapters and all 41 commands](https://github.com/vonemfourl/FioriOps/tree/09764fffc4ee529f5e96c475719ec46954ec408a/docs/demo/manual#command-reference--fioriops-100).
+
+Jump to [SAP connections (2:29)](https://www.youtube.com/watch?v=5N5TETbgQo8&t=149s) · [Incremental deployment (5:30)](https://www.youtube.com/watch?v=5N5TETbgQo8&t=330s) · [Resolve conflicts (8:14)](https://www.youtube.com/watch?v=5N5TETbgQo8&t=494s) · [Restore files (9:28)](https://www.youtube.com/watch?v=5N5TETbgQo8&t=568s).
 
 **Try it without SAP credentials.** Press F1 and run **FioriOps: Try the Interactive Demo**. Deploy the sample in Simulation, introduce a teammate’s edit and resolve the conflict.
 

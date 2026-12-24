@@ -148,7 +148,10 @@ test("listing metadata", () => {
   const intro = top.match(/\[Meet Maya \(2:03\)\]\((https:[^)]+)\)/);
   const manual = top.match(/\[Full user manual \(11:33\)\]\((https:[^)]+)\)/);
   a.ok(intro && manual && intro.index < manual.index);
-  a.notEqual(intro[1], manual[1]);
+  a.equal(intro[1], "https://www.youtube.com/watch?v=8woU8UD4YcE");
+  a.equal(manual[1], "https://www.youtube.com/watch?v=5N5TETbgQo8");
+  for (const start of [149, 330, 494, 568])
+    a.ok(top.includes(manual[1] + "&t=" + start + "s)"));
   a.match(top, /\[Browse chapters and all 41 commands\]/);
   a.match(top, /no automatic rollback/);
   a.match(readme, /"Verified"\*\* means every uploaded file was read back/);
