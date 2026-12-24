@@ -1,4 +1,4 @@
-name: Narrate FioriOps guide
+name: Narrate Maya walkthrough
 on:
   workflow_dispatch:
     inputs:
@@ -7,7 +7,7 @@ on:
         required: false
         type: string
       speak:
-        description: Generate the full guide using ElevenLabs credits
+        description: Generate the Maya walkthrough using ElevenLabs credits
         required: true
         default: false
         type: boolean
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   narrate:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/demo/maya-purchase-orders'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -33,14 +33,14 @@ jobs:
       - name: Prepare the isolated recording folder
         run: |
           mkdir "$RUNNER_TEMP/film"
-          cp docs/demo/{guide.json,narrate.mjs,FioriOps-guide.mp4} "$RUNNER_TEMP/film/"
+          cp docs/demo/maya/{story.json,voice.mjs,live.mp4} "$RUNNER_TEMP/film/"
           if ! command -v ffmpeg || ! command -v ffprobe; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
           cd "$RUNNER_TEMP/film"
           npm install --ignore-scripts --no-audit --no-fund --no-save @chapterdev/product-demo-agent-toolkit@0.4.0
-          node narrate.mjs --check
+          node voice.mjs --check
       - name: Verify key availability and generate requested narration
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
@@ -53,7 +53,7 @@ jobs:
           fi
           if [[ "$SPEAK" == true ]]; then
             cd "$RUNNER_TEMP/film"
-            node narrate.mjs --speak
+            node voice.mjs --speak
           fi
       - name: Verify video and audible narration
         if: inputs.speak
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: inputs.speak
         with:
-          name: FioriOps-narrated-guide
+          name: FioriOps-Maya
           retention-days: 14
           if-no-files-found: error
           path: |

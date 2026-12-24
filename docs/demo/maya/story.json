@@ -1,0 +1,86 @@
+[
+  {
+    "at": 0,
+    "end": 10,
+    "chapter": "Preview a first deployment",
+    "words": "I'm Maya. I work on a purchase order app. Today, I'm changing one message, and I'm using FioriOps in Simulation."
+  },
+  {
+    "at": 10,
+    "end": 19,
+    "chapter": "Preview a first deployment",
+    "words": "I'll deploy all seven files once. That gives me a starting point for comparing my next change."
+  },
+  {
+    "at": 19,
+    "end": 29,
+    "chapter": "Edit and deploy one change",
+    "words": "Right now, the message says, Orders, three. I'd like it to read, three purchase orders. I'll change that line and save."
+  },
+  {
+    "at": 29,
+    "end": 36,
+    "chapter": "Edit and deploy one change",
+    "words": "A click on the app shows me exactly what changed. One controller, plus the regenerated preload."
+  },
+  {
+    "at": 36,
+    "end": 46,
+    "chapter": "Edit and deploy one change",
+    "words": "Those are the only two files I'll send. The other five stay where they are. Now I'll confirm and check the result."
+  },
+  {
+    "at": 46,
+    "end": 54,
+    "chapter": "Simulate a teammate’s edit",
+    "words": "Let's bring in a teammate. I'll use the demo command to simulate another developer editing this same controller."
+  },
+  {
+    "at": 54,
+    "end": 64,
+    "chapter": "Simulate a teammate’s edit",
+    "words": "Meanwhile, I need to add the word open. I save, click the app again, and this time, deployment is blocked."
+  },
+  {
+    "at": 64,
+    "end": 70,
+    "chapter": "Compare both versions",
+    "words": "Before I overwrite anything, I'll open the controller and compare both versions side by side."
+  },
+  {
+    "at": 70,
+    "end": 78,
+    "chapter": "Compare both versions",
+    "words": "On the left, my teammate added a refresh message. On the right, there's my wording change. We need both."
+  },
+  {
+    "at": 78,
+    "end": 89,
+    "chapter": "Pull one file and keep both edits",
+    "words": "My change is just one word, so I'll pull their controller. I check the filename before confirming, because this replaces my local copy."
+  },
+  {
+    "at": 89,
+    "end": 97,
+    "chapter": "Pull one file and keep both edits",
+    "words": "There's the new refresh message. Now I can put open back into the count, and save both changes together."
+  },
+  {
+    "at": 97,
+    "end": 105,
+    "chapter": "Deploy and verify the result",
+    "words": "I'll preview again. The conflict is gone, and the upload includes my updated controller and its preload."
+  },
+  {
+    "at": 105,
+    "end": 115,
+    "chapter": "Deploy and verify the result",
+    "words": "I confirm the two files. FioriOps reads them back, and the verified run appears in History."
+  },
+  {
+    "at": 115,
+    "end": 123,
+    "chapter": "Deploy and verify the result",
+    "words": "One last check. There's nothing left to upload. You can follow these steps yourself with Try the Interactive Demo."
+  }
+]
